@@ -7,7 +7,7 @@ export default function Funnel() {
   const [stage, setStage] = useState<Stage>("tofu");
 
   return (
-    <section id="funnel" className="band-white">
+    <section id="funnel">
       <div className="container section stack" style={{ gap: 40 }}>
         <div className="stack" style={{ maxWidth: 760 }}>
           <span className="eyebrow">Funnel templates</span>
@@ -26,14 +26,12 @@ export default function Funnel() {
         <div className="grid-cards" role="tabpanel">
           {templates[stage].map((t) => (
             <article key={t.name} className="stack" style={{ gap: 14 }}>
-              <div
-                className="ad lift"
-                style={{ aspectRatio: "1 / 1", justifyContent: "flex-end", padding: 26, background: t.bg, color: t.fg }}
-              >
-                <p className="ad-text" style={{ fontSize: 34 }}>{t.ad}</p>
+              <div className="ad" style={{ aspectRatio: "1 / 1", background: t.bg, color: t.fg }}>
+                <img src="/images/cherry-pop.jpg" alt="" style={{ width: 84, height: 84, objectFit: "cover", borderRadius: 16 }} />
+                <p className="ad-text" style={{ fontSize: 30 }}>{t.ad}</p>
               </div>
               <h3 className="display" style={{ margin: 0, fontSize: 20, letterSpacing: 0 }}>{t.name}</h3>
-              <p style={{ margin: 0, fontSize: 15, lineHeight: 1.5, color: "#333" }}>
+              <p className="why">
                 <b>Why it works:</b> {t.why}
               </p>
             </article>

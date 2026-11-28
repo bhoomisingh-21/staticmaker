@@ -2,13 +2,13 @@ import { designerFeatures, plans, steps } from "@/lib/content";
 
 export function Steps() {
   return (
-    <section className="band-ink">
+    <section>
       <div className="container section stack" style={{ gap: 48 }}>
         <h2 className="display h2" style={{ maxWidth: 820 }}>Teen steps. Zero meetings.</h2>
         <ol className="grid-cards" style={{ listStyle: "none", margin: 0, padding: 0 }}>
           {steps.map((s) => (
             <li key={s.num} className="step">
-              <span className="step-num" style={{ color: s.color }}>{s.num}</span>
+              <span className="step-num">{s.num}</span>
               <b style={{ fontSize: 22 }}>{s.title}</b>
               <p>{s.body}</p>
             </li>
@@ -21,16 +21,16 @@ export function Steps() {
 
 export function Designers() {
   return (
-    <section id="designers" className="container section">
-      <div className="row-wrap" style={{ alignItems: "flex-start" }}>
-        <div className="stack" style={{ flex: "1 1 420px", minWidth: 0, gap: 20 }}>
+    <section id="designers">
+      <div className="container section designers-grid">
+        <img src="/images/cherry-swirl.jpg" alt="Glossy cherries and raspberries on pink cream" />
+        <div className="stack" style={{ gap: 20 }}>
           <span className="eyebrow">For designers</span>
           <h2 className="display h2">Designer ki jagah nahi lete. Superpowers dete hain.</h2>
           <p className="lead">
             Ideas, what&apos;s working, and 10 starting points before your first coffee. You add the taste. We do the
             grunt work.
           </p>
-        </div>
         <ul
           style={{
             flex: "1 1 420px",
@@ -50,6 +50,7 @@ export function Designers() {
             </li>
           ))}
         </ul>
+        </div>
       </div>
     </section>
   );
@@ -57,12 +58,12 @@ export function Designers() {
 
 export function Pricing() {
   return (
-    <section id="pricing" className="band-white">
+    <section id="pricing">
       <div className="container section stack" style={{ gap: 40 }}>
         <h2 className="display h2">Pricing jo ad budget na khaaye.</h2>
         <div className="grid-cards">
           {plans.map((p) => (
-            <div key={p.name} className="plan lift" style={{ background: p.bg }}>
+            <div key={p.name} className={p.name === "Studio" ? "plan plan-hot" : "plan"}>
               <span className="display" style={{ fontSize: 24 }}>{p.name}</span>
               <span className="plan-price">
                 {p.price}
@@ -80,17 +81,13 @@ export function Pricing() {
 
 export function FinalCta() {
   return (
-    <section
-      className="container"
-      style={{ padding: "128px 32px", display: "flex", flexDirection: "column", gap: 28, alignItems: "center", textAlign: "center" }}
-    >
-      <h2
-        className="display"
-        style={{ margin: 0, fontSize: "clamp(44px, 6vw, 88px)", lineHeight: 0.95, letterSpacing: "-0.04em", maxWidth: 960 }}
-      >
-        Chalo, ads banate hain. Boring wale nahi.
-      </h2>
-      <a href="#start" className="btn-pink lift">Make 10 free statics →</a>
+    <section className="container finale">
+      <img src="/images/cherry-swirl.jpg" alt="" />
+      <div className="finale-copy">
+        <span className="eyebrow">Simple. Powerful.</span>
+        <h2 className="display">Chalo, ads banate hain. Boring wale nahi.</h2>
+        <a href="#start" className="btn-pink">Make 10 free statics →</a>
+      </div>
     </section>
   );
 }

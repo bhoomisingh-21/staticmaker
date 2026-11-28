@@ -9,7 +9,8 @@ export default function Sameness() {
   const cards = fixed ? diverseCards : [genericCard, genericCard, genericCard];
 
   return (
-    <section id="sameness" className="container section">
+    <section id="sameness">
+      <div className="container section">
       <div className="stack" style={{ gap: 40 }}>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 24, justifyContent: "space-between", alignItems: "flex-end" }}>
           <div className="stack" style={{ maxWidth: 720 }}>
@@ -23,7 +24,8 @@ export default function Sameness() {
           <button
             onClick={() => setFixed(!fixed)}
             className="pill"
-            style={{ padding: "16px 26px", fontSize: 17, background: fixed ? colors.lime : colors.pink300, color: colors.ink, boxShadow: `4px 4px 0 ${colors.ink}` }}
+            aria-pressed={fixed}
+            style={{ padding: "16px 26px", fontSize: 17, background: fixed ? colors.espresso : colors.ivory, color: fixed ? colors.ivory : colors.espresso, border: 0 }}
           >
             {fixed ? "Show the boring version" : "Run the sameness check →"}
           </button>
@@ -40,6 +42,7 @@ export default function Sameness() {
             ? "Same product, three different ideas. Meta sees three ads, not one."
             : "Three ads. One idea. Meta counts this as one ad."}
         </p>
+      </div>
       </div>
     </section>
   );

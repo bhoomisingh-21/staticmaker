@@ -5,13 +5,16 @@ export type Stage = "tofu" | "mofu" | "bofu";
 export type Vibe = "safe" | "spicy" | "wild";
 
 export const colors = {
-  pink50: "#FFE4F1",
-  pink300: "#FF8AC4",
-  pink500: "#FF5FAE",
-  lime: "#D9FF3F",
-  ink: "#0E0E0E",
+  orange: "#D83B08",
+  orangeHot: "#F04A0B",
+  orangeDeep: "#B92D05",
+  cherry: "#C2185B",
+  raspberry: "#9E124F",
+  cream: "#FBE8D4",
+  ivory: "#FFF4E8",
+  espresso: "#24120F",
   white: "#FFFFFF",
-  grey: "#E4E4E4",
+  grey: "#E8D5C4",
 };
 
 export const nav = [
@@ -48,9 +51,9 @@ export const genericCard: AdCard = {
 };
 
 export const diverseCards: AdCard[] = [
-  { tag: "TOFU · problem", text: "Dry skin ka drama khatam.", bg: colors.pink300, fg: colors.ink, rot: "-2deg", size: 34 },
-  { tag: "MOFU · proof", text: "3 ingredients. 0 nonsense.", bg: colors.ink, fg: colors.white, rot: "1.5deg", size: 34 },
-  { tag: "BOFU · offer", text: "Buy 2 Get 1. Sirf aaj.", bg: colors.lime, fg: colors.ink, rot: "-1deg", size: 40 },
+  { tag: "TOFU · problem", text: "Dry skin ka drama khatam.", bg: colors.cherry, fg: colors.ivory, rot: "-2deg", size: 34 },
+  { tag: "MOFU · proof", text: "3 ingredients. 0 nonsense.", bg: colors.espresso, fg: colors.ivory, rot: "1.5deg", size: 34 },
+  { tag: "BOFU · offer", text: "Buy 2 Get 1. Sirf aaj.", bg: colors.orangeHot, fg: colors.espresso, rot: "-1deg", size: 40 },
 ];
 
 export const stages: { id: Stage; name: string; mood: string }[] = [
@@ -63,19 +66,19 @@ export type Template = { name: string; ad: string; why: string; bg: string; fg: 
 
 export const templates: Record<Stage, Template[]> = {
   tofu: [
-    { name: "Problem call-out", ad: "Dry skin ka drama khatam.", why: "Names the pain in four words. Thumbs stop for problems they have.", bg: colors.pink50, fg: colors.ink },
-    { name: "Us vs them", ad: "Regular serum vs. ours. No contest.", why: "Contrast reads in half a second, even on mute, even half-asleep.", bg: colors.ink, fg: colors.white },
-    { name: "Founder note", ad: "\"Maine yeh apni maa ke liye banaya.\"", why: "A face and a story earn trust from a stranger faster than any discount.", bg: colors.lime, fg: colors.ink },
+    { name: "Problem call-out", ad: "Dry skin ka drama khatam.", why: "Names the pain in four words. Thumbs stop for problems they have.", bg: colors.cream, fg: colors.espresso },
+    { name: "Us vs them", ad: "Regular serum vs. ours. No contest.", why: "Contrast reads in half a second, even on mute, even half-asleep.", bg: colors.espresso, fg: colors.ivory },
+    { name: "Founder note", ad: "\"Maine yeh apni maa ke liye banaya.\"", why: "A face and a story earn trust from a stranger faster than any discount.", bg: colors.orangeHot, fg: colors.espresso },
   ],
   mofu: [
-    { name: "Ingredient spotlight", ad: "3 ingredients. 0 nonsense.", why: "Gives the curious proof they can scan in two seconds.", bg: colors.white, fg: colors.ink },
-    { name: "Review, blown up", ad: "Your best review, in giant letters.", why: "Real customer words beat brand claims. Always.", bg: colors.pink500, fg: colors.ink },
-    { name: "How it works", ad: "Lagao. Ruko. Glow.", why: "Three beats remove the \"but how?\" doubt before it starts.", bg: colors.ink, fg: colors.white },
+    { name: "Ingredient spotlight", ad: "3 ingredients. 0 nonsense.", why: "Gives the curious proof they can scan in two seconds.", bg: colors.ivory, fg: colors.espresso },
+    { name: "Review, blown up", ad: "Your best review, in giant letters.", why: "Real customer words beat brand claims. Always.", bg: colors.cherry, fg: colors.ivory },
+    { name: "How it works", ad: "Lagao. Ruko. Glow.", why: "Three beats remove the \"but how?\" doubt before it starts.", bg: colors.espresso, fg: colors.ivory },
   ],
   bofu: [
-    { name: "Offer stack", ad: "Buy 2 Get 1. Sirf aaj.", why: "A clear deal plus a deadline turns \"later\" into \"now\".", bg: colors.lime, fg: colors.ink },
-    { name: "COD trust", ad: "COD available. Darr kis baat ka?", why: "Removes the biggest first-order fear for Indian shoppers.", bg: colors.white, fg: colors.ink },
-    { name: "Price drop", ad: "₹799 → ₹499. Seriously.", why: "The strike-through does the selling. You just show up.", bg: colors.ink, fg: colors.pink300 },
+    { name: "Offer stack", ad: "Buy 2 Get 1. Sirf aaj.", why: "A clear deal plus a deadline turns \"later\" into \"now\".", bg: colors.orangeHot, fg: colors.espresso },
+    { name: "COD trust", ad: "COD available. Darr kis baat ka?", why: "Removes the biggest first-order fear for Indian shoppers.", bg: colors.ivory, fg: colors.espresso },
+    { name: "Price drop", ad: "₹799 → ₹499. Seriously.", why: "The strike-through does the selling. You just show up.", bg: colors.espresso, fg: colors.orangeHot },
   ],
 };
 
@@ -86,15 +89,15 @@ export const vibeOptions: { id: Vibe; label: string }[] = [
 ];
 
 export const vibes: Record<Vibe, AdCard> = {
-  safe: { tag: "Safe", text: "Glow serum. Clinically gentle.", bg: colors.white, fg: colors.ink, rot: "0deg", size: 44 },
-  spicy: { tag: "Spicy", text: "Glow karo. Show karo.", bg: colors.pink500, fg: colors.ink, rot: "-2deg", size: 58 },
-  wild: { tag: "Wild", text: "GLOW. OR GO HOME.", bg: colors.ink, fg: colors.lime, rot: "3deg", size: 72 },
+  safe: { tag: "Safe", text: "Glow serum. Clinically gentle.", bg: colors.ivory, fg: colors.espresso, rot: "0deg", size: 44 },
+  spicy: { tag: "Spicy", text: "Glow karo. Show karo.", bg: colors.orangeHot, fg: colors.espresso, rot: "-2deg", size: 58 },
+  wild: { tag: "Wild", text: "GLOW. OR GO HOME.", bg: colors.espresso, fg: colors.cream, rot: "3deg", size: 72 },
 };
 
 export const steps = [
-  { num: "01", color: colors.pink300, title: "Paste your website", body: "We pull your logo, colours, fonts, products and prices. Brand kit ready before your chai cools." },
-  { num: "02", color: colors.lime, title: "Pick funnel + vibe", body: "TOFU, MOFU or BOFU. English, हिंदी or Hinglish. Safe or full Wild." },
-  { num: "03", color: colors.white, title: "Download statics + GIFs", body: "1:1, 4:5, 9:16 in one go. GIFs up to 10 seconds. Layers included for your designer." },
+  { num: "01", color: colors.cherry, title: "Paste your website", body: "We pull your logo, colours, fonts, products and prices. Brand kit ready before your chai cools." },
+  { num: "02", color: colors.orangeHot, title: "Pick funnel + vibe", body: "TOFU, MOFU or BOFU. English, हिंदी or Hinglish. Safe or full Wild." },
+  { num: "03", color: colors.cream, title: "Download statics + GIFs", body: "1:1, 4:5, 9:16 in one go. GIFs up to 10 seconds. Layers included for your designer." },
 ];
 
 export const designerFeatures = [
@@ -118,7 +121,7 @@ export const introFinale = {
 };
 
 export const plans = [
-  { name: "Free", price: "₹0", per: "/month", desc: "10 ads a month. 1 brand. Perfect for \"pehle try karte hain\".", cta: "Start free", bg: colors.white },
-  { name: "Creator", price: "₹499", per: "/month", desc: "100 ads, GIFs included, 1 brand. Less than one designer revision.", cta: "Go Creator", bg: colors.pink50 },
-  { name: "Studio", price: "₹1,499", per: "/month", desc: "400 ads, 3 brands, layered export. For designers and small agencies.", cta: "Go Studio", bg: colors.lime },
+  { name: "Free", price: "₹0", per: "/month", desc: "10 ads a month. 1 brand. Perfect for \"pehle try karte hain\".", cta: "Start free", bg: colors.ivory },
+  { name: "Creator", price: "₹499", per: "/month", desc: "100 ads, GIFs included, 1 brand. Less than one designer revision.", cta: "Go Creator", bg: colors.cream },
+  { name: "Studio", price: "₹1,499", per: "/month", desc: "400 ads, 3 brands, layered export. For designers and small agencies.", cta: "Go Studio", bg: colors.orangeHot },
 ];

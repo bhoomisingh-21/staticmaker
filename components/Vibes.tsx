@@ -8,7 +8,7 @@ export default function Vibes() {
   const card = vibes[vibe];
 
   return (
-    <section className="container section">
+    <section className="container section" id="vibes">
       <div className="row-wrap">
         <div className="stack" style={{ flex: "1 1 420px", minWidth: 0, gap: 20 }}>
           <span className="eyebrow">Safe ↔ Wild</span>
@@ -32,22 +32,19 @@ export default function Vibes() {
           </div>
         </div>
 
-        <div style={{ flex: "1 1 420px", minWidth: 0, display: "flex", justifyContent: "center" }}>
+        <div className="vibe-frame">
+          <img src="/images/cherry-swirl.jpg" alt="" />
           <div
-            className="ad lift"
+            className="ad vibe-card"
             style={{
-              width: "100%",
-              maxWidth: 440,
-              aspectRatio: "4 / 5",
               borderRadius: 22,
-              padding: 32,
+              padding: 24,
               background: card.bg,
               color: card.fg,
-              transform: `rotate(${card.rot})`,
             }}
           >
             <span className="ad-tag" style={{ fontSize: 13 }}>{card.tag}</span>
-            <p className="ad-text" style={{ fontSize: card.size, lineHeight: 0.95, letterSpacing: "-0.03em" }}>
+            <p className="ad-text" style={{ fontSize: Math.min(card.size ?? 36, 40), lineHeight: 0.95, letterSpacing: "-0.03em" }}>
               {card.text}
             </p>
             <span style={{ alignSelf: "flex-end", fontWeight: 700 }}>₹499 · COD</span>

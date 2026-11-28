@@ -13,13 +13,13 @@ export default function IntroFinale() {
         <span className="ms-final-badge">{introFinale.badge}</span>
       </div>
       <div className="ms-final-products" aria-hidden="true">
-        <span style={{ ["--accent" as string]: "#FF8AC4", color: "#0E0E0E" }}>
+        <span style={{ ["--accent" as string]: "#C2185B", color: "#FFF4E8" }}>
           <ProductShape id="bottle" />
         </span>
-        <span style={{ ["--accent" as string]: "#FF6A1A", color: "#0E0E0E" }}>
+        <span style={{ ["--accent" as string]: "#F04A0B", color: "#24120F" }}>
           <ProductShape id="sneaker" />
         </span>
-        <span style={{ ["--accent" as string]: "#C4622D", color: "#4A2A1A" }}>
+        <span style={{ ["--accent" as string]: "#9E124F", color: "#FFF4E8" }}>
           <ProductShape id="coffee-cup" />
         </span>
       </div>

@@ -205,12 +205,13 @@
   inset: 0;
   z-index: 80;
   overflow: hidden;
+  color: var(--ivory);
 }
 .ms-curtain {
   position: absolute;
   inset: 0;
-  background-color: var(--pink-50);
-  background-image: radial-gradient(rgba(14, 14, 14, 0.16) 1.1px, transparent 1.1px);
+  background-color: var(--orange);
+  background-image: radial-gradient(rgba(255, 244, 232, 0.28) 1.1px, transparent 1.1px);
   background-size: 18px 18px;
 }
 .ms-slot {
@@ -223,9 +224,9 @@
   width: 340px;
   height: 420px;
   border-radius: 22px;
-  border: 2px solid var(--ink);
-  background: var(--white);
-  box-shadow: 6px 6px 0 var(--ink);
+  border: 1px solid rgba(36, 18, 15, 0.12);
+  background: var(--ivory);
+  box-shadow: 0 18px 40px rgba(36, 18, 15, 0.18);
 }
 .ms-kicker {
   position: absolute;
@@ -256,7 +257,7 @@
   font-size: clamp(22px, 3vw, 32px);
   letter-spacing: -0.04em;
   line-height: 1.05;
-  color: var(--ink);
+  color: var(--ivory);
 }
 .ms-line span { display: inline-block; margin-right: 0.28em; }
 .ms-cards { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
@@ -267,26 +268,26 @@
   width: 340px;
   height: 420px;
   border-radius: 22px;
-  border: 2px solid var(--ink);
-  background: var(--white);
-  box-shadow: 6px 6px 0 var(--ink);
+  border: 1px solid rgba(36, 18, 15, 0.12);
+  background: var(--ivory);
+  box-shadow: 0 18px 40px rgba(36, 18, 15, 0.18);
   padding: 18px 18px 20px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  color: var(--ink);
+  color: var(--espresso);
 }
 .ms-final-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .ms-final-brand { display: inline-flex; align-items: center; gap: 8px; font-family: var(--display); font-weight: 800; letter-spacing: -0.04em; font-size: 16px; }
 .ms-final-mark {
   width: 26px; height: 26px; border-radius: 8px;
   display: grid; place-items: center;
-  background: var(--ink); color: var(--pink-300);
+  background: var(--espresso); color: var(--cherry);
   transform: rotate(-8deg); font-size: 14px;
 }
 .ms-final-badge {
-  background: var(--lime); color: var(--ink);
-  border: 2px solid var(--ink); border-radius: 999px;
+  background: var(--cherry); color: var(--ivory);
+  border: 0; border-radius: 999px;
   padding: 4px 8px; font-size: 11px; font-weight: 800;
 }
 .ms-final-products { display: flex; justify-content: center; align-items: flex-end; height: 150px; }
@@ -302,7 +303,7 @@
 }
 .ms-final-cta {
   align-self: flex-start;
-  background: var(--pink-500); color: var(--ink);
+  background: var(--cherry); color: var(--ivory);
   border-radius: 999px; padding: 8px 14px;
   font-weight: 800; font-size: 14px;
 }
@@ -315,7 +316,7 @@
   height: 420px;
   margin: -210px 0 0 -210px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(255, 255, 255, 0.95) 0%, rgba(255, 228, 241, 0.4) 42%, rgba(255, 228, 241, 0) 70%);
+  background: radial-gradient(circle, rgba(255, 244, 232, 0.95) 0%, rgba(244, 74, 11, 0.35) 42%, rgba(216, 59, 8, 0) 70%);
   pointer-events: none;
 }
 .ms-bit { position: absolute; left: 0; top: 0; border-radius: 2px; }
@@ -324,9 +325,9 @@
   right: 18px;
   bottom: 18px;
   z-index: 8;
-  background: var(--white);
-  color: var(--ink);
-  border: 2px solid var(--ink);
+  background: var(--ivory);
+  color: var(--espresso);
+  border: 0;
   border-radius: 999px;
   padding: 8px 14px;
   font-weight: 700;
@@ -334,7 +335,7 @@
   opacity: 0;
   animation: ms-skip-in 0.25s ease 0.5s forwards;
 }
-.ms-skip:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+.ms-skip:focus-visible { outline: 3px solid var(--ivory); outline-offset: 3px; }
 @keyframes ms-skip-in { to { opacity: 1; } }
 
 html.ms-intro-on,
