@@ -1,8 +1,15 @@
 import type { Metadata } from "next";
-import { Bricolage_Grotesque, Inter, Baloo_2 } from "next/font/google";
+import { Anton, Bricolage_Grotesque, Inter, Baloo_2 } from "next/font/google";
 import IntroOverlay from "@/components/intro/IntroOverlay";
+import SmoothScroll from "@/components/SmoothScroll";
 import "./globals.css";
+import "@/components/home/home.css";
 
+const condensed = Anton({
+  subsets: ["latin"],
+  weight: "400",
+  variable: "--font-condensed",
+});
 const display = Bricolage_Grotesque({
   subsets: ["latin"],
   weight: ["500", "700", "800"],
@@ -29,7 +36,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${display.variable} ${body.variable} ${hindi.variable}`} suppressHydrationWarning>
+    <html lang="en" className={`${condensed.variable} ${display.variable} ${body.variable} ${hindi.variable}`} suppressHydrationWarning>
       <head>
         <script
           dangerouslySetInnerHTML={{
@@ -38,8 +45,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         />
       </head>
       <body>
-        <IntroOverlay />
-        {children}
+        <SmoothScroll>
+          <IntroOverlay />
+          {children}
+        </SmoothScroll>
       </body>
     </html>
   );

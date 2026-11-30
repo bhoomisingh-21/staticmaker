@@ -205,7 +205,7 @@
   inset: 0;
   z-index: 80;
   overflow: hidden;
-  color: var(--ivory);
+  color: var(--cream);
 }
 .ms-curtain {
   position: absolute;
@@ -225,12 +225,13 @@
   height: 420px;
   border-radius: 22px;
   border: 1px solid rgba(36, 18, 15, 0.12);
-  background: var(--ivory);
+  background: var(--cream);
   box-shadow: 0 18px 40px rgba(36, 18, 15, 0.18);
 }
 .ms-kicker {
   position: absolute;
   z-index: 6;
+  color: var(--ink);
   left: 50%;
   bottom: calc(50% + 224px);
   transform: translateX(-50%);
@@ -254,10 +255,10 @@
   text-align: center;
   font-family: var(--display);
   font-weight: 800;
-  font-size: clamp(22px, 3vw, 32px);
+  font-size: clamp(24px, 3vw, 32px);
   letter-spacing: -0.04em;
   line-height: 1.05;
-  color: var(--ivory);
+  color: var(--cream);
 }
 .ms-line span { display: inline-block; margin-right: 0.28em; }
 .ms-cards { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
@@ -269,24 +270,24 @@
   height: 420px;
   border-radius: 22px;
   border: 1px solid rgba(36, 18, 15, 0.12);
-  background: var(--ivory);
+  background: var(--cream);
   box-shadow: 0 18px 40px rgba(36, 18, 15, 0.18);
   padding: 18px 18px 20px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  color: var(--espresso);
+  color: var(--ink);
 }
 .ms-final-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .ms-final-brand { display: inline-flex; align-items: center; gap: 8px; font-family: var(--display); font-weight: 800; letter-spacing: -0.04em; font-size: 16px; }
 .ms-final-mark {
   width: 26px; height: 26px; border-radius: 8px;
   display: grid; place-items: center;
-  background: var(--espresso); color: var(--cherry);
+  background: var(--ink); color: var(--cream);
   transform: rotate(-8deg); font-size: 14px;
 }
 .ms-final-badge {
-  background: var(--cherry); color: var(--ivory);
+  background: var(--red); color: var(--cream);
   border: 0; border-radius: 999px;
   padding: 4px 8px; font-size: 11px; font-weight: 800;
 }
@@ -303,7 +304,7 @@
 }
 .ms-final-cta {
   align-self: flex-start;
-  background: var(--cherry); color: var(--ivory);
+  background: var(--red); color: var(--cream);
   border-radius: 999px; padding: 8px 14px;
   font-weight: 800; font-size: 14px;
 }
@@ -325,8 +326,8 @@
   right: 18px;
   bottom: 18px;
   z-index: 8;
-  background: var(--ivory);
-  color: var(--espresso);
+  background: var(--cream);
+  color: var(--ink);
   border: 0;
   border-radius: 999px;
   padding: 8px 14px;

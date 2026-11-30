@@ -14,9 +14,6 @@ export default function Hero() {
   const [lang, setLang] = useState<Lang>("hinglish");
   const [submitted, setSubmitted] = useState(false);
   const headline = headlines[lang];
-  const splitAt = headline.indexOf(". ");
-  const lead = splitAt > 0 ? headline.slice(0, splitAt + 1) : headline;
-  const rest = splitAt > 0 ? headline.slice(splitAt + 2) : "";
 
   function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -37,10 +34,12 @@ export default function Hero() {
               ))}
             </div>
             <h1 className="display hero-h1">
-              {lead} {rest && <em>{rest}</em>}
+              {headline.before}
+              {headline.strike}
+              {headline.after}
             </h1>
             <p className="lead" style={{ maxWidth: 460 }}>
-              Funnel-smart statics and GIFs. On-brand, and <b style={{ color: "var(--ivory)" }}>bilkul bhi boring nahi.</b> Your designer finishes them.
+              Funnel-smart statics and GIFs. On-brand, and <b>bilkul bhi boring nahi.</b> Your designer finishes them.
             </p>
             <form id="start" className="url-form" onSubmit={onSubmit}>
               <label htmlFor="ms-url" className="sr-only">Your store URL</label>

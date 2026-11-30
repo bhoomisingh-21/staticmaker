@@ -30,7 +30,7 @@ makestatics is a web app that makes **static image ads and short GIF ads (up to 
 
 - **Framework:** Next.js (App Router) + TypeScript + React.
 - **Styling:** plain CSS in `app/globals.css` (no Tailwind yet). Keep the design tokens below.
-- **Fonts:** Bricolage Grotesque (headings), Inter (body), Baloo 2 (Devanagari/Hindi), loaded via `next/font/google` in `app/layout.tsx`.
+- **Fonts:** Anton (homepage display headings), Bricolage Grotesque (other headings), Inter (body), Baloo 2 (Devanagari/Hindi), loaded via `next/font/google` in `app/layout.tsx`.
 - **Planned:** Supabase (database, auth, storage), Razorpay (subscriptions, UPI), Vercel (hosting).
 
 ## Folder structure
@@ -51,16 +51,16 @@ Rule: **copy lives in `lib/content.ts`**, not hard-coded inside components.
 
 | Token | Value | Use |
 | --- | --- | --- |
-| pink-50 | #FFE4F1 | Page background |
-| pink-300 | #FF8AC4 | Highlights, selected tabs |
-| pink-500 | #FF5FAE | Primary buttons (black text on it) |
-| lime | #D9FF3F | Stickers, badges, accents (black text on it) |
-| ink | #0E0E0E | Text, borders, dark sections |
-| white | #FFFFFF | Cards, light sections |
+| orange | #E04E14 | Primary brand colour: hero, ribbon, full-colour section flips. Headlines 24px and larger may be cream; smaller text, buttons and labels use ink. |
+| cream | #FFF1DE | Calm sections, cards, forms. Text on orange headlines. |
+| red | #B3121F | Accents: strike lines, scribbles, stickers, hover states. Text on red is always cream. |
+| ink | #141110 | Body text, borders, footer. |
+
+Rough balance: orange 50%, cream 30%, red 10%, ink 10%. Never put red text on orange, or orange text on red. Separate them with a cream or ink border, band or sticker. Stickers are red with cream text, or ink with cream text.
 
 - Look: bold, playful, clean. 2px black borders, rounded corners (14–22px), hard offset shadows (`6px 6px 0 #0E0E0E`), slight card rotations, hover "lift".
 - Headings: Bricolage Grotesque 800, tight letter-spacing.
-- Never put white text on pink-500 (fails contrast). Use black.
+- Never put ink text on red, or red text on orange. On orange, text under 24px is ink. On red, text is cream.
 - Must work on phones: no horizontal scroll at 390px wide.
 - Respect `prefers-reduced-motion`.
 - Accessibility: real `<button>`, `<a>`, `<label>`; text contrast at least 4.5:1.

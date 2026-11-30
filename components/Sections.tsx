@@ -1,4 +1,4 @@
-import { designerFeatures, plans, steps } from "@/lib/content";
+import { designerFeatures, footerTitle, plans, steps } from "@/lib/content";
 
 export function Steps() {
   return (
@@ -58,20 +58,21 @@ export function Designers() {
 
 export function Pricing() {
   return (
-    <section id="pricing">
-      <div className="container section stack" style={{ gap: 40 }}>
-        <h2 className="display h2">Pricing jo ad budget na khaaye.</h2>
-        <div className="grid-cards">
-          {plans.map((p) => (
-            <div key={p.name} className={p.name === "Studio" ? "plan plan-hot" : "plan"}>
-              <span className="display" style={{ fontSize: 24 }}>{p.name}</span>
-              <span className="plan-price">
-                {p.price}
-                <small>{p.per}</small>
-              </span>
-              <span style={{ lineHeight: 1.5 }}>{p.desc}</span>
-              <a href="#start">{p.cta}</a>
-            </div>
+    <section className="pricing" id="pricing">
+      <div className="container">
+        <h2 className="pricing-title">Pricing jo ad budget na khaaye.</h2>
+        <div className="pricing-grid">
+          {plans.map((plan, index) => (
+            <article key={plan.name} className={index === 1 ? "price price-hot" : "price"}>
+              {index === 1 && <span className="price-sticker">Most popular</span>}
+              <h3>{plan.name}</h3>
+              <p className="price-amount">
+                {plan.price}
+                <small>{plan.per}</small>
+              </p>
+              <p>{plan.desc}</p>
+              <a href="#studio-url">{plan.cta}</a>
+            </article>
           ))}
         </div>
       </div>
@@ -94,11 +95,14 @@ export function FinalCta() {
 
 export function Footer() {
   return (
-    <footer className="footer">
-      <div className="footer-inner">
-        <span className="display" style={{ fontSize: 18 }}>makestatics</span>
-        <span>Made in India, for brands that refuse to look like everyone else.</span>
-        <span>[CONTACT EMAIL]</span>
+    <footer className="studio-foot">
+      <div className="container">
+        <h2>{footerTitle}</h2>
+        <a className="studio-foot-cta" href="#studio-url">
+          Make my statics →
+        </a>
+        <p className="studio-word">makestatics</p>
+        <p className="studio-foot-meta">Made in India, for brands that refuse to look like everyone else. · [CONTACT EMAIL]</p>
       </div>
     </footer>
   );

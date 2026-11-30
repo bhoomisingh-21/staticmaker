@@ -25,7 +25,7 @@ export default function Sameness() {
             onClick={() => setFixed(!fixed)}
             className="pill"
             aria-pressed={fixed}
-            style={{ padding: "16px 26px", fontSize: 17, background: fixed ? colors.espresso : colors.ivory, color: fixed ? colors.ivory : colors.espresso, border: 0 }}
+            style={{ padding: "16px 26px", fontSize: 17, background: fixed ? colors.ink : colors.cream, color: fixed ? colors.cream : colors.ink, border: 0 }}
           >
             {fixed ? "Show the boring version" : "Run the sameness check →"}
           </button>

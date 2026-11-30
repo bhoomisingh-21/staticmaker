@@ -1,24 +1,27 @@
 import Header from "@/components/Header";
-import Hero from "@/components/Hero";
-import Marquee from "@/components/Marquee";
-import Sameness from "@/components/Sameness";
-import Funnel from "@/components/Funnel";
+import Hero from "@/components/home/Hero";
+import Ribbon from "@/components/home/Ribbon";
+import Manifesto from "@/components/home/Manifesto";
+import Showcase from "@/components/home/Showcase";
+import Breather from "@/components/home/Breather";
+import FunnelPath from "@/components/home/FunnelPath";
+import AdDeck from "@/components/home/AdDeck";
 import Vibes from "@/components/Vibes";
-import { Designers, FinalCta, Footer, Pricing, Steps } from "@/components/Sections";
+import { Footer, Pricing } from "@/components/Sections";
 
 export default function Home() {
   return (
     <main id="main">
       <Header />
       <Hero />
-      <Marquee />
-      <Sameness />
-      <Funnel />
+      <Ribbon />
+      <Manifesto />
+      <Showcase />
+      <Breather />
+      <FunnelPath />
+      <AdDeck />
       <Vibes />
-      <Steps />
-      <Designers />
       <Pricing />
-      <FinalCta />
       <Footer />
     </main>
   );
