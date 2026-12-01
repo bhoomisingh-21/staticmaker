@@ -1,5 +1,7 @@
 import IntroAdCard from "@/components/intro/IntroAdCard";
 import { introAds } from "@/lib/introAds";
+import "@/components/intro/intro.css";
+import "./templates.css";
 
 export default function TemplatesPage() {
   return (

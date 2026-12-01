@@ -1,0 +1,5 @@
+.templates { background: #fff1de; color: #141110; padding: 48px 24px 80px; }
+.templates h1 { font-family: Impact, "Arial Narrow", sans-serif; font-size: clamp(48px, 8vw, 96px); line-height: 0.9; margin: 0; font-weight: 400; }
+.templates .container { width: min(1100px, 100%); margin: 0 auto; }
+.templates-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 16px; margin-top: 28px; }
+.templates-grid .iad { width: 100%; height: 260px; }

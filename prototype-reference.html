@@ -1,0 +1,810 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>makestatics homepage</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Instrument+Serif:ital@0;1&family=Caveat:wght@600;700&family=Inter:wght@400;500;600;700&family=Baloo+2:wght@700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: loud, cheeky, Indian D2C; Hinglish asides, hand-scribbled notes
+   IDEA: a creative studio's pinboard: real ads dealt like cards, marked up in red pen
+   PICTURE: a fan of live ad cards that deals in, follows the cursor and keeps breathing
+   COLOUR and TYPE: warm white, orange lead, pink + sun yellow sheets, cherry pen, ink; Archivo (variable width) + Instrument Serif italic + Caveat
+   LAYOUT: centred hero, sections change the page colour as you scroll, one pinned sideways gallery */
+:root{color-scheme:light;--paper:#FFF7EC;--ink:#17110D;--or:#FF5A1F;--pink:#FF8CC6;--sun:#FFC21A;--red:#F2223B;--mute:#6A5F55;--bg:var(--paper);--fg:var(--ink);--e:cubic-bezier(.16,1,.3,1);--spring:cubic-bezier(.34,1.56,.64,1)}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:80px;overflow-x:clip}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip;transition:background-color .9s var(--e),color .9s var(--e)}
+a{color:inherit}
+button{font:inherit;color:inherit}
+.d{font-family:Archivo,sans-serif;font-weight:900;font-stretch:100%;letter-spacing:-.035em;font-variation-settings:"wdth" 100}
+.s{font-family:'Instrument Serif',serif;font-style:italic;font-weight:400;letter-spacing:-.01em}
+.h{font-family:Caveat,cursive;font-weight:700;letter-spacing:0}
+.wrap{max-width:1240px;margin:0 auto;padding:0 clamp(18px,4vw,48px)}
+.band{padding:clamp(90px,11vw,150px) 0;position:relative}
+.t2{margin:0;font-size:clamp(44px,6.6vw,96px);line-height:.92;text-wrap:balance}
+.lede{margin:18px 0 0;max-width:520px;font-size:17px;line-height:1.55;opacity:.78}
+.note{font-size:clamp(22px,2.2vw,28px);color:var(--red)}
+
+/* ad cards */
+.ad{border-radius:20px;overflow:hidden;position:relative;display:flex;flex-direction:column;justify-content:space-between;padding:18px;font-family:Archivo,sans-serif;box-shadow:0 1px 0 rgba(23,17,13,.08),0 24px 50px -22px rgba(23,17,13,.45);transition:transform .5s var(--e),box-shadow .5s var(--e)}
+.brand{display:flex;align-items:center;gap:7px;font:600 12px Inter,sans-serif}
+.brand i{width:18px;height:18px;border-radius:6px;display:block}
+.cta{align-self:flex-start;font:600 12px Inter,sans-serif;padding:7px 12px;border-radius:99px;white-space:nowrap}
+.ad .big{font-weight:900;letter-spacing:-.04em;line-height:.9}
+
+/* nav */
+.nav{position:sticky;top:0;z-index:50;transition:transform .5s var(--e)}
+.nav.hide{transform:translateY(-110%)}
+.nav-in{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 0}
+.navbar{display:flex;align-items:center;justify-content:space-between;gap:16px;background:color-mix(in srgb,var(--paper) 86%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1.5px solid var(--ink);border-radius:99px;padding:8px 8px 8px 16px;color:var(--ink);width:100%}
+.logo{display:flex;align-items:center;gap:10px;text-decoration:none;font:900 21px Archivo,sans-serif;letter-spacing:-.04em}
+.mark{width:34px;height:34px;border-radius:10px;background:var(--ink);color:var(--paper);display:grid;place-items:center;font-size:19px;position:relative;transition:transform .6s var(--spring)}
+.mark::after{content:"";position:absolute;right:-4px;top:-4px;width:12px;height:12px;border-radius:99px;background:var(--or);border:2px solid var(--paper)}
+.logo:hover .mark{transform:rotate(-12deg) scale(1.08)}
+.links{display:flex;align-items:center;gap:4px;font-weight:500;font-size:15px}
+.links a{text-decoration:none;padding:10px 14px;border-radius:99px;position:relative;overflow:hidden}
+.links a span{display:block;transition:transform .45s var(--e)}
+.links a span::after{content:attr(data-t);position:absolute;left:0;top:100%;width:100%;text-align:center}
+.links a:hover span{transform:translateY(-100%)}
+.btn{display:inline-flex;align-items:center;gap:8px;text-decoration:none;border:0;cursor:pointer;border-radius:99px;font:700 16px Inter,sans-serif;padding:0 24px;min-height:52px;background:var(--ink);color:var(--paper);position:relative;overflow:hidden;isolation:isolate}
+.btn::before{content:"";position:absolute;inset:0;background:var(--or);border-radius:inherit;transform:translateY(101%);transition:transform .5s var(--e);z-index:-1}
+.btn:hover::before{transform:none}
+.btn:hover{color:var(--ink)}
+.btn.or{background:var(--or);color:var(--ink)}
+.btn.or::before{background:var(--ink)}
+.btn.or:hover{color:var(--paper)}
+.btn .arr{display:inline-block;transition:transform .5s var(--spring)}
+.btn:hover .arr{transform:translateX(5px) rotate(-20deg)}
+.btn.sm{min-height:44px;font-size:15px;padding:0 18px}
+@media(max-width:860px){.links a:not(.btn){display:none}}
+
+/* hero */
+.hero{text-align:center;padding:clamp(40px,6vw,70px) 0 0;position:relative}
+.toggle{display:inline-flex;gap:4px;padding:5px;border-radius:99px;background:color-mix(in srgb,var(--ink) 8%,transparent);margin-bottom:34px;position:relative}
+.toggle button{border:0;background:none;cursor:pointer;font-weight:600;font-size:14px;padding:0 16px;min-height:40px;border-radius:99px;position:relative;z-index:1;transition:color .4s}
+.toggle button[aria-pressed=true]{color:var(--paper)}
+.toggle .knob{position:absolute;top:5px;bottom:5px;border-radius:99px;background:var(--ink);transition:left .55s var(--spring),width .55s var(--spring)}
+.hl{margin:0;font-size:clamp(54px,10.4vw,156px);line-height:.9;display:none}
+.hl.on{display:block}
+.hl.hi{font-family:'Baloo 2',sans-serif;font-weight:800;letter-spacing:0;line-height:1.02;font-size:clamp(46px,8.4vw,124px)}
+.w.vis{overflow:visible}
+.w{display:inline-block;overflow:hidden;vertical-align:top;padding:0 .02em .06em;margin-bottom:-.06em}
+.wi{display:inline-block;transform:translateY(110%) rotate(6deg);transition:transform 1s var(--e),font-variation-settings .6s var(--e);transition-delay:calc(var(--i)*55ms)}
+.go .wi{transform:none}
+.hl .wi:hover{font-variation-settings:"wdth" 125}
+.hl.hi .wi:hover{font-variation-settings:normal}
+.strike{position:relative;display:inline-block;color:#B3A89A}
+.strike svg{position:absolute;left:-5%;top:36%;width:110%;height:42%;overflow:visible}
+.strike path{stroke-dasharray:1;stroke-dashoffset:1;transition:stroke-dashoffset .7s var(--e) 1.1s}
+.go .strike path{stroke-dashoffset:0}
+.fixed{position:absolute;right:-.3em;top:-.62em;font-size:.3em;color:var(--red);white-space:nowrap;transform:rotate(9deg) scale(0);transition:transform .6s var(--spring) 1.6s}
+.go .fixed{transform:rotate(9deg) scale(1)}
+.you{color:var(--or);font-size:1.06em}
+.sub{max-width:600px;margin:30px auto 0;font-size:clamp(17px,1.6vw,20px);line-height:1.55;color:var(--mute)}
+.form{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:30px}
+.form input{width:min(380px,100%);height:58px;border-radius:99px;border:1.5px solid var(--ink);background:#fff;padding:0 24px;font:500 17px Inter,sans-serif;color:var(--ink);transition:box-shadow .3s}
+.form input:focus{outline:none;box-shadow:0 0 0 5px color-mix(in srgb,var(--or) 35%,transparent)}
+.form .btn{min-height:58px;font-size:17px}
+.fine{margin:14px 0 0;font-size:14px;color:var(--mute)}
+.up{opacity:0;transform:translateY(24px);transition:opacity .9s var(--e),transform .9s var(--e);transition-delay:var(--dl,0s)}
+.go .up,.up.in{opacity:1;transform:none}
+.fan{position:relative;height:440px;margin-top:56px}
+.slot{position:absolute;left:50%;bottom:20px;width:var(--w,230px);height:var(--h,290px);margin-left:calc(var(--w,230px)/-2);transform:translate(var(--x),var(--y)) rotate(var(--r));transition:transform 1.3s var(--spring);transition-delay:var(--dl)}
+.slot.away{transform:translate(calc(var(--x)*.2),110vh) rotate(calc(var(--r)*-4))}
+.par{width:100%;height:100%;transition:transform .9s var(--e)}
+.slot .ad{width:100%;height:100%;animation:bob 6s ease-in-out infinite;animation-delay:var(--bd)}
+.slot:hover .ad{transform:translateY(-14px) scale(1.04) rotate(calc(var(--r)*-.5));box-shadow:0 1px 0 rgba(23,17,13,.08),0 40px 70px -24px rgba(23,17,13,.55)}
+@keyframes bob{50%{translate:0 -10px}}
+.scrib{position:absolute;font-size:26px;color:var(--red);opacity:0;transition:opacity .6s 2.2s}
+.go .scrib{opacity:1}
+.scrib svg{display:block;margin:4px auto 0}
+@media(max-width:760px){.fan{height:300px;transform:scale(.5);transform-origin:50% 100%;margin-top:20px;margin-bottom:-40px}.scrib{display:none}}
+
+/* ribbon */
+.ribbon{background:var(--ink);color:var(--paper);transform:rotate(-2.2deg);margin:40px -60px 0;padding:22px 0;overflow:hidden;position:relative;z-index:2}
+.ribbon.two{background:var(--or);color:var(--ink);transform:rotate(1.6deg);margin-top:-58px;z-index:1}
+.track{display:flex;width:max-content;will-change:transform}
+.track span{font:900 clamp(22px,2.6vw,34px)/1 Archivo,sans-serif;letter-spacing:-.03em;padding:0 22px;display:flex;align-items:center;gap:44px;white-space:nowrap}
+.track span::after{content:"";width:22px;height:22px;background:currentColor;clip-path:polygon(50% 0,61% 39%,100% 50%,61% 61%,50% 100%,39% 61%,0 50%,39% 39%);color:var(--or)}
+.ribbon.two .track span::after{color:var(--paper)}
+
+/* reveal */
+[data-r]{opacity:0;transition:opacity 1s var(--e),transform 1s var(--e),clip-path 1.1s var(--e);transition-delay:calc(var(--i,0)*90ms)}
+[data-r=up]{transform:translateY(60px)}
+[data-r=tilt]{transform:translateY(80px) rotate(-6deg) scale(.94)}
+[data-r=pop]{transform:scale(.6) rotate(var(--pr,-8deg))}
+[data-r=clip]{clip-path:inset(100% 0 0 0 round 28px);opacity:1}
+[data-r].in{opacity:1;transform:none}
+[data-r=clip].in{clip-path:inset(0 0 0 0 round 40px)}
+
+/* problem */
+.duo{display:flex;flex-wrap:wrap;gap:28px;margin-top:60px}
+.panel{flex:1 1 420px;border-radius:30px;padding:26px}
+.panel.ai{background:#EEE6DC;color:var(--ink)}
+.panel.us{background:#fff;border:1.5px solid var(--ink);color:var(--ink)}
+.ph{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;font-weight:600;font-size:15px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:18px}
+.mini{aspect-ratio:1;border-radius:14px;padding:10px;display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden}
+.same{background:linear-gradient(135deg,#B9A7E8,#8FB4E8);animation:sync 2.4s ease-in-out infinite}
+.same b{display:block;height:8px;width:80%;background:#fff;border-radius:4px;opacity:.8}
+.same b+b{width:50%;height:6px;margin-top:6px;opacity:.6}
+@keyframes sync{50%{transform:scale(.96);filter:saturate(.6)}}
+
+/* manifesto */
+.mani{margin:0 auto;max-width:1100px;font:800 clamp(30px,4.3vw,60px)/1.08 Archivo,sans-serif;letter-spacing:-.035em;text-align:center}
+.mani .mw{opacity:.14;transition:opacity .25s linear}
+.mani .mw.lit{opacity:1}
+.circ{position:relative;display:inline-block}
+.circ svg{position:absolute;left:-12%;top:-16%;width:124%;height:134%;overflow:visible}
+.circ path{stroke-dasharray:1;stroke-dashoffset:var(--c,1)}
+
+/* how */
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:20px;margin-top:56px;perspective:1200px}
+.step{border-radius:30px;padding:28px;display:flex;flex-direction:column;gap:22px;color:var(--ink);transform-style:preserve-3d;transition:transform .6s var(--e),opacity 1s var(--e)}
+.step:nth-child(1){background:var(--or)}
+.step:nth-child(2){background:var(--pink)}
+.step:nth-child(3){background:var(--sun)}
+.num{font:900 64px/1 Archivo,sans-serif;letter-spacing:-.05em;-webkit-text-stroke:2px var(--ink);color:transparent}
+.ui{background:#fff;border-radius:18px;padding:16px;display:flex;flex-direction:column;gap:12px;min-height:128px;justify-content:center;box-shadow:0 18px 30px -20px rgba(23,17,13,.5)}
+.url{border:1.5px solid var(--ink);border-radius:99px;padding:10px 14px;font:500 14px Inter,sans-serif;min-height:42px}
+.url .caret{display:inline-block;width:2px;height:16px;background:var(--ink);vertical-align:-3px;animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+.sw{display:flex;gap:8px;align-items:center;font:500 12px Inter,sans-serif;color:var(--mute)}
+.sw i{width:28px;height:28px;border-radius:9px;display:block;transform:scale(0);transition:transform .5s var(--spring)}
+.sw.on i{transform:none}
+.sw.on i:nth-child(2){transition-delay:.1s}.sw.on i:nth-child(3){transition-delay:.2s}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{font:600 12px Inter,sans-serif;padding:7px 13px;border-radius:99px;border:1.5px solid var(--ink);transition:background .35s,color .35s}
+.chip.on{background:var(--ink);color:#fff}
+.slide{display:flex;align-items:center;gap:10px;font:500 12px Inter,sans-serif}
+.rail{flex:1;height:6px;border-radius:99px;background:#E4D9CB;position:relative}
+.rail b{position:absolute;inset:0 auto 0 0;width:var(--v,20%);background:var(--ink);border-radius:99px;transition:width 1.2s var(--e)}
+.rail i{position:absolute;left:var(--v,20%);top:-7px;width:20px;height:20px;border-radius:99px;background:var(--or);border:2px solid var(--ink);transform:translateX(-50%);transition:left 1.2s var(--e)}
+.sizes{flex-direction:row;align-items:flex-end;justify-content:center;gap:10px}
+.sz{text-align:center;font:600 11px Inter,sans-serif}
+.sz i{display:grid;place-items:center;border-radius:9px;margin:0 auto 6px;transform:translateY(30px) scale(.6);opacity:0;transition:transform .7s var(--spring),opacity .4s;font-style:normal;font-size:10px}
+.sizes.on .sz i{transform:none;opacity:1}
+.sizes.on .sz:nth-child(2) i{transition-delay:.12s}.sizes.on .sz:nth-child(3) i{transition-delay:.24s}.sizes.on .sz:nth-child(4) i{transition-delay:.36s}
+.step h3{margin:0;font:900 28px/1.05 Archivo,sans-serif;letter-spacing:-.03em}
+.step p{margin:8px 0 0;line-height:1.5;opacity:.82}
+
+/* funnel */
+.fun{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px;margin-top:56px}
+.fcol{display:flex;flex-direction:column;gap:14px}
+.fcol .lab{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.fcol .lab b{font:900 26px Archivo,sans-serif;letter-spacing:-.03em}
+.fcard{will-change:transform}
+.fcard .ad{aspect-ratio:4/5;padding:24px}
+@media(max-width:860px){.fun{grid-template-columns:minmax(0,1fr);max-width:420px;margin-inline:auto}}
+
+/* showcase */
+.hz{position:relative}
+.hz-in{position:sticky;top:0;height:100vh;overflow:hidden;display:flex;flex-direction:column;justify-content:center;gap:44px}
+.hz-head{display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:16px;width:100%}
+.strip{display:flex;gap:22px;padding:0 clamp(18px,4vw,48px);width:max-content;will-change:transform}
+.strip .ad{width:clamp(240px,24vw,320px);aspect-ratio:4/5;flex:none}
+.strip .ad:hover{transform:translateY(-12px) rotate(-2deg)}
+.bar{height:4px;border-radius:99px;background:color-mix(in srgb,var(--paper) 20%,transparent);width:min(400px,60%);overflow:hidden}
+.bar i{display:block;height:100%;width:100%;background:var(--or);transform-origin:left;transform:scaleX(var(--p,0))}
+@media(max-width:760px){.hz{height:auto!important}.hz-in{position:static;height:auto;padding:100px 0}.strip{overflow-x:auto;scroll-snap-type:x mandatory;width:auto;transform:none!important}.strip .ad{scroll-snap-align:start}.bar{display:none}}
+
+/* masala */
+.lvl{display:flex;gap:8px;margin-top:28px;flex-wrap:wrap}
+.lvl button{min-height:48px;padding:0 20px;border-radius:99px;border:1.5px solid currentColor;background:transparent;font-weight:600;font-size:15px;cursor:pointer;transition:background .35s,color .35s,transform .4s var(--spring)}
+.lvl button:hover{transform:translateY(-3px) rotate(-2deg)}
+.lvl button[aria-pressed=true]{background:var(--fg);color:var(--bg)}
+.stage{flex:1 1 380px;display:flex;justify-content:center;perspective:1400px}
+.flip{width:min(400px,100%);aspect-ratio:4/5;transition:transform .45s cubic-bezier(.5,0,.75,0)}
+.flip.out{transform:rotateY(90deg) scale(.9)}
+.flip.back{transition:transform .8s var(--spring)}
+.flip .ad{width:100%;height:100%;padding:28px;display:none}
+.flip .ad.on{display:flex}
+.cut{font:900 44px Archivo,sans-serif;padding:0 10px;display:inline-block}
+
+/* designers */
+.layers{flex:1 1 400px;position:relative;height:440px;--k:0}
+.ly{position:absolute;left:50%;top:50%;width:250px;height:250px;margin:-125px 0 0 -125px;border-radius:18px;transform:translate(calc(var(--k)*var(--sx)),calc(var(--k)*var(--sy))) skewY(-8deg)}
+.ly .tag{position:absolute;right:-12px;top:-28px;font-size:21px;color:var(--ink);opacity:var(--k);white-space:nowrap;transform:skewY(8deg)}
+.ticks{list-style:none;padding:0;margin:24px 0 0;display:flex;flex-direction:column;gap:12px;font-weight:600}
+.ticks li{display:flex;gap:12px;align-items:center}
+.ticks li::before{content:"";width:12px;height:12px;border-radius:99px;background:var(--red);flex:none}
+
+/* pricing */
+.plans{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:20px;margin-top:64px;align-items:stretch}
+.plan{border:1.5px solid var(--ink);border-radius:30px;padding:32px;display:flex;flex-direction:column;gap:18px;background:#fff;transition:transform .5s var(--spring),box-shadow .5s var(--e),opacity 1s var(--e)}
+.plan:hover{transform:translateY(-10px) rotate(-1deg);box-shadow:10px 14px 0 var(--ink)}
+.plan.pop{background:var(--or);position:relative}
+.plan.pop:hover{transform:translateY(-10px) rotate(1deg)}
+.price{font:900 64px/1 Archivo,sans-serif;letter-spacing:-.05em;white-space:nowrap}
+.price small{font:500 16px Inter,sans-serif;letter-spacing:0}
+.plan p{margin:0;line-height:1.5;flex:1}
+.plan .btn{justify-content:center}
+.plan.pop .btn::before,.cta-box .btn::before{background:var(--paper)}
+.plan.pop .btn:hover,.cta-box .btn:hover{color:var(--ink)}
+.badge{position:absolute;top:-18px;right:24px;background:var(--ink);color:var(--paper);padding:3px 14px;border-radius:99px;font-size:21px;transform:rotate(5deg);animation:wig 3s ease-in-out infinite}
+@keyframes wig{50%{transform:rotate(-4deg)}}
+
+/* cta + footer */
+.cta-box{background:var(--or);color:var(--ink);border-radius:40px;padding:clamp(40px,6vw,90px);display:flex;flex-wrap:wrap;gap:32px;align-items:flex-end;justify-content:space-between;position:relative;overflow:hidden}
+.cta-box h2 .wv{display:inline-block;transition:transform .5s var(--spring)}
+.cta-box h2 .wv:hover{transform:translateY(-12px) rotate(-6deg);color:var(--paper)}
+.blob{position:absolute;width:420px;height:420px;border-radius:50%;background:var(--pink);filter:blur(10px);opacity:.7;right:-120px;top:-160px;animation:float 9s ease-in-out infinite;pointer-events:none}
+.blob.b2{background:var(--sun);left:-140px;bottom:-200px;top:auto;right:auto;animation-delay:-4s}
+@keyframes float{50%{transform:translate(-40px,40px) scale(1.12)}}
+.cta-box>:not(.blob){position:relative}
+.foot{display:flex;justify-content:space-between;flex-wrap:wrap;gap:16px;font-size:15px;padding:24px 0;border-top:1.5px solid var(--ink);margin-top:80px}
+.foot nav{display:flex;gap:22px;flex-wrap:wrap}
+.word{display:flex;justify-content:center;font:900 clamp(60px,17.4vw,250px)/.8 Archivo,sans-serif;letter-spacing:-.06em;margin:28px 0 30px;user-select:none}
+.word span{display:inline-block;transform:translateY(105%);transition:transform 1s var(--spring),color .3s,font-variation-settings .5s var(--e);transition-delay:calc(var(--i)*50ms)}
+.wordbox{overflow:hidden;padding-top:.12em}
+.wordbox.in .word span{transform:none}
+.word span:hover{color:var(--or);font-variation-settings:"wdth" 62;transition-delay:0s}
+.word span:last-child{color:var(--or)}
+.made{font-size:13px;color:var(--mute);text-align:center;margin:0 0 24px}
+
+/* cursor */
+.cur,.ring{position:fixed;left:0;top:0;pointer-events:none;z-index:999;border-radius:99px}
+.cur{width:8px;height:8px;margin:-4px 0 0 -4px;background:var(--or)}
+.ring{width:44px;height:44px;margin:-22px 0 0 -22px;border:1.5px solid var(--ink);display:grid;place-items:center;font:600 12px Inter,sans-serif;color:var(--paper);transition:width .4s var(--e),height .4s var(--e),margin .4s var(--e),background .4s,border-color .4s}
+.ring.big{width:92px;height:92px;margin:-46px 0 0 -46px;background:var(--ink);border-color:var(--ink)}
+.ring.hov{width:64px;height:64px;margin:-32px 0 0 -32px;border-color:var(--or)}
+@media(pointer:coarse){.cur,.ring{display:none}}
+
+/* loader */
+.loader{position:fixed;inset:0;z-index:200;background:var(--ink);display:grid;place-items:center;transition:clip-path 1.1s cubic-bezier(.76,0,.24,1);clip-path:inset(0 0 0 0 round 0)}
+.loader.done{clip-path:inset(0 0 100% 0 round 0 0 60px 60px)}
+.lstack{position:relative;width:180px;height:225px}
+.lc{position:absolute;inset:0;border-radius:18px;display:flex;align-items:flex-end;padding:14px;font:900 22px/1 Archivo,sans-serif;letter-spacing:-.03em;transition:transform .9s var(--spring);transition-delay:calc(var(--i)*90ms)}
+.ltxt{position:absolute;left:0;right:0;bottom:12vh;text-align:center;color:var(--paper);font:900 clamp(30px,5vw,64px)/1 Archivo,sans-serif;letter-spacing:-.04em;overflow:hidden}
+.ltxt span{display:inline-block;transform:translateY(110%);transition:transform .8s var(--e)}
+.ltxt.on span{transform:none}
+.skip{position:absolute;right:20px;top:20px;background:none;border:1.5px solid var(--paper);color:var(--paper);border-radius:99px;padding:0 16px;min-height:44px;cursor:pointer;font-weight:600}
+
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.loader{display:none}.wi,[data-r],.up,.word span{transform:none!important;opacity:1!important;clip-path:none!important}.strike path{stroke-dashoffset:0!important}.fixed{transform:rotate(9deg)!important}.scrib{opacity:1!important}.mani .mw{opacity:1}}
+</style>
+</head>
+<body>
+
+<div class="loader" id="loader" aria-hidden="true">
+  <button class="skip" id="skip" type="button">Skip</button>
+  <div class="lstack" id="lstack">
+    <div class="lc" style="--i:0;background:#FF8CC6;color:#3A0F22">Glow.</div>
+    <div class="lc" style="--i:1;background:#D7FF3A;color:#17110D">50% OFF</div>
+    <div class="lc" style="--i:2;background:#FFC21A;color:#2A1A05">COD ✓</div>
+    <div class="lc" style="--i:3;background:#5CC8FF;color:#0E1B3D">40 hrs</div>
+    <div class="lc" style="--i:4;background:#FFF7EC;color:#17110D">Monday, handled.</div>
+    <div class="lc" style="--i:5;background:#FF5A1F;color:#17110D">makestatics</div>
+  </div>
+  <div class="ltxt" id="ltxt"><span>Let's cook some</span> <span class="s" style="color:#FF5A1F">creatives.</span></div>
+</div>
+
+<div class="cur" id="cur"></div><div class="ring" id="ring"></div>
+
+<header class="nav" id="nav">
+  <div class="wrap nav-in">
+    <div class="navbar">
+      <a class="logo" href="#top"><span class="mark">m</span>makestatics</a>
+      <nav class="links">
+        <a href="#how"><span data-t="How it works">How it works</span></a>
+        <a href="#work"><span data-t="Examples">Examples</span></a>
+        <a href="#designers"><span data-t="For designers">For designers</span></a>
+        <a href="#pricing"><span data-t="Pricing">Pricing</span></a>
+        <a class="btn sm" href="#start" data-magnet>Start free <span class="arr">→</span></a>
+      </nav>
+    </div>
+  </div>
+</header>
+
+<main id="top">
+<section class="hero" data-bg="#FFF7EC" data-fg="#17110D" id="hero">
+  <div class="wrap">
+    <div class="toggle up" id="toggle" style="--dl:.2s">
+      <span class="knob" id="knob"></span>
+      <button type="button" aria-pressed="true" data-l="en">English</button>
+      <button type="button" aria-pressed="false" data-l="hl">Hinglish</button>
+      <button type="button" aria-pressed="false" data-l="hi" style="font-family:'Baloo 2',sans-serif">हिंदी</button>
+    </div>
+    <h1 class="hl d on" data-l="en">Ads that look<br><span class="strike">AI-made<svg viewBox="0 0 400 60" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M4 38 C 90 18, 200 44, 396 14" fill="none" stroke="#F2223B" stroke-width="10" stroke-linecap="round"/></svg><span class="fixed h">nope, fixed it</span></span> like<br><span class="s you">you</span> made them.</h1>
+    <h1 class="hl d" data-l="hl">Ads jo <span class="strike">AI-wale<svg viewBox="0 0 400 60" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M4 38 C 90 18, 200 44, 396 14" fill="none" stroke="#F2223B" stroke-width="10" stroke-linecap="round"/></svg><span class="fixed h">bilkul nahi</span></span><br>nahi, <span class="s you">aapke</span><br>jaise lagein.</h1>
+    <h1 class="hl hi" data-l="hi">विज्ञापन जो <span class="strike">AI<svg viewBox="0 0 400 60" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M4 38 C 90 18, 200 44, 396 14" fill="none" stroke="#F2223B" stroke-width="10" stroke-linecap="round"/></svg></span> जैसे नहीं,<br><span class="you">आपके</span> जैसे लगें।</h1>
+
+    <p class="sub up" style="--dl:.9s">Static ads and GIFs for Meta, made from your brand, your products and your funnel. Every batch is checked so no two ads look the same.</p>
+    <form class="form up" id="start" style="--dl:1.05s">
+      <label for="site" style="position:absolute;left:-9999px">Your website</label>
+      <input id="site" placeholder="yourbrand.com" autocomplete="url">
+      <button class="btn or" type="submit" data-magnet>Make my statics <span class="arr">→</span></button>
+    </form>
+    <p class="fine up" id="fine" style="--dl:1.15s">10 free ads every month. No card needed.</p>
+
+    <div class="fan" id="fan">
+      <div class="slot away" style="--x:-440px;--y:20px;--r:-12deg;--dl:.35s;--bd:0s" data-d="1.4">
+        <div class="par"><div class="ad" style="background:#FF8CC6;color:#3A0F22">
+          <div class="brand"><i style="background:#3A0F22"></i>glowe</div>
+          <svg viewBox="0 0 80 90" width="80" height="90" aria-hidden="true" style="align-self:center"><rect x="30" y="4" width="20" height="12" rx="3" fill="#3A0F22"/><rect x="16" y="16" width="48" height="70" rx="14" fill="#E8337A"/><rect x="24" y="40" width="32" height="12" rx="3" fill="#FFF1F6"/></svg>
+          <div><div class="big" style="font-size:24px">Glow without the drama.</div><div class="cta" style="background:#3A0F22;color:#FF8CC6;margin-top:10px">Shop now</div></div>
+        </div></div>
+      </div>
+      <div class="slot away" style="--x:-235px;--y:-14px;--r:-5deg;--dl:.43s;--bd:-1.5s" data-d="0.9">
+        <div class="par"><div class="ad" style="background:#17110D;color:#D7FF3A">
+          <div class="brand" style="color:#FFF7EC"><i style="background:#D7FF3A"></i>strydr</div>
+          <div><div style="font:600 12px Inter,sans-serif;letter-spacing:.12em">FLAT</div><div class="big" style="font-size:68px;line-height:.82">50%<br>OFF</div></div>
+          <div class="cta" style="background:#D7FF3A;color:#17110D">Shop the sale</div>
+        </div></div>
+      </div>
+      <div class="slot away" style="--x:0px;--y:-40px;--r:0deg;--w:260px;--h:320px;--dl:.51s;--bd:-3s;z-index:3" data-d="0.5">
+        <div class="par"><div class="ad" style="background:#FFC21A;color:#3B2414">
+          <div class="brand"><i style="background:#B5562A"></i>brewly</div>
+          <svg viewBox="0 0 100 80" width="110" height="88" aria-hidden="true" style="align-self:center"><path d="M48 6c-6 6 6 8 0 14M60 6c-6 6 6 8 0 14" stroke="#3B2414" stroke-width="3" fill="none" stroke-linecap="round"/><rect x="20" y="26" width="52" height="48" rx="10" fill="#B5562A"/><path d="M72 36h6a10 10 0 0 1 0 22h-6" stroke="#3B2414" stroke-width="6" fill="none"/></svg>
+          <div><div class="s" style="font-size:40px;line-height:.92">Monday,<br>handled.</div><div class="cta" style="background:#3B2414;color:#FFC21A;margin-top:10px">Order now</div></div>
+        </div></div>
+      </div>
+      <div class="slot away" style="--x:235px;--y:-14px;--r:5deg;--dl:.59s;--bd:-2s" data-d="0.9">
+        <div class="par"><div class="ad" style="background:#0E1B3D;color:#FFF7EC">
+          <div class="brand"><i style="background:#5CC8FF"></i>soniq</div>
+          <svg viewBox="0 0 100 70" width="96" height="68" aria-hidden="true" style="align-self:center"><path d="M18 50V40a32 32 0 0 1 64 0v10" stroke="#5CC8FF" stroke-width="7" fill="none"/><rect x="10" y="40" width="18" height="28" rx="8" fill="#5CC8FF"/><rect x="72" y="40" width="18" height="28" rx="8" fill="#5CC8FF"/></svg>
+          <div><div class="big" style="font-size:25px">40 hrs battery. Seriously.</div><div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px"><span style="font:700 15px Inter,sans-serif">₹1,499</span><span class="cta" style="background:#5CC8FF;color:#0E1B3D">Buy now</span></div></div>
+        </div></div>
+      </div>
+      <div class="slot away" style="--x:440px;--y:20px;--r:12deg;--dl:.67s;--bd:-4s" data-d="1.4">
+        <div class="par"><div class="ad" style="background:#F2223B;color:#FFF7EC">
+          <div class="brand"><i style="background:#FFC21A"></i>namma</div>
+          <div style="font-family:'Baloo 2',sans-serif;font-weight:800;font-size:36px;line-height:.95">Ghar ka swaad, ab ghar pe.</div>
+          <span class="cta" style="background:#FFC21A;color:#2A1A05">COD available</span>
+        </div></div>
+      </div>
+      <div class="scrib h" style="left:calc(50% - 600px);top:0;transform:rotate(-8deg)">TOFU stops the scroll<svg width="60" height="40" viewBox="0 0 60 40" aria-hidden="true"><path d="M6 4 C 20 30, 40 34, 54 30 M44 22 L54 30 L44 37" fill="none" stroke="#F2223B" stroke-width="3" stroke-linecap="round"/></svg></div>
+      <div class="scrib h" style="right:calc(50% - 600px);top:10px;transform:rotate(7deg)">BOFU closes the cart<svg width="60" height="40" viewBox="0 0 60 40" aria-hidden="true"><path d="M54 4 C 40 30, 20 34, 6 30 M16 22 L6 30 L16 37" fill="none" stroke="#F2223B" stroke-width="3" stroke-linecap="round"/></svg></div>
+    </div>
+  </div>
+  <div class="ribbon"><div class="track" data-speed="1"><span>TOFU</span><span>MOFU</span><span>BOFU</span><span>GIFs up to 10s</span><span>Hinglish bhi</span><span>COD-ready</span><span>No AI slop</span><span>Made in India</span></div></div>
+  <div class="ribbon two"><div class="track" data-speed="-0.7"><span>Your brand</span><span>Your products</span><span>Your designer</span><span>Your rules</span><span>Not a template</span><span>Every size</span></div></div>
+</section>
+
+<section class="band" data-bg="#FFF7EC" data-fg="#17110D">
+  <div class="wrap">
+    <p class="h note" data-r="up">the problem</p>
+    <h2 class="t2 d" data-r="up" style="--i:1;max-width:920px">Scroll Instagram for ten seconds. Count the <span class="s">AI ads.</span></h2>
+    <div class="duo">
+      <div class="panel ai" data-r="tilt">
+        <div class="ph"><span>Every other AI ad tool</span><span class="h" style="font-size:23px;color:var(--red)">spot the difference. we can't.</span></div>
+        <div class="grid3"><div class="mini same"><b></b><b></b></div><div class="mini same"><b></b><b></b></div><div class="mini same"><b></b><b></b></div><div class="mini same"><b></b><b></b></div><div class="mini same"><b></b><b></b></div><div class="mini same"><b></b><b></b></div></div>
+      </div>
+      <div class="panel us" data-r="tilt" style="--i:2">
+        <div class="ph"><span>One makestatics batch</span><span class="h" style="font-size:23px;color:var(--or)">same brand. six ideas.</span></div>
+        <div class="grid3">
+          <div class="mini" data-r="pop" style="--i:4;--pr:-10deg;background:#17110D;color:#D7FF3A"><span class="d" style="font-size:clamp(22px,2.6vw,34px);line-height:.85">50%<br>OFF</span></div>
+          <div class="mini" data-r="pop" style="--i:5;--pr:8deg;background:#FF8CC6;color:#3A0F22"><span class="s" style="font-size:clamp(24px,2.8vw,38px);line-height:.9">Glow.</span></div>
+          <div class="mini" data-r="pop" style="--i:6;--pr:-6deg;background:#FF5A1F;color:#17110D"><span style="font:600 11px Inter,sans-serif">starting at</span><span class="d" style="font-size:clamp(22px,2.6vw,34px)">₹299</span></div>
+          <div class="mini" data-r="pop" style="--i:7;--pr:12deg;background:#FFC21A;color:#2A1A05"><span style="font-family:'Baloo 2',sans-serif;font-weight:800;font-size:clamp(16px,1.8vw,22px);line-height:1">Bas 2 din bacha hai</span></div>
+          <div class="mini" data-r="pop" style="--i:8;--pr:-9deg;background:#D9EFE3;color:#0F3B26;justify-content:space-between"><span style="font:600 10px Inter,sans-serif;border:1px solid #0F3B26;border-radius:99px;padding:3px 7px;align-self:flex-start">Ashwagandha</span><span class="d" style="font-size:clamp(14px,1.5vw,18px);line-height:1">3 ingredients. 0 nonsense.</span></div>
+          <div class="mini" data-r="pop" style="--i:9;--pr:7deg;background:#5CC8FF;color:#0E1B3D"><span class="h" style="font-size:clamp(20px,2.4vw,30px);line-height:.9">"finally a good one"</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band" data-bg="#FFF7EC" data-fg="#17110D" style="padding-top:20px">
+  <div class="wrap">
+    <p class="mani" id="mani">AI made every ad look the <span class="circ">same.<svg viewBox="0 0 200 90" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M30 20 C 120 -2, 196 20, 190 50 C 182 84, 40 92, 14 60 C -2 38, 40 14, 120 10" fill="none" stroke="#F2223B" stroke-width="4" stroke-linecap="round"/></svg></span> We think your brand deserves better. So we built a studio that mixes proven formats with your own taste, checks every batch for sameness, and hands your designer real layers, <span class="s" style="color:var(--or)">not slop.</span></p>
+  </div>
+</section>
+
+<section class="band" id="how" data-bg="#FFF7EC" data-fg="#17110D">
+  <div class="wrap">
+    <div style="display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:16px">
+      <h2 class="t2 d" data-r="up">Three steps.<br><span class="s">One chai.</span></h2>
+      <p class="lede" data-r="up" style="--i:1;margin:0;max-width:360px">From your website to a batch of ready-to-run Meta ads in about the time it takes to drink one.</p>
+    </div>
+    <div class="steps">
+      <div class="step" data-r="tilt" data-tilt>
+        <span class="num">01</span>
+        <div class="ui"><div class="url" id="typer"><span id="typed"></span><span class="caret"></span></div><div class="sw" id="sw"><i style="background:#3A0F22"></i><i style="background:#E8337A"></i><i style="background:#FF8CC6"></i><span>logo, colours, fonts, products</span></div></div>
+        <div><h3>Paste your website</h3><p>We read your site and Instagram and build your brand kit. No forms.</p></div>
+      </div>
+      <div class="step" data-r="tilt" data-tilt style="--i:1">
+        <span class="num">02</span>
+        <div class="ui"><div class="chips" id="chips"><span class="chip on">TOFU</span><span class="chip">MOFU</span><span class="chip">BOFU</span></div><div class="slide"><span>Safe</span><span class="rail" id="rail"><b></b><i></i></span><span>Wild</span></div></div>
+        <div><h3>Pick funnel + vibe</h3><p>Choose the job each ad has to do and how far it can bend the rules.</p></div>
+      </div>
+      <div class="step" data-r="tilt" data-tilt style="--i:2">
+        <span class="num">03</span>
+        <div class="ui sizes" id="sizes">
+          <div class="sz"><i style="width:58px;height:58px;background:#FF8CC6"></i>1:1</div>
+          <div class="sz"><i style="width:58px;height:72px;background:#FF5A1F"></i>4:5</div>
+          <div class="sz"><i style="width:52px;height:92px;background:#17110D"></i>9:16</div>
+          <div class="sz"><i style="width:58px;height:58px;background:#FFC21A">GIF</i>10s</div>
+        </div>
+        <div><h3>Download statics + GIFs</h3><p>Every placement size at once, ready for Ads Manager.</p></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="funnel" data-bg="#FF8CC6" data-fg="#17110D">
+  <div class="wrap">
+    <h2 class="t2 d" data-r="up" style="text-align:center">One product. <span class="s">Three jobs.</span></h2>
+    <p class="lede" data-r="up" style="--i:1;margin-inline:auto;text-align:center">Cold audiences, warm audiences and cart-abandoners need different ads. makestatics writes each one for its stage.</p>
+    <div class="fun" id="fun">
+      <div class="fcol"><div class="lab"><b>TOFU</b><span class="h" style="font-size:23px">stop the scroll</span></div>
+        <div class="fcard" data-k="-1"><div class="ad" style="background:#FFF7EC;color:#3A0F22"><div class="brand"><i style="background:#E8337A"></i>glowe</div><div class="s" style="font-size:clamp(36px,3.6vw,48px);line-height:.92">Sunscreen that doesn't feel like sunscreen.</div><div class="cta" style="background:#3A0F22;color:#FFF7EC">See why</div></div></div></div>
+      <div class="fcol"><div class="lab"><b>MOFU</b><span class="h" style="font-size:23px">make them believe</span></div>
+        <div class="fcard" data-k="0"><div class="ad" style="background:#17110D;color:#FFF7EC"><div class="brand"><i style="background:#E8337A"></i>glowe</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:9px;font:500 14px Inter,sans-serif"><b style="opacity:.6">Others</b><b style="color:#FF8CC6">glowe</b><span style="opacity:.6">White cast</span><span>Invisible</span><span style="opacity:.6">Sticky</span><span>Matte, all day</span><span style="opacity:.6">Smells weird</span><span>Smells like nothing</span></div>
+          <div class="big" style="font-size:30px">Ask the 12,000 people who switched.</div></div></div></div>
+      <div class="fcol"><div class="lab"><b>BOFU</b><span class="h" style="font-size:23px">close the cart</span></div>
+        <div class="fcard" data-k="1"><div class="ad" style="background:#FF5A1F;color:#17110D"><div class="brand"><i style="background:#17110D"></i>glowe</div><div><div style="font-family:'Baloo 2',sans-serif;font-weight:800;font-size:30px;line-height:1">Cart mein chhod diya?</div><div class="big" style="font-size:clamp(64px,6.4vw,88px);margin-top:8px">20% off</div></div><div style="display:flex;gap:8px;flex-wrap:wrap"><span class="cta" style="background:#17110D;color:#FFF7EC">Complete order</span><span class="cta" style="border:1.5px solid #17110D">COD ✓</span></div></div></div></div>
+    </div>
+  </div>
+</section>
+
+<section class="hz" id="work" data-bg="#17110D" data-fg="#FFF7EC">
+  <div class="hz-in">
+    <div class="wrap hz-head">
+      <h2 class="t2 d">Fresh out<br>of the <span class="s" style="color:var(--or)">oven.</span></h2>
+      <div style="display:flex;flex-direction:column;gap:14px;align-items:flex-end"><span class="h" style="font-size:27px;color:var(--sun);transform:rotate(-4deg)">8 brands, one batch, zero twins</span><div class="bar"><i id="hzbar"></i></div></div>
+    </div>
+    <div class="strip" id="strip">
+      <div class="ad" style="background:#D9EFE3;color:#0F3B26"><div class="brand"><i style="background:#0F3B26"></i>pura</div><div style="display:flex;gap:6px;flex-wrap:wrap"><span style="font:600 11px Inter,sans-serif;border:1px solid #0F3B26;border-radius:99px;padding:4px 9px">Ashwagandha</span><span style="font:600 11px Inter,sans-serif;border:1px solid #0F3B26;border-radius:99px;padding:4px 9px">Zinc</span><span style="font:600 11px Inter,sans-serif;border:1px solid #0F3B26;border-radius:99px;padding:4px 9px">B12</span></div><div class="big" style="font-size:32px">3 ingredients. 0 nonsense.</div></div>
+      <div class="ad" style="background:#FF8CC6;color:#17110D"><div class="brand"><i style="background:#17110D"></i>viva</div><div class="s" style="font-size:84px;line-height:.82">Bold.</div><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span style="font:500 13px Inter,sans-serif">Lipstick that stays</span><span class="cta" style="background:#17110D;color:#FF8CC6">Get the shade</span></div></div>
+      <div class="ad" style="background:#FFF7EC;color:#17110D"><div class="brand"><i style="background:#FF5A1F"></i>dashly</div><div class="big" style="font-size:52px;font-variation-settings:'wdth' 70">Run your city.</div><div style="display:flex;justify-content:space-between;align-items:center"><span style="font:700 16px Inter,sans-serif">₹2,999</span><span class="cta" style="background:#FF5A1F;color:#17110D">Shop</span></div></div>
+      <div class="ad" style="background:#2B4A2F;color:#F2E8C9"><div class="brand"><i style="background:#F2E8C9"></i>haven</div><div class="h" style="font-size:46px;line-height:.9">"slept 8 hours for the first time in years"</div><div style="font:500 12px Inter,sans-serif">Example review, verified-buyer style</div></div>
+      <div class="ad" style="background:#FFC21A;color:#2A1A05"><div class="brand"><i style="background:#8A2B0C"></i>mitho</div><div style="font-family:'Baloo 2',sans-serif;font-weight:800;font-size:42px;line-height:.95">Diwali box. Sirf 3 din.</div><div class="cta" style="background:#8A2B0C;color:#FFC21A">Pre-order</div></div>
+      <div class="ad" style="background:#0E1B3D;color:#5CC8FF"><div class="brand" style="color:#FFF7EC"><i style="background:#5CC8FF"></i>soniq</div><div class="big" style="font-size:110px;line-height:.78;letter-spacing:-.06em">40<span style="font-size:34px;letter-spacing:0">hrs</span></div><div style="font:500 13px Inter,sans-serif;color:#FFF7EC">Charge once. Forget for a week.</div></div>
+      <div class="ad" style="background:#D7FF3A;color:#17110D"><div class="brand"><i style="background:#17110D"></i>strydr</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><div style="background:#fff;border-radius:10px;aspect-ratio:1;display:grid;place-items:end start;padding:8px;font:600 11px Inter,sans-serif">Before</div><div style="background:#17110D;color:#D7FF3A;border-radius:10px;aspect-ratio:1;display:grid;place-items:end start;padding:8px;font:600 11px Inter,sans-serif">After</div></div><div class="big" style="font-size:28px">Same run. Less knee pain.</div></div>
+      <div class="ad" style="background:#F2223B;color:#FFF7EC"><div class="brand"><i style="background:#FFF7EC"></i>brewly</div><div class="big" style="font-size:44px">Buy 2, get a mug free.</div><div class="cta" style="background:#FFF7EC;color:#F2223B">Claim it</div></div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="masala" data-bg="#FF5A1F" data-fg="#17110D">
+  <div class="wrap" style="display:flex;flex-wrap:wrap;gap:56px;align-items:center">
+    <div style="flex:1 1 380px">
+      <h2 class="t2 d" data-r="up">Kitna masala <span class="s">chahiye?</span></h2>
+      <p class="lede" data-r="up" style="--i:1">Safe follows what already works in your category. Full wild breaks the rules on purpose. Every batch also gets one wildcard that ignores templates completely.</p>
+      <div class="lvl" id="lvl" data-r="up" style="--i:2">
+        <button type="button" aria-pressed="false" data-v="safe">Safe</button>
+        <button type="button" aria-pressed="true" data-v="spicy">Spicy</button>
+        <button type="button" aria-pressed="false" data-v="wild">Full wild</button>
+      </div>
+      <p class="h" style="margin:16px 0 0;font-size:23px">↑ try it. same coffee every time.</p>
+    </div>
+    <div class="stage" data-r="pop" style="--pr:6deg">
+      <div class="flip" id="flip">
+        <div class="ad" data-v="safe" style="background:#FFF7EC;color:#3B2414;border:1.5px solid #17110D"><div class="brand"><i style="background:#B5562A"></i>brewly</div><svg viewBox="0 0 100 80" width="140" height="112" aria-hidden="true" style="align-self:center"><rect x="20" y="26" width="52" height="48" rx="10" fill="#B5562A"/><path d="M72 36h6a10 10 0 0 1 0 22h-6" stroke="#3B2414" stroke-width="6" fill="none"/></svg><div><div class="big" style="font-size:36px">Cold brew in 2 minutes.</div><div class="cta" style="background:#3B2414;color:#FFF7EC;margin-top:12px">Shop now · ₹499</div></div></div>
+        <div class="ad on" data-v="spicy" style="background:#FFC21A;color:#17110D"><div class="brand"><i style="background:#17110D"></i>brewly</div><div class="big" style="font-size:clamp(52px,5.4vw,70px);line-height:.86">Neend ko bolo bye.</div><div style="display:flex;justify-content:space-between;align-items:center"><span class="h" style="font-size:30px">₹499 · COD</span><span class="cta" style="background:#17110D;color:#FFC21A">Order</span></div></div>
+        <div class="ad" data-v="wild" style="background:#17110D;color:#FFF7EC"><div class="brand" style="justify-content:space-between;gap:10px">brewly<span class="h" style="font-size:21px;color:#D7FF3A;text-align:right">a ransom note to your 3pm slump</span></div><div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center"><span class="cut" style="background:#D7FF3A;color:#17110D;transform:rotate(-3deg)">WE</span><span class="cut s" style="background:#FFF7EC;color:#17110D;font-size:50px;transform:rotate(2deg)">have</span><span class="cut" style="background:#FF5A1F;color:#17110D;font-family:'Baloo 2'">your</span><span class="cut" style="border:2px solid #FFF7EC;transform:rotate(-2deg)">coffee.</span></div><div class="cta" style="background:#D7FF3A;color:#17110D">Pay the ransom · ₹499</div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="designers" data-bg="#FFC21A" data-fg="#17110D">
+  <div class="wrap" style="display:flex;flex-wrap:wrap;gap:56px;align-items:center">
+    <div class="layers" id="layers">
+      <div class="ly" style="--sx:-150px;--sy:110px;background:#FF8CC6;box-shadow:0 24px 40px -20px rgba(23,17,13,.5)"><span class="tag h">background</span></div>
+      <div class="ly" style="--sx:-50px;--sy:36px;border:2px dashed #17110D;display:grid;place-items:center"><svg viewBox="0 0 80 90" width="84" height="94" aria-hidden="true"><rect x="30" y="4" width="20" height="12" rx="3" fill="#3A0F22"/><rect x="16" y="16" width="48" height="70" rx="14" fill="#E8337A"/><rect x="24" y="40" width="32" height="12" rx="3" fill="#FFF1F6"/></svg><span class="tag h">your real product</span></div>
+      <div class="ly" style="--sx:50px;--sy:-36px;border:2px dashed #17110D;padding:22px"><span class="s" style="font-size:40px;line-height:.9;color:#3A0F22">Glow without the drama.</span><span class="tag h">headline</span></div>
+      <div class="ly" style="--sx:150px;--sy:-110px;border:2px dashed #17110D;display:flex;align-items:flex-end;padding:22px"><span class="cta" style="background:#3A0F22;color:#FF8CC6">Shop now</span><span class="tag h">CTA</span></div>
+    </div>
+    <div style="flex:1 1 380px">
+      <p class="h note" data-r="up">for designers</p>
+      <h2 class="t2 d" data-r="up" style="--i:1;font-size:clamp(40px,5.2vw,76px)">Built to help you, <span class="s">not replace you.</span></h2>
+      <p class="lede" data-r="up" style="--i:2">Every ad comes apart into real layers. Your product photo is never redrawn, text stays editable, and you fix the last 10% instead of starting from zero.</p>
+      <ul class="ticks" data-r="up" style="--i:3"><li>Layered export, ready to open and edit</li><li>Text set in your brand fonts, not baked in</li><li>One scene, every size: 1:1, 4:5, 9:16</li></ul>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="pricing" data-bg="#FFF7EC" data-fg="#17110D">
+  <div class="wrap">
+    <h2 class="t2 d" data-r="up" style="text-align:center">Pricing jo ad budget<br><span class="s">na khaaye.</span></h2>
+    <div class="plans">
+      <div class="plan" data-r="up"><span style="font-weight:600">Free</span><div class="price">₹<span data-count="0">0</span></div><p style="color:var(--mute)">10 ads a month, 1 brand. For when you just want to try it.</p><a class="btn" href="#start">Start free <span class="arr">→</span></a></div>
+      <div class="plan pop" data-r="up" style="--i:1"><span class="badge h">most popular</span><span style="font-weight:600">Creator</span><div class="price">₹<span data-count="499">0</span><small>/month</small></div><p>100 ads a month with GIFs, 1 brand. Costs less than one designer revision.</p><a class="btn" href="#start" data-magnet>Go Creator <span class="arr">→</span></a></div>
+      <div class="plan" data-r="up" style="--i:2"><span style="font-weight:600">Studio</span><div class="price">₹<span data-count="1499">0</span><small>/month</small></div><p style="color:var(--mute)">400 ads a month, 3 brands, layered export. For designers and small agencies.</p><a class="btn" href="#start">Go Studio <span class="arr">→</span></a></div>
+    </div>
+  </div>
+</section>
+
+<section data-bg="#FFF7EC" data-fg="#17110D" style="padding-bottom:20px">
+  <div class="wrap">
+    <div class="cta-box" data-r="clip">
+      <span class="blob"></span><span class="blob b2"></span>
+      <h2 class="t2 d" id="ctaH" style="font-size:clamp(48px,7.4vw,116px)">Chalo, kuch ads <span class="s">banate hain.</span></h2>
+      <a class="btn" href="#start" data-magnet style="min-height:64px;font-size:18px;padding:0 32px">Make my statics <span class="arr">→</span></a>
+    </div>
+    <footer>
+      <div class="foot"><span style="color:var(--mute)">Made in India, for brands that refuse to look like everyone else.</span><nav><a href="#how">How it works</a><a href="#pricing">Pricing</a><a href="#top">Instagram</a><span>hello@yourdomain.com</span></nav></div>
+      <div class="wordbox" id="wordbox"><div class="word" id="word" aria-label="makestatics"></div></div>
+      <p class="made">Brands and ads on this page are made-up examples.</p>
+    </footer>
+  </div>
+</section>
+</main>
+
+<script>
+{
+const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const fine = matchMedia('(pointer: fine)').matches;
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+
+/* split headline words */
+function split(el) {
+  let i = 0;
+  const nodes = [...el.childNodes];
+  el.textContent = '';
+  const wrap = (inner) => { const w = document.createElement('span'); w.className = 'w'; const wi = document.createElement('span'); wi.className = 'wi'; wi.style.setProperty('--i', i++); wi.append(inner); w.append(wi); return w; };
+  nodes.forEach(n => {
+    if (n.nodeType === 3) {
+      n.textContent.split(/(\s+)/).forEach(p => { if (!p) return; if (/^\s+$/.test(p)) el.append(' '); else el.append(wrap(document.createTextNode(p))); });
+    } else if (n.nodeName === 'BR') el.append(n);
+    else { const w = wrap(n); w.classList.add('vis'); el.append(w); }
+  });
+}
+$$('.hl').forEach(split);
+
+/* loader */
+const loader = $('#loader');
+let seen = false;
+try { seen = sessionStorage.getItem('ms_intro_seen') === '1'; } catch (e) {}
+function startHero() {
+  $('#hero').classList.add('go');
+  $$('.slot').forEach(s => s.classList.remove('away'));
+}
+function endLoader() {
+  if (loader.dataset.done) return;
+  loader.dataset.done = 1;
+  loader.classList.add('done');
+  try { sessionStorage.setItem('ms_intro_seen', '1'); } catch (e) {}
+  setTimeout(startHero, 350);
+  setTimeout(() => loader.remove(), 1300);
+}
+if (RM || seen) { loader.remove(); requestAnimationFrame(() => requestAnimationFrame(startHero)); }
+else {
+  const cards = $$('.lc');
+  cards.forEach((c, k) => {
+    const a = (k / cards.length) * Math.PI * 2;
+    c.style.transition = 'none';
+    c.style.transform = `translate(${Math.cos(a) * 900}px, ${Math.sin(a) * 700}px) rotate(${k * 47 - 90}deg)`;
+  });
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    cards.forEach(c => c.style.transition = '');
+    cards.forEach((c, k) => c.style.transform = `translate(${(k - 2.5) * 3}px, ${-k * 3}px) rotate(${(k % 2 ? 1 : -1) * (6 - k)}deg)`);
+  }));
+  setTimeout(() => $('#ltxt').classList.add('on'), 900);
+  setTimeout(() => cards.forEach((c, k) => c.style.transform = `translate(${(k - 2.5) * 46}px, ${Math.abs(k - 2.5) * 12}px) rotate(${(k - 2.5) * 9}deg)`), 1500);
+  setTimeout(endLoader, 2500);
+  $('#skip').addEventListener('click', endLoader);
+}
+
+/* language toggle */
+const knob = $('#knob');
+const tbtns = $$('#toggle button');
+function placeKnob(b) { knob.style.left = b.offsetLeft + 'px'; knob.style.width = b.offsetWidth + 'px'; }
+tbtns.forEach(b => b.addEventListener('click', () => {
+  tbtns.forEach(x => x.setAttribute('aria-pressed', x === b));
+  placeKnob(b);
+  const hero = $('#hero');
+  hero.classList.remove('go');
+  $$('.hl').forEach(h => h.classList.toggle('on', h.dataset.l === b.dataset.l));
+  void hero.offsetWidth;
+  requestAnimationFrame(() => hero.classList.add('go'));
+}));
+addEventListener('load', () => placeKnob($('#toggle button[aria-pressed=true]')));
+document.fonts && document.fonts.ready.then(() => placeKnob($('#toggle button[aria-pressed=true]')));
+
+$('#start').addEventListener('submit', e => {
+  e.preventDefault();
+  const v = $('#site').value.trim();
+  $('#fine').textContent = v ? `Got it. Reading ${v} and cooking your first batch…` : 'Drop your website above to start.';
+});
+
+/* nav hide on scroll down */
+let lastY = scrollY;
+
+/* reveal observer */
+const revObs = new IntersectionObserver(es => es.forEach(e => {
+  if (!e.isIntersecting) return;
+  e.target.classList.add('in');
+  revObs.unobserve(e.target);
+  e.target.dispatchEvent(new Event('reveal'));
+}), { threshold: .18, rootMargin: '0px 0px -8% 0px' });
+$$('[data-r]').forEach(el => revObs.observe(el));
+
+/* section colour */
+const sections = $$('[data-bg]');
+let activeSec = null;
+function paint(sec) { document.body.style.setProperty('--bg', sec.dataset.bg); document.body.style.setProperty('--fg', sec.dataset.fg); }
+const secObs = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { activeSec = e.target; paint(e.target); } }), { rootMargin: '-50% 0px -50% 0px' });
+sections.forEach(s => secObs.observe(s));
+
+/* manifesto words */
+const mani = $('#mani');
+(function wrapWords(el) {
+  [...el.childNodes].forEach(n => {
+    if (n.nodeType === 3) {
+      const f = document.createDocumentFragment();
+      n.textContent.split(/(\s+)/).forEach(p => { if (!p) return; if (/^\s+$/.test(p)) f.append(' '); else { const s = document.createElement('span'); s.className = 'mw'; s.textContent = p; f.append(s); } });
+      n.replaceWith(f);
+    } else if (n.nodeType === 1 && !n.matches('svg')) { n.classList.add('mw'); }
+  });
+})(mani);
+const mWords = $$('.mw', mani);
+const circ = $('.circ', mani);
+
+/* how-it-works mini demos */
+const steps = $$('.step');
+steps[0].addEventListener('reveal', () => {
+  const t = 'glowe.in', out = $('#typed');
+  let k = 0;
+  const id = setInterval(() => { out.textContent = t.slice(0, ++k); if (k >= t.length) { clearInterval(id); setTimeout(() => $('#sw').classList.add('on'), 250); } }, RM ? 0 : 110);
+});
+steps[1].addEventListener('reveal', () => {
+  const chips = $$('#chips .chip'), rail = $('#rail');
+  let k = 0; const vals = ['22%', '62%', '88%'];
+  const tick = () => { chips.forEach((c, j) => c.classList.toggle('on', j === k)); rail.style.setProperty('--v', vals[k]); k = (k + 1) % 3; };
+  tick(); if (!RM) setInterval(tick, 1800);
+});
+steps[2].addEventListener('reveal', () => $('#sizes').classList.add('on'));
+
+/* 3D tilt */
+if (fine && !RM) $$('[data-tilt]').forEach(el => {
+  el.addEventListener('pointermove', e => {
+    const r = el.getBoundingClientRect();
+    const x = (e.clientX - r.left) / r.width - .5, y = (e.clientY - r.top) / r.height - .5;
+    el.style.transform = `rotateY(${x * 12}deg) rotateX(${-y * 12}deg) translateZ(10px)`;
+  });
+  el.addEventListener('pointerleave', () => el.style.transform = '');
+});
+
+/* masala */
+const flip = $('#flip');
+const lv = $$('#lvl button');
+const masala = $('#masala');
+const lvlBg = { safe: '#FFF7EC', spicy: '#FF5A1F', wild: '#FF8CC6' };
+lv.forEach(b => b.addEventListener('click', () => {
+  if (b.getAttribute('aria-pressed') === 'true') return;
+  lv.forEach(x => x.setAttribute('aria-pressed', x === b));
+  masala.dataset.bg = lvlBg[b.dataset.v];
+  if (activeSec === masala) paint(masala);
+  flip.classList.remove('back'); flip.classList.add('out');
+  setTimeout(() => {
+    $$('.ad', flip).forEach(a => a.classList.toggle('on', a.dataset.v === b.dataset.v));
+    flip.classList.remove('out'); flip.classList.add('back');
+  }, RM ? 0 : 450);
+}));
+
+/* count up */
+$$('[data-count]').forEach(el => {
+  const plan = el.closest('[data-r]');
+  plan.addEventListener('reveal', () => {
+    const to = +el.dataset.count, t0 = performance.now(), dur = RM ? 1 : 1200;
+    const step = now => { const p = clamp((now - t0) / dur, 0, 1), v = Math.round(to * (1 - Math.pow(1 - p, 4))); el.textContent = v.toLocaleString('en-IN'); if (p < 1) requestAnimationFrame(step); };
+    requestAnimationFrame(step);
+  });
+});
+
+/* CTA wave letters */
+(function () {
+  const h = $('#ctaH');
+  [...h.childNodes].forEach(n => {
+    if (n.nodeType !== 3) { n.classList.add('wv'); return; }
+    const f = document.createDocumentFragment();
+    n.textContent.split(/(\s+)/).forEach(p => { if (!p) return; if (/^\s+$/.test(p)) f.append(' '); else { const s = document.createElement('span'); s.className = 'wv'; s.textContent = p; f.append(s); } });
+    n.replaceWith(f);
+  });
+})();
+
+/* footer wordmark */
+const word = $('#word');
+'makestatics.'.split('').forEach((ch, k) => { const s = document.createElement('span'); s.textContent = ch; s.style.setProperty('--i', k); s.setAttribute('aria-hidden', 'true'); word.append(s); });
+const wb = $('#wordbox');
+new IntersectionObserver((es, o) => es.forEach(e => { if (e.isIntersecting) { wb.classList.add('in'); o.disconnect(); } }), { threshold: .3 }).observe(wb);
+
+/* magnetic buttons */
+if (fine && !RM) $$('[data-magnet]').forEach(b => {
+  b.addEventListener('pointermove', e => { const r = b.getBoundingClientRect(); b.style.transform = `translate(${(e.clientX - r.left - r.width / 2) * .3}px, ${(e.clientY - r.top - r.height / 2) * .4}px)`; });
+  b.addEventListener('pointerleave', () => { b.style.transition = 'transform .6s cubic-bezier(.34,1.56,.64,1)'; b.style.transform = ''; setTimeout(() => b.style.transition = '', 600); });
+});
+
+/* cursor */
+const cur = $('#cur'), ring = $('#ring');
+let mx = innerWidth / 2, my = innerHeight / 2, rx = mx, ry = my;
+if (fine && !RM) {
+  addEventListener('pointermove', e => { mx = e.clientX; my = e.clientY; });
+  document.addEventListener('pointerover', e => {
+    const t = e.target;
+    ring.classList.toggle('big', !!t.closest('.ad'));
+    ring.textContent = t.closest('.ad') ? 'view' : '';
+    ring.classList.toggle('hov', !t.closest('.ad') && !!t.closest('a,button,input'));
+  });
+} else { cur.remove(); ring.remove(); }
+
+/* hero parallax */
+const hero = $('#hero');
+const pars = $$('.slot').map(s => ({ el: $('.par', s), d: +s.dataset.d }));
+let hx = 0, hy = 0;
+if (fine && !RM) hero.addEventListener('pointermove', e => { hx = e.clientX / innerWidth - .5; hy = e.clientY / innerHeight - .5; });
+
+/* marquees */
+const tracks = $$('.track').map(t => { t.innerHTML += t.innerHTML; return { el: t, x: 0, base: +t.dataset.speed }; });
+let vel = 0;
+
+/* funnel spread */
+const fun = $('#fun');
+const fcards = $$('.fcard', fun);
+
+/* horizontal gallery */
+const hz = $('#work'), strip = $('#strip'), hzbar = $('#hzbar');
+let hzDist = 0;
+function sizeHz() {
+  if (innerWidth <= 760) { hz.style.height = ''; return; }
+  hzDist = Math.max(0, strip.scrollWidth - innerWidth);
+  hz.style.height = (innerHeight + hzDist) + 'px';
+}
+addEventListener('resize', sizeHz); addEventListener('load', sizeHz); sizeHz();
+
+/* layers */
+const layers = $('#layers');
+
+function prog(el, start, end) { const r = el.getBoundingClientRect(); return clamp((innerHeight * start - r.top) / (innerHeight * (start - end) + r.height * 0), 0, 1); }
+
+let sx = 0;
+function frame() {
+  const y = scrollY;
+  vel = lerp(vel, y - lastY, .12);
+  $('#nav').classList.toggle('hide', y > 300 && y - lastY > 2);
+  if (y - lastY < -2 || y < 300) $('#nav').classList.remove('hide');
+  lastY = y;
+
+  if (!RM) {
+    // cursor
+    if (cur.isConnected) { rx = lerp(rx, mx, .16); ry = lerp(ry, my, .16); cur.style.transform = `translate(${mx}px,${my}px)`; ring.style.transform = `translate(${rx}px,${ry}px)`; }
+    // marquees
+    tracks.forEach(t => {
+      const half = t.el.scrollWidth / 2;
+      const dir = vel < -0.5 ? -1 : 1;
+      t.x -= (t.base * 1.1 + t.base * Math.abs(vel) * .25) * dir;
+      if (t.x <= -half) t.x += half; if (t.x > 0) t.x -= half;
+      t.el.style.transform = `translateX(${t.x}px) skewX(${clamp(-vel * .4, -12, 12)}deg)`;
+    });
+    // hero parallax
+    sx = lerp(sx, 1, 1);
+    pars.forEach(p => p.el.style.transform = `translate(${hx * 40 * p.d}px, ${hy * 26 * p.d - Math.min(y, 800) * .08 * p.d}px)`);
+    // funnel spread
+    if (innerWidth > 860) {
+      const p = prog(fun, .95, .35);
+      const e = 1 - Math.pow(1 - p, 3);
+      fcards.forEach(c => { const k = +c.dataset.k; const gap = c.offsetWidth + 28; c.style.transform = `translateX(${-k * gap * (1 - e)}px) translateY(${(1 - e) * 60 * Math.abs(k)}px) rotate(${k * 9 * (1 - e) + k * 2 * e}deg) scale(${.86 + .14 * e})`; c.style.zIndex = k === 0 ? 2 : 1; });
+    } else fcards.forEach(c => c.style.transform = '');
+    // horizontal gallery
+    if (innerWidth > 760) {
+      const r = hz.getBoundingClientRect();
+      const p = hzDist ? clamp(-r.top / hzDist, 0, 1) : 0;
+      strip.style.transform = `translateX(${-p * hzDist}px)`;
+      hzbar.style.setProperty('--p', p);
+    }
+    // layers explode
+    const lp = prog(layers, 1, .35);
+    layers.style.setProperty('--k', (1 - Math.pow(1 - lp, 3)).toFixed(3));
+  } else {
+    layers.style.setProperty('--k', 1);
+  }
+  // manifesto fill
+  const mp = prog(mani, .85, .25);
+  const lit = Math.round(mp * mWords.length);
+  mWords.forEach((w, k) => w.classList.toggle('lit', k < lit));
+  circ.style.setProperty('--c', (1 - clamp((mp - .05) * 4, 0, 1)).toFixed(3));
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
