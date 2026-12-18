@@ -158,3 +158,14 @@ Store these as structured data (JSON or a database table), not inside prompts.
 - Every AI call goes through a wrapper in `lib/ai/`, with cost logged per call.
 - Don't add features from "Not building".
 - Test at 390px (phone) and 1440px (desktop) widths.
+
+## Static maker page: /make (18 Dec 2026)
+
+- `app/make/`: cooking intro → chat flow: the ad being remixed (from Burrow) → website → brand kit → product → offer, vibe, language → 3 statics (winning-angle remix, offer-led, trust & COD) × 3 sizes (1:1, 4:5, 9:16) with edit, download and caption copy.
+- `app/api/brand`: reads a website's colours, fonts, logo, tone and (Shopify) products in best-seller order. `app/api/img`: same-domain proxy so product photos can be exported.
+- `lib/maker/render.ts`: draws every static on canvas: text, prices, logo and the real product are always code-drawn.
+- `lib/ai/image.ts`: scene engine switch. **Option A (now):** `template` (free, drawn from brand colours). **Option B:** set `NEXT_PUBLIC_SCENE_ENGINE=ai` + `GEMINI_API_KEY` (billing on) → `/api/scene` paints the background only.
+- `app/api/copy`: AI copy in the brand's tone when `GEMINI_API_KEY` is set (free tier works); otherwise built-in copy from `lib/maker/copy.ts`. Never invents numbers, reviews or claims; trust chips are only what the user ticks.
+- Burrow's "Make my version" opens `/make?ref=burrow&image=…&headline=…&offer=…&brand=…&angle=…&hook=…`. The homepage form goes to `/make?site=…`.
+- Env vars: see `.env.example`.
+

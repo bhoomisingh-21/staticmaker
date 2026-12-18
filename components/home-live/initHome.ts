@@ -95,7 +95,9 @@ document.fonts && document.fonts.ready.then(() => placeKnob($('#toggle button[ar
 $('#start').addEventListener('submit', e => {
   e.preventDefault();
   const v = $('#site').value.trim();
-  $('#fine').textContent = v ? `Got it. Reading ${v} and cooking your first batch…` : 'Drop your website above to start.';
+  if (!v) { $('#fine').textContent = 'Drop your website above to start.'; return; }
+  $('#fine').textContent = `Got it. Reading ${v} and cooking your first batch…`;
+  location.href = '/make?site=' + encodeURIComponent(v);
 });
 
 /* nav hide on scroll down */
