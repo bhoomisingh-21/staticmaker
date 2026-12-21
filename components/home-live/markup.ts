@@ -21,11 +21,12 @@ export const markup = `
     <div class="navbar">
       <a class="logo" href="#top"><span class="mark">m</span>makestatics</a>
       <nav class="links">
+        <a href="/make"><span data-t="Make an ad">Make an ad</span></a>
+        <a href="/templates"><span data-t="Templates">Templates</span></a>
         <a href="#how"><span data-t="How it works">How it works</span></a>
-        <a href="#work"><span data-t="Examples">Examples</span></a>
         <a href="#designers"><span data-t="For designers">For designers</span></a>
         <a href="#pricing"><span data-t="Pricing">Pricing</span></a>
-        <a class="btn sm" href="#start" data-magnet>Start free <span class="arr">→</span></a>
+        <a class="btn sm" href="/make" data-magnet>Start free <span class="arr">→</span></a>
       </nav>
     </div>
   </div>
@@ -251,7 +252,7 @@ export const markup = `
       <a class="btn" href="#start" data-magnet style="min-height:64px;font-size:18px;padding:0 32px">Make my statics <span class="arr">→</span></a>
     </div>
     <footer>
-      <div class="foot"><span style="color:var(--mute)">Made in India, for brands that refuse to look like everyone else.</span><nav><a href="#how">How it works</a><a href="#pricing">Pricing</a><a href="#top">Instagram</a><span>hello@yourdomain.com</span></nav></div>
+      <div class="foot"><span style="color:var(--mute)">Made in India, for brands that refuse to look like everyone else.</span><nav><a href="/make">Make an ad</a><a href="/templates">Templates</a><a href="#how">How it works</a><a href="#pricing">Pricing</a><a href="#top">Instagram</a><span>hello@yourdomain.com</span></nav></div>
       <div class="wordbox" id="wordbox"><div class="word" id="word" aria-label="makestatics"></div></div>
       <p class="made">Brands and ads on this page are made-up examples.</p>
     </footer>

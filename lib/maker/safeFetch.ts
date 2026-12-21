@@ -36,3 +36,23 @@ export async function getJson<T = unknown>(url: string, ms = 9000): Promise<T | 
   if (!t) return null;
   try { return JSON.parse(t) as T; } catch { return null; }
 }
+
+// Binary download (product photos, reference ads) for the image engines. Public addresses only.
+export async function getBytes(url: string, ms = 12000, max = 8_000_000): Promise<{ mime: string; b64: string } | null> {
+  const u = publicUrl(url);
+  if (!u) return null;
+  const c = new AbortController();
+  const t = setTimeout(() => c.abort(), ms);
+  try {
+    const r = await fetch(u, { signal: c.signal, redirect: "follow", headers: { "User-Agent": "Mozilla/5.0 (makestatics)", Accept: "image/*" } });
+    const mime = (r.headers.get("content-type") || "").split(";")[0].trim();
+    if (!r.ok || !/^image\/(png|jpe?g|webp)$/i.test(mime)) return null;
+    const buf = Buffer.from(await r.arrayBuffer());
+    if (buf.length > max) return null;
+    return { mime: mime.replace("jpg", "jpeg"), b64: buf.toString("base64") };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(t);
+  }
+}

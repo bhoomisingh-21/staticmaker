@@ -14,7 +14,7 @@ export const colors = {
 };
 
 export const nav = [
-  { label: "Templates", href: "#funnel" },
+  { label: "Templates", href: "/templates" },
   { label: "Anti-sameness", href: "#sameness" },
   { label: "For designers", href: "#designers" },
   { label: "Pricing", href: "#pricing" },
