@@ -1,13 +1,7 @@
 // Free fallback engines through Puter.js ("user pays": each person uses their own free Puter
 // account and allowance, so nothing is charged to you). Browser only. Always ONE image per click.
-type PuterApi = {
-  auth: { isSignedIn: () => boolean; signIn: () => Promise<unknown> };
-  ai: {
-    txt2img: (prompt: string, opts: Record<string, unknown>) => Promise<{ src: string }>;
-    chat: (prompt: string, opts?: Record<string, unknown>) => Promise<unknown>;
-  };
-};
-declare global { interface Window { puter?: PuterApi } }
+import type { PuterApi, PuterChatReply } from "./puter-types";
+export type { PuterApi } from "./puter-types";
 
 export const PUTER_MODEL: Record<string, string> = {
   "puter-gemini": "google/gemini-nano-banana-2.1",
@@ -62,12 +56,18 @@ export async function puterPhoto(engine: string, prompt: string, ref: string | s
   } catch (e) { throw new Error(friendly(e)); }
 }
 
+// Turn any puter.ai.chat reply into plain text
+export function puterText(r: PuterChatReply): string {
+  if (typeof r === "string") return r;
+  const c = r?.message?.content;
+  if (Array.isArray(c)) return c.map((x) => x.text || "").join("");
+  if (typeof c === "string") return c;
+  return r?.toString?.() ?? "";
+}
+
 export async function puterJson(prompt: string): Promise<Record<string, string> | null> {
   const p = await ensurePuter();
-  const r = await p.ai.chat(prompt + "\n\nReply with ONLY the JSON object, no other text.");
-  const m = r as { message?: { content?: unknown } };
-  const c = m?.message?.content;
-  const text = typeof r === "string" ? r : Array.isArray(c) ? c.map((x: { text?: string }) => x.text || "").join("") : String(c ?? "");
+  const text = puterText(await p.ai.chat(prompt + "\n\nReply with ONLY the JSON object, no other text."));
   const j = text.match(/\{[\s\S]*\}/);
   try { return j ? (JSON.parse(j[0]) as Record<string, string>) : null; } catch { return null; }
 }

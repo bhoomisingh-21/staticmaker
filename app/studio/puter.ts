@@ -3,33 +3,10 @@
 // (current ad, real product photo, logo, reference ad) as the paid engines on the server.
 import { proxied, shrink } from "./helpers";
 
-type PuterImg = { src: string };
-type PuterApi = {
-  auth: { isSignedIn: () => boolean; signIn: () => Promise<unknown> };
-  ai: {
-    txt2img: (prompt: string, opts: Record<string, unknown>) => Promise<PuterImg>;
-    chat: (prompt: string, image?: string | Record<string, unknown>, opts?: Record<string, unknown>) => Promise<unknown>;
-  };
-};
-declare global { interface Window { puter?: PuterApi } }
+// Types, the script loader and the model names are shared with /make (lib/client/puter.ts),
+// so window.puter is declared exactly once for the whole app.
+import { PUTER_MODEL, loadPuter, puterText } from "@/lib/client/puter";
 
-export const PUTER_MODEL: Record<string, string> = {
-  "puter-gemini": "google/gemini-nano-banana-2.1",
-  "puter-openai": "gpt-image-2.6-flare",
-};
-
-let loading: Promise<PuterApi> | null = null;
-export function loadPuter(): Promise<PuterApi> {
-  if (window.puter) return Promise.resolve(window.puter);
-  if (!loading) loading = new Promise((res, rej) => {
-    const s = document.createElement("script");
-    s.src = "https://js.puter.com/v2/"; s.async = true;
-    s.onload = () => (window.puter ? res(window.puter) : rej(new Error("Puter didn't load.")));
-    s.onerror = () => { loading = null; rej(new Error("Couldn't load Puter. Check your internet.")); };
-    document.head.appendChild(s);
-  });
-  return loading;
-}
 export async function puterSignedIn(): Promise<boolean> {
   try { return (await loadPuter()).auth.isSignedIn(); } catch { return false; }
 }
@@ -83,8 +60,7 @@ export async function puterJson<T>(prompt: string, image?: string | null): Promi
     const p = await loadPuter();
     const ask = prompt + '\n\nReply with ONLY valid JSON in this exact shape, no other text: {"concepts":[{"title":"","angle":"","why":"","scene":"","composition":"","style":"","copy":{"headline":"","sub":"","badge":"","cta":""},"primary":""}]}';
     const r = image ? await p.ai.chat(ask, image) : await p.ai.chat(ask);
-    const text = typeof r === "string" ? r : String((r as { message?: { content?: unknown } })?.message?.content ?? (r as { toString?: () => string })?.toString?.() ?? "");
-    const flat = Array.isArray((r as { message?: { content?: unknown } })?.message?.content) ? ((r as { message: { content: { text?: string }[] } }).message.content.map((c) => c.text || "").join("")) : text;
+    const flat = puterText(r);
     const m = flat.match(/\{[\s\S]*\}/);
     return m ? (JSON.parse(m[0]) as T) : null;
   } catch {
