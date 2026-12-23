@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { COOKIE, authReady, readSession, safeNext } from "@/lib/auth/session";
+import { COOKIE, authMissing, readSession, safeNext } from "@/lib/auth/session";
 import { adFonts } from "../fonts";
 import "./signin.css";
 
@@ -24,8 +24,10 @@ export default async function SignIn({ searchParams }: Props) {
   const error = typeof q.error === "string" ? q.error : "";
   const user = await readSession((await cookies()).get(COOKIE)?.value);
   if (user) redirect(next);
-  const ready = authReady();
-  const msg = ERRORS[error] || (!ready ? ERRORS.setup : "");
+  const missing = authMissing();
+  const ready = missing.length === 0;
+  const setup = `Google sign-in isn't switched on for this deployment. It can't see: ${missing.join(", ")}. Add ${missing.length > 1 ? "them" : "it"} in Vercel → Settings → Environment Variables (tick Production), then redeploy.`;
+  const msg = !ready ? setup : ERRORS[error] || "";
 
   return (
     <main className={`si ${adFonts}`}>

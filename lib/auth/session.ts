@@ -10,7 +10,10 @@ export const STATE_COOKIE = "ms_oauth";
 export const MAX_AGE = 60 * 60 * 24 * 30; // 30 days
 
 // Google sign-in is set up when these three are in the environment (Vercel → Settings → Environment Variables)
-export const authReady = () => !!(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET && process.env.AUTH_SECRET);
+const AUTH_KEYS = ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "AUTH_SECRET"] as const;
+// Names (never values) of the sign-in settings this deployment can't see
+export const authMissing = (): string[] => AUTH_KEYS.filter((k) => !(process.env[k] || "").trim());
+export const authReady = () => authMissing().length === 0;
 // Local testing only: AUTH_OFF=1 in .env.local lets you into /make without signing in. Never set it on Vercel.
 export const authOff = () => process.env.AUTH_OFF === "1" && process.env.NODE_ENV !== "production";
 
