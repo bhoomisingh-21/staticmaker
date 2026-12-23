@@ -1,9 +1,12 @@
-// Server-only. The two image engines behind one switch. Components never call these directly:
+// Server-only. The image engines behind one switch. Components never call these directly:
 // they go through /api/generate.
 //   gemini = Google Nano Banana (GEMINI_API_KEY with billing on)
 //   openai = OpenAI GPT Image, the model behind ChatGPT's images (OPENAI_API_KEY)
-// Pick the default with IMAGE_ENGINE=gemini|openai; users can switch in the /make header.
-export type Engine = "gemini" | "openai";
+//   cloudflare = FLUX.2 [klein] 4B on Cloudflare Workers AI (CLOUDFLARE_ACCOUNT_ID + CLOUDFLARE_API_TOKEN).
+//                Free daily allowance (10,000 neurons ≈ 60 images a day), then about $0.002 per image.
+//                Apache 2.0 model, fine for commercial use. Takes up to 4 reference images under 512×512.
+// Pick the default with IMAGE_ENGINE=cloudflare|gemini|openai; users can switch in the editor.
+export type Engine = "gemini" | "openai" | "cloudflare";
 export type Aspect = "1:1" | "4:5" | "9:16";
 export type InImage = { mime: string; b64: string };
 export type GenResult = { b64: string; mime: string; engine: Engine; model: string };
@@ -21,6 +24,7 @@ const O_QUALITY = () => process.env.OPENAI_IMAGE_QUALITY || "high";
 // The free test engines (Puter) run in the browser and are always offered by /api/engines.
 export function engines(): Engine[] {
   const out: Engine[] = [];
+  if (process.env.CLOUDFLARE_ACCOUNT_ID && process.env.CLOUDFLARE_API_TOKEN) out.push("cloudflare");
   if (process.env.GEMINI_API_KEY && process.env.GEMINI_IMAGES === "on") out.push("gemini");
   if (process.env.OPENAI_API_KEY) out.push("openai");
   return out;
@@ -31,9 +35,40 @@ export function defaultEngine(): string {
   const want = process.env.IMAGE_ENGINE || "";
   return list.includes(want) ? want : engines()[0] || "puter-gemini";
 }
+export const ENGINE_LABEL: Record<string, string> = {
+  cloudflare: "FLUX.2 klein · free daily (Cloudflare)",
+  gemini: "Nano Banana · your Google key",
+  openai: "GPT Image · your OpenAI key",
+  "puter-gemini": "Free test · Nano Banana (Puter)",
+  "puter-openai": "Free test · GPT Image (Puter)",
+};
 
 export async function generate(engine: Engine, prompt: string, images: InImage[], aspect: Aspect): Promise<GenResult> {
+  if (engine === "cloudflare") return cloudflare(prompt, images, aspect);
   return engine === "openai" ? openai(prompt, images, aspect) : gemini(prompt, images, aspect);
+}
+
+// ── Cloudflare Workers AI: FLUX.2 [klein] 4B (multipart form, even for text-only requests) ──
+const CF_SIZES: Record<Aspect, [number, number]> = { "1:1": [1024, 1024], "4:5": [1024, 1280], "9:16": [864, 1536] };
+async function cloudflare(prompt: string, images: InImage[], aspect: Aspect): Promise<GenResult> {
+  const acc = process.env.CLOUDFLARE_ACCOUNT_ID, tok = process.env.CLOUDFLARE_API_TOKEN;
+  if (!acc || !tok) throw new Error("CLOUDFLARE_ACCOUNT_ID / CLOUDFLARE_API_TOKEN are not set.");
+  const model = process.env.CLOUDFLARE_IMAGE_MODEL || "@cf/black-forest-labs/flux-2-klein-4b";
+  const [w, h] = CF_SIZES[aspect];
+  const f = new FormData();
+  f.set("prompt", prompt.slice(0, 2000)); f.set("width", String(w)); f.set("height", String(h));
+  // Reference images must be under 512×512: the editor shrinks them before sending
+  images.slice(0, 4).forEach((im, i) => f.append(`input_image_${i}`, new Blob([Buffer.from(im.b64, "base64")], { type: im.mime }), `ref${i}.${im.mime.split("/")[1] || "jpg"}`));
+  const r = await fetch(`${process.env.CLOUDFLARE_API_BASE || "https://api.cloudflare.com"}/client/v4/accounts/${acc}/ai/run/${model}`, { method: "POST", headers: { Authorization: "Bearer " + tok }, body: f });
+  const j = await r.json().catch(() => null) as { result?: { image?: string }; image?: string; errors?: { code?: number; message?: string }[] } | null;
+  const b64 = j?.result?.image || j?.image;
+  if (!r.ok || !b64) {
+    const e = j?.errors?.[0];
+    if (e && (e.code === 4006 || /neurons|allocation|quota/i.test(e.message || ""))) throw new Error("Today's free Cloudflare images are used up. They reset at midnight UTC (5:30 am India), or add Workers Paid for about ₹0.15 an image.");
+    throw new Error((e?.message || "Cloudflare didn't return an image.").slice(0, 200));
+  }
+  const mime = b64.startsWith("iVBOR") ? "image/png" : b64.startsWith("UklGR") ? "image/webp" : "image/jpeg";
+  return { b64, mime, engine: "cloudflare", model };
 }
 
 // ── Google: Interactions API (current), with the older generateContent as a fallback ──

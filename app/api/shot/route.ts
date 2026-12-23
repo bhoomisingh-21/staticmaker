@@ -1,0 +1,46 @@
+// POST /api/shot → product photos (listing images, studio shots, lifestyle…) from a short request.
+//   step "plan":  a text model turns the short request into a full photographer's brief (free Gemini key)
+//   step "image": ONE photo of the real product on a server engine (Nano Banana / GPT Image / FLUX klein)
+// Without a server engine the browser does the image step through the free Puter engines instead.
+import { NextResponse } from "next/server";
+import { engines, generate, type Aspect, type Engine } from "@/lib/ai/imageEngines";
+import { geminiJsonStrict, hasGemini } from "@/lib/ai/text";
+import { guard, resolveImage } from "@/lib/maker/serverInputs";
+import { cleanShotPlan, localShotPlan, shotImagePrompt, shotPlanPrompt, shotPlanSchema } from "@/lib/photo/shots";
+
+export const runtime = "nodejs";
+export const maxDuration = 180;
+const str = (v: unknown, n: number) => String(v ?? "").slice(0, n);
+
+export async function POST(req: Request) {
+  const b = await req.json().catch(() => ({}));
+  const step = b.step === "image" ? "image" : "plan";
+  const no = guard(req, step === "image" ? 1 : 0); if (no) return NextResponse.json({ error: no }, { status: 429 });
+  const ask = str(b.ask, 800), prev = str(b.prev, 1200), color = str(b.brandColor, 9);
+
+  if (step === "plan") {
+    // Always answers: the AI reading when the key works, the built-in rules when it doesn't
+    if (hasGemini()) {
+      try {
+        const raw = await geminiJsonStrict<unknown>(shotPlanPrompt({ ask, product: str(b.product, 120) || "the product", brand: str(b.brand, 60), about: str(b.about, 300), hasPhoto: true, prev, brandColor: color }), shotPlanSchema, 0.6);
+        return NextResponse.json({ plan: cleanShotPlan(raw, ask, !!prev, color), by: "ai" });
+      } catch { /* fall through to the rules */ }
+    }
+    return NextResponse.json({ plan: localShotPlan(ask, !!prev, color), by: "rules" });
+  }
+
+  const list = engines();
+  if (!list.length) return NextResponse.json({ error: "No server image engine. Pick a Free engine, or add a key (see .env.example)." }, { status: 501 });
+  const engine: Engine = list.includes(b.engine) ? b.engine : list[0];
+  const aspect: Aspect = ["1:1", "4:5", "9:16"].includes(b.aspect) ? b.aspect : "1:1";
+  const product = await resolveImage(b.image);
+  if (!product) return NextResponse.json({ error: "Add a product photo first." }, { status: 400 });
+  const prevImg = b.prevImage ? await resolveImage(b.prevImage) : null;
+  const prompt = shotImagePrompt({ ask, brief: str(b.brief, 1200), product: str(b.product, 120) || "the product", brand: str(b.brand, 60), aspect, edit: !!prevImg, change: str(b.change, 200) });
+  try {
+    const out = await generate(engine, prompt, [...(prevImg ? [prevImg] : []), product], aspect);
+    return NextResponse.json({ image: `data:${out.mime};base64,${out.b64}`, engine: out.engine, model: out.model });
+  } catch (e) {
+    return NextResponse.json({ error: String((e as Error).message || e).slice(0, 240), engine }, { status: 502 });
+  }
+}

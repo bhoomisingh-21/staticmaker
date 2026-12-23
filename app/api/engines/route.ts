@@ -1,8 +1,15 @@
-// GET /api/engines → which image engines have a key on the server, and the default one
+// GET /api/engines → which image engines are available, their labels, and whether the server can write copy
 import { NextResponse } from "next/server";
-import { defaultEngine, engines, FREE_ENGINES } from "@/lib/ai/imageEngines";
+import { defaultEngine, engines, ENGINE_LABEL, FREE_ENGINES } from "@/lib/ai/imageEngines";
 
 export const dynamic = "force-dynamic";
 export async function GET() {
-  return NextResponse.json({ engines: [...engines(), ...FREE_ENGINES], default: defaultEngine(), concepts: !!process.env.GEMINI_API_KEY });
+  const list = [...engines(), ...FREE_ENGINES];
+  return NextResponse.json({
+    engines: list,
+    labels: Object.fromEntries(list.map((e) => [e, ENGINE_LABEL[e] || e])),
+    default: defaultEngine(),
+    concepts: !!process.env.GEMINI_API_KEY, // used by /studio
+    copy: !!process.env.GEMINI_API_KEY,
+  });
 }

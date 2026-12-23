@@ -1,0 +1,119 @@
+// Product photos (listing images, studio shots, lifestyle, flat lays…), like asking ChatGPT or Gemini.
+// The person types a few words ("listing image, studio lighting, minimal props"); we turn that into a
+// full photographer's brief, then ask the image model for ONE photo of their real product.
+// Pure functions: used by the server route (/api/shot) and by the free Puter engines in the browser.
+
+export type ShotAspect = "1:1" | "4:5" | "9:16";
+export type ShotPlan = {
+  action: "shoot" | "edit" | "chat";
+  reply: string;     // one short line back to the person
+  brief: string;     // the full photographer's brief (what the image model follows)
+  change: string;    // for edits: the one change, in plain words
+  aspect: ShotAspect | "keep";
+};
+
+// Quick picks under the chat box. The prompt is what gets sent as if the person typed it.
+export const SHOT_PRESETS: { label: string; ask: string }[] = [
+  { label: "🛒 Amazon listing (white)", ask: "Amazon listing image on a pure white background" },
+  { label: "💡 Studio + minimal props", ask: "Studio lighting with minimal props" },
+  { label: "🌿 Lifestyle", ask: "Lifestyle photo in a real Indian home, natural light" },
+  { label: "📐 Flat lay", ask: "Top-down flat lay with a few matching props" },
+  { label: "✋ In hand", ask: "Held in a hand, close up, soft daylight" },
+  { label: "🎨 Colour backdrop", ask: "Bold single-colour backdrop in my brand colour, hard light and crisp shadow" },
+  { label: "💧 Splash / ingredients", ask: "Product with its key ingredients and a fresh splash, high-speed studio shot" },
+  { label: "🪔 Festive", ask: "Festive Diwali scene with diyas and marigolds, warm glow" },
+];
+
+// Messages that are asking for a product PHOTO (no ad words), so any mode can hand them to the photo shoot
+export const isPhotoAsk = (t: string) =>
+  /\b(listing|catalog(ue)?|e-?com(merce)?|amazon|flipkart|myntra|meesho|nykaa|white (bg|background)|product (photo|shot|image|pic)s?|photo ?shoot|studio (shot|light|lighting|photo)|packshot|pack shot|flat ?lay|lifestyle (photo|shot|image)|hero (shot|image)|no text|without text|mockup)\b/i.test(t);
+
+// ── what the short request means, without any AI (always works) ──
+type Read = { kind: string; scene: string; light: string; props: string; camera: string };
+export function readAsk(ask: string, brandColor = ""): Read {
+  const a = ask.toLowerCase();
+  const has = (re: RegExp) => re.test(a);
+  const color = (a.match(/\b(white|black|beige|cream|pink|blush|red|maroon|orange|peach|yellow|mustard|green|sage|olive|mint|teal|blue|navy|sky blue|purple|lilac|lavender|grey|gray|brown|gold|silver)\b/) || [])[0];
+  let r: Read;
+  if (has(/listing|catalog|e-?com|amazon|flipkart|myntra|meesho|nykaa|white (bg|background)|packshot|pack shot/))
+    r = { kind: "e-commerce listing packshot", scene: `seamless pure ${color && color !== "white" ? color : "white (#FFFFFF)"} background with no visible horizon, the product centred and filling about 80-85% of the frame`, light: "even, shadowless high-key studio lighting from large softboxes, a very soft natural contact shadow directly under the product", props: has(/prop/) ? "one or two tiny, neutral props kept well away from the product" : "no props at all", camera: "straight-on eye-level view, 100mm product lens at f/11, everything tack sharp" };
+  else if (has(/flat ?lay|top[- ]?down|overhead|bird/))
+    r = { kind: "top-down flat lay", scene: `a clean ${color || "soft neutral"} surface, arranged on a loose grid with balanced negative space`, light: "soft diffused window light from one side with gentle shadows", props: "a few small props that fit the product's use, neatly arranged around it", camera: "directly overhead, 50mm, everything in focus" };
+  else if (has(/\bhand|holding|held|model|person|wearing|wrist|neck|face|skin/))
+    r = { kind: "in-hand / on-model shot", scene: "a natural Indian hand or model with real skin texture, simple uncluttered background", light: "soft daylight with a gentle highlight on the product", props: "nothing else in frame", camera: "close-up, 85mm at f/2.8, focus on the product, background softly blurred" };
+  else if (has(/splash|ingredient|fruit|water drop|droplet|liquid|levitat|float/))
+    r = { kind: "high-speed ingredient / splash shot", scene: `a ${color || "clean gradient"} studio backdrop with the product's key ingredients and a frozen splash around it`, light: "crisp strobe lighting with rim lights that make the liquid sparkle", props: "real ingredients that match the product, never covering the label", camera: "eye-level, 100mm, 1/8000s freeze, product razor sharp" };
+  else if (has(/lifestyle|home|kitchen|bathroom|bedroom|desk|office|cafe|café|outdoor|nature|beach|garden|street|gym|car|travel/))
+    r = { kind: "lifestyle photo", scene: `a real, lived-in Indian setting that fits the request (${a.match(/kitchen|bathroom|bedroom|desk|office|cafe|café|outdoor|nature|beach|garden|street|gym|car|travel|home/)?.[0] || "home"}), tidy but natural`, light: "natural window or daylight, warm and believable", props: "a few everyday objects that tell the story, slightly out of focus", camera: "50mm at f/2, product sharp in the foreground, background softly blurred" };
+  else if (has(/diwali|festive|festival|christmas|holi|rakhi|eid|wedding|gift/))
+    r = { kind: "festive scene", scene: "a warm festive table setting that fits the occasion", light: "warm glow from diyas or fairy lights with soft bokeh", props: "a few festive props (marigolds, diyas, ribbon, gift box) kept behind or beside the product", camera: "eye-level, 85mm at f/2.2, product sharp" };
+  else if (has(/colou?r|backdrop|bold|pop|vibrant|bright/))
+    r = { kind: "bold colour-backdrop studio shot", scene: `a seamless ${color || brandColor || "bold"} paper backdrop and matching floor`, light: "a single hard key light that throws a crisp, graphic shadow", props: has(/no prop/) ? "no props" : "at most one simple geometric block or plinth", camera: "eye-level, 85mm, product sharp" };
+  else
+    r = { kind: "premium studio product shot", scene: `a clean ${color || "soft neutral"} seamless studio set with a subtle gradient, the product on a simple surface`, light: "professional softbox studio lighting: soft key light at 45°, gentle fill, a thin rim light to separate the edges, controlled reflections", props: "minimal: one or two simple, neutral props (a smooth stone, a sprig of green, a small plinth) that never cover the product", camera: "eye-level, 100mm product lens at f/8, product tack sharp" };
+  if (has(/minimal prop|few prop|simple prop/)) r.props = "minimal: one or two small, neutral props that complement the product and never cover it";
+  if (has(/no props?|without props?/)) r.props = "no props at all";
+  if (has(/moody|dark|night|dramatic|luxury|premium/)) r.light += "; moody, low-key, with deep shadows and a glowing highlight on the product";
+  if (has(/soft|airy|light and|pastel/)) r.light += "; bright, airy and soft";
+  if (has(/golden hour|sunset|sunlight|sunny/)) r.light = "warm golden-hour sunlight with long soft shadows";
+  return r;
+}
+export function localBrief(ask: string, brandColor = ""): string {
+  const r = readAsk(ask, brandColor);
+  return `${/^[aeiou]/i.test(r.kind) ? "An" : "A"} ${r.kind}. Setting: ${r.scene}. Lighting: ${r.light}. Props: ${r.props}. Camera: ${r.camera}.`;
+}
+
+// ── the AI reading (better than the rules above when a text model is available) ──
+export function shotPlanPrompt(i: { ask: string; product: string; brand: string; about?: string; hasPhoto: boolean; prev?: string; brandColor?: string }): string {
+  return `You are a world-class commercial product photographer and retoucher. A small D2C brand owner typed a short request. Work out exactly what they mean and write the brief for ONE photograph of their real product. Most people type very little: fill in everything a top photographer would decide, but never go against what they said.
+
+PRODUCT: ${i.product}${i.about ? ` (${i.about.slice(0, 240)})` : ""} by ${i.brand || "the brand"}${i.brandColor ? ` · brand colour ${i.brandColor}` : ""}
+${i.prev ? `CURRENT PHOTO BRIEF: ${i.prev}\n` : "There is no photo yet.\n"}THEIR MESSAGE: """${i.ask}"""
+
+Decide:
+- action: "edit" if they want to change the current photo (e.g. "make the background pink", "remove the leaf", "more light", "closer"); "shoot" for a new photo or a different idea; "chat" only for a question that needs no image (then answer in reply).
+- brief: 70-130 words, the full photographer's brief: type of shot, background/setting, surface, props (respect "minimal", "no props"), lighting setup, camera angle, lens and depth of field, mood and colour palette, where the product sits and how big. Follow their words literally first (e.g. "listing image" = pure white seamless background, product centred filling ~85% of the frame, no props, no text; "studio lighting" = softboxes, controlled reflections). For an edit, write the full brief of the NEW photo (old brief + the change).
+- change: for an edit, the single change in a few words; else "".
+- aspect: "1:1", "4:5" or "9:16" if they mention square / portrait / story / reel, "1:1" for a listing image on a new shoot, else "keep".
+- reply: one short, friendly line saying what you're shooting (no questions).
+Never put text, words, prices or logos into the brief unless they ask for them.
+Return ONLY JSON with keys action, reply, brief, change, aspect.`;
+}
+export const shotPlanSchema = {
+  type: "OBJECT",
+  properties: { action: { type: "STRING" }, reply: { type: "STRING" }, brief: { type: "STRING" }, change: { type: "STRING" }, aspect: { type: "STRING" } },
+  required: ["action", "reply", "brief", "change", "aspect"],
+};
+export function cleanShotPlan(x: unknown, ask: string, hasPrev: boolean, brandColor = ""): ShotPlan {
+  const o = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
+  const s = (v: unknown, n: number) => { const t = String(v ?? "").trim(); return /^(none|null|n\/a|undefined)$/i.test(t) ? "" : t.slice(0, n); };
+  let action = (["shoot", "edit", "chat"].includes(String(o.action)) ? o.action : "shoot") as ShotPlan["action"];
+  if (action === "edit" && !hasPrev) action = "shoot";
+  const aspect = (["1:1", "4:5", "9:16"].includes(String(o.aspect)) ? o.aspect : "keep") as ShotPlan["aspect"];
+  return { action, reply: s(o.reply, 200), brief: s(o.brief, 1200) || localBrief(ask, brandColor), change: s(o.change, 200), aspect };
+}
+// No AI available: decide with simple rules
+export function localShotPlan(ask: string, hasPrev: boolean, brandColor = ""): ShotPlan {
+  const a = ask.toLowerCase();
+  const edit = hasPrev && !isPhotoAsk(a) && /\b(make|change|remove|add|more|less|brighter|darker|bigger|smaller|closer|zoom|move|replace|instead|background|bg|colou?r|light|shadow|angle|without|keep)\b/.test(a);
+  const aspect: ShotPlan["aspect"] = /\b(story|reel|9:16)\b/.test(a) ? "9:16" : /\b(portrait|4:5)\b/.test(a) ? "4:5" : /\b(square|1:1)\b/.test(a) || (!hasPrev && /listing|amazon|flipkart|catalog/.test(a)) ? "1:1" : "keep";
+  return { action: edit ? "edit" : "shoot", reply: edit ? "Changing just that, keeping the rest." : "Setting up the shot…", brief: localBrief(ask, brandColor), change: edit ? ask : "", aspect };
+}
+
+// ── what the image model gets ──
+export function shotImagePrompt(i: { ask: string; brief: string; product: string; brand: string; aspect: ShotAspect; edit: boolean; change?: string }): string {
+  const head = i.edit
+    ? `The FIRST image is the current photo. Make a new version with ONLY this change: "${i.change || i.ask}". Keep everything else identical: the product, its position and size, the camera angle, the light and the rest of the scene. The SECOND image is the real product, for reference.`
+    : `Create ONE high-end commercial product photograph of the product in the reference image.`;
+  return `${head}
+
+WHAT THEY ASKED FOR (follow it literally; it wins over anything below): "${i.ask}"
+
+THE PRODUCT: ${i.product}${i.brand ? ` by ${i.brand}` : ""}. Use the exact product from the reference photo: identical shape, proportions, colours, materials, cap/lid, label layout, logo and every printed word, letter for letter. Do not redesign it, re-letter it, simplify the label or invent a new one. One single product unless they asked for more.
+
+SHOT BRIEF: ${i.brief}
+
+QUALITY: indistinguishable from a real photo by a top commercial studio. True-to-life materials (glass refracts, metal reflects, paper and fabric have texture), physically correct perspective, a real contact shadow where the product meets the surface, accurate reflections, the product in sharp focus with clean edges. Colour-accurate, high dynamic range, no over-smoothing, no plastic CGI shine, no warped or melted details.
+FORMAT: ${i.aspect === "1:1" ? "square 1:1" : i.aspect === "4:5" ? "portrait 4:5" : "tall 9:16"}, the product well framed with breathing room.
+Do NOT add any text, captions, watermarks, extra logos, price tags, borders or graphics unless they asked for them. No duplicate products, no extra fingers, no distorted hands.`;
+}

@@ -1,0 +1,37 @@
+[33m4d51e85[m[33m ([m[1;31morigin/main[m[33m, [m[1;31morigin/HEAD[m[33m)[m added templates page
+ .env.example                |  11 [32m+[m[31m-[m
+ app/api/engines/route.ts    |  13 [32m+[m[31m-[m
+ app/api/fill/route.ts       |  31 [32m+++[m
+ app/api/photo/route.ts      |  33 [32m+++[m
+ app/api/product/route.ts    |  34 [32m+++[m
+ app/fonts.ts                |  13 [32m+[m
+ app/make/ChatMaker.tsx      | 571 [32m++++++++++++++++++++++++++++++++++++++++++[m
+ app/make/Intro.tsx          |  52 [31m----[m
+ app/make/MakeApp.tsx        | 586 [31m--------------------------------------------[m
+ app/make/chat.css           | 238 [32m++++++++++++++++++[m
+ app/make/helpers.ts         |  68 [31m-----[m
+ app/make/make.css           | 219 [31m-----------------[m
+ app/make/page.tsx           |  19 [32m+[m[31m-[m
+ app/make/puter.ts           |  93 [31m-------[m
+ app/studio/page.tsx         |   6 [32m+[m
+ app/templates/Gallery.tsx   |  99 [32m++++++++[m
+ app/templates/page.tsx      |  55 [32m+[m[31m----[m
+ app/templates/templates.css |  83 [32m+++++[m[31m--[m
+ components/ad/AdFrame.tsx   |  15 [32m++[m
+ lib/ai/imageEngines.ts      |  41 [32m+++[m[31m-[m
+ lib/client/images.ts        |  24 [32m++[m
+ lib/client/puter.ts         |  73 [32m++++++[m
+ lib/client/studioHistory.ts |  60 [32m+++++[m
+ lib/maker/productParse.ts   |  94 [32m+++++++[m
+ lib/templates/ad.css        |  18 [32m++[m
+ lib/templates/bofu.ts       | 382 [32m+++++++++++++++++++++++++++++[m
+ lib/templates/index.ts      |  62 [32m+++++[m
+ lib/templates/kit.ts        |  83 [32m+++++++[m
+ lib/templates/mofu.ts       | 397 [32m++++++++++++++++++++++++++++++[m
+ lib/templates/prompts.ts    |  53 [32m++++[m
+ lib/templates/tofu.ts       | 348 [32m++++++++++++++++++++++++++[m
+ lib/templates/types.ts      |  67 [32m+++++[m
+ lib/templates/variants.ts   | 105 [32m++++++++[m
+ package-lock.json           |   7 [32m+[m
+ package.json                |   1 [32m+[m
+ 35 files changed, 2950 insertions(+), 1104 deletions(-)

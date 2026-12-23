@@ -1,17 +1,20 @@
 import { Suspense } from "react";
-import MakeApp from "./MakeApp";
-import "@/components/intro/intro.css";
-import "./make.css";
+import ChatMaker from "./ChatMaker";
+import { adFonts } from "../fonts";
+import "@/lib/templates/ad.css";
+import "./chat.css";
 
 export const metadata = {
-  title: "Make my statics · makestatics",
-  description: "Chat your way to on-brand static ads: paste your website, pick a product, choose a template or remix a winning ad.",
+  title: "Make an ad · makestatics",
+  description: "Paste your product link and chat your way to a static ad in a proven format. Static ads for Indian D2C brands.",
 };
 
 export default function MakePage() {
   return (
-    <Suspense fallback={null}>
-      <MakeApp />
-    </Suspense>
+    <div className={adFonts}>
+      <Suspense fallback={null}>
+        <ChatMaker />
+      </Suspense>
+    </div>
   );
 }
