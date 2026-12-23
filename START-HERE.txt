@@ -1,0 +1,17 @@
+makestatics: the new /make editor, already installed into the project
+
+1. Extract this zip (right-click > Extract All) to your Desktop.
+2. Open the folder "staticmaker" in the terminal. In PowerShell:
+     cd "$HOME\OneDrive\Desktop\staticmaker-ready\staticmaker"
+   (or in Cursor / VS Code: File > Open Folder > staticmaker, then Terminal > New Terminal)
+3. Run:
+     npm install
+     npm run dev
+4. Open http://localhost:3000/make  and  http://localhost:3000/templates
+5. To put it live (Vercel redeploys by itself):
+     git add -A
+     git commit -m "New make editor, templates, product fetch"
+     git push
+   The first push may open a GitHub sign-in window: sign in as bhoomisingh-21.
+
+Your keys are already in the file .env.local (hidden, never uploaded to GitHub).

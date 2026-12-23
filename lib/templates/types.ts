@@ -62,6 +62,4 @@ export type Template = {
   // Sample words. {product} {brand} {price} {was} {off} {site} are filled in from the user's product.
   sample: { en: Record<string, string>; hl: Record<string, string> };
   render: (d: AdData, w: number, h: number) => string;
-  base?: string;        // set on colourway copies: the id of the original format
-  look?: string;        // set on colourway copies: dark | bold | pastel
 };

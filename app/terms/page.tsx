@@ -1,9 +1,9 @@
 import LegalPage, { BUSINESS, CONTACT_EMAIL } from "@/components/legal/LegalPage";
-export const metadata = { title: "Terms of service · makestatics" };
+export const metadata = { title: "Terms of service · burrow" };
 export default function Terms() {
   return (
     <LegalPage title="Terms of service" updated="23 December 2026">
-      <p>These terms are an agreement between you and {BUSINESS} (&quot;makestatics&quot;, &quot;we&quot;), [registered address], for the use of makestatics.</p>
+      <p>These terms are an agreement between you and {BUSINESS} (&quot;burrow&quot;, &quot;we&quot;), [registered address], for the use of makestatics.</p>
       <h2>Your account</h2>
       <p>You sign in with Google. Keep your account to yourself and tell us at {CONTACT_EMAIL} if you think someone else is using it.</p>
       <h2>What you can make</h2>

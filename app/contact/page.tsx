@@ -1,5 +1,5 @@
 import LegalPage, { BUSINESS, CONTACT_EMAIL } from "@/components/legal/LegalPage";
-export const metadata = { title: "Contact · makestatics" };
+export const metadata = { title: "Contact · burrow" };
 export default function Contact() {
   return (
     <LegalPage title="Contact us" updated="23 December 2026">

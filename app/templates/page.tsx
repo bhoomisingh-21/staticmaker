@@ -4,7 +4,7 @@ import "@/lib/templates/ad.css";
 import "./templates.css";
 
 export const metadata = {
-  title: "Ad templates · makestatics",
+  title: "Ad templates · burrow",
   description: "Proven static ad formats for TOFU, MOFU and BOFU: search bars, WhatsApp chats, receipts, brand letters and more. Fill any of them with your own product.",
 };
 

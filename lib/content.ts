@@ -130,7 +130,7 @@ export const introOneLiners = [
 ];
 
 export const introFinale = {
-  kicker: "makestatics · new batch",
+  kicker: "burrow · new batch",
   headline: "Ads that stop the scroll.",
   badge: "Made in 4 sec",
   cta: "Let's cook",

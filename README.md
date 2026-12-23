@@ -1,6 +1,6 @@
-# makestatics-web
+# burrow-web
 
-Landing page for makestatics, built with Next.js (App Router) and TypeScript.
+Landing page for burrow, built with Next.js (App Router) and TypeScript.
 
 ## Run it
 

@@ -7,9 +7,14 @@ export async function GET() {
   const list = [...engines(), ...FREE_ENGINES];
   return NextResponse.json({
     engines: list,
-    labels: Object.fromEntries(list.map((e) => [e, ENGINE_LABEL[e] || e])),
+    labels: { ...Object.fromEntries(list.map((e) => [e, ENGINE_LABEL[e] || e])), "free-photo": "Free · AI photo + crisp text (Cloudflare)" },
     default: defaultEngine(),
     concepts: !!process.env.GEMINI_API_KEY, // used by /studio
     copy: !!process.env.GEMINI_API_KEY,
+    // engines that can draw a whole ad with its words (FLUX klein can't spell reliably)
+    // "free-photo" = free Cloudflare photo + crisp code-drawn words (perfect spelling)
+    // product photos: your keys first (best), then free Nano Banana / GPT Image (Puter), then free FLUX
+    photo: [...engines().filter((e) => e !== "cloudflare"), ...FREE_ENGINES, ...(engines().includes("cloudflare") ? ["cloudflare"] : [])],
+    design: [...engines().filter((e) => e !== "cloudflare"), ...(engines().includes("cloudflare") ? ["free-photo"] : []), ...FREE_ENGINES],
   });
 }

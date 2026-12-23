@@ -21,7 +21,7 @@ const initials = (n: string) => n.split(/\s+/).map((w) => w[0] || "").join("").s
 const TINTS = ["#FF8CC6", "#FFC21A", "#D7FF3A", "#8FB4E8", "#B9A7E8", "#FF5A1F"];
 
 function card(r: Review, i: number) {
-  return `<figure class="rv-card" data-r="up" style="--i:${i % 3}">
+  return `<figure class="rv-card r">
     ${r.stars ? `<div class="rv-stars" aria-label="${r.stars} out of 5">${"★".repeat(r.stars)}<span>${"★".repeat(5 - r.stars)}</span></div>` : ""}
     <blockquote>“${esc(r.quote)}”</blockquote>
     ${r.result ? `<span class="rv-result">${esc(r.result)}</span>` : ""}
@@ -32,32 +32,32 @@ function card(r: Review, i: number) {
 // The reviews section of the homepage: real reviews when there are some, an honest invite when there aren't
 export function reviewsHtml(): string {
   if (REVIEWS.length) {
-    return `<section class="band" id="reviews" data-bg="#FFFFFF" data-fg="#121214">
+    return `<section class="sec" id="reviews">
   <div class="wrap">
-    <p class="h note" data-r="up">from brands using it</p>
-    <h2 class="t2 d" data-r="up">Brands that <span class="s">stopped the scroll.</span></h2>
+    <div class="head r"><p class="eyebrow">from brands using burrow</p><h2>Brands that stopped the scroll.</h2></div>
     <div class="rv-grid">${REVIEWS.map(card).join("")}</div>
   </div>
 </section>`;
   }
-  const ghost = (k: number) => `<div class="rv-card rv-ghost" data-r="up" style="--i:${k}" aria-hidden="true">
-      <div class="rv-stars">★★★★★</div>
-      <div class="rv-lines"><span></span><span></span><span style="width:62%"></span></div>
-      <div class="rv-who"><i></i><span><b>Your brand</b>Founder, yourbrand.in</span></div>
-    </div>`;
-  return `<section class="band" id="reviews" data-bg="#FFFFFF" data-fg="#121214">
-  <div class="wrap">
-    <p class="h note" data-r="up">founding brands wanted</p>
-    <h2 class="t2 d" data-r="up">Your review <span class="s">could live here.</span></h2>
-    <p class="lede" data-r="up">We're opening makestatics to our first 50 Indian D2C brands. Make your free ads, run one on Meta, and tell us honestly how it did. We'll feature your brand and your words right here.</p>
-    <div class="rv-grid">
-      ${ghost(0)}
-      <div class="rv-card rv-how" data-r="up" style="--i:1">
-        <p class="h">how to get featured</p>
-        <ol><li><b>Make 10 free ads</b> from your product link.</li><li><b>Run one on Meta</b> for a week.</li><li><b>Send us the result</b>, good or bad.</li></ol>
-        <a class="btn" href="/make">Become a founding brand <span class="arr">→</span></a>
-      </div>
-      ${ghost(2)}
+  const pola = (id: string, cls: string, cap: string) => `<figure class="pola ${cls}" aria-hidden="true"><div class="slot"><img src="/images/home/${id}.jpg" alt="" loading="lazy" width="480" height="600"><span class="stamp">your ad here</span></div><figcaption>${cap}</figcaption></figure>`;
+  return `<section class="sec" id="reviews" data-bg="#FFFFFF" data-fg="#17110D">
+  <div class="wrap rv2">
+    <div class="rv-left r">
+      <p class="eyebrow">founding brands wanted</p>
+      <h2>Your brand could be <em>our first review.</em></h2>
+      <p class="lede">We're opening burrow to our first 50 Indian D2C brands. Try it free, run one ad on Meta and tell us honestly how it did. We'll feature your brand, your ad and your words right here.</p>
+      <ol class="rv-steps">
+        <li><b>Make 10 free ads</b><span>from your product link</span></li>
+        <li><b>Run one on Meta</b><span>for about a week</span></li>
+        <li><b>Tell us how it did</b><span>good or bad, we'll post it as it is</span></li>
+      </ol>
+      <a class="btn" href="/make">Become a founding brand →</a>
+    </div>
+    <div class="rv-wall r">
+      ${pola("sticky-note", "p1", "your brand?")}
+      ${pola("receipt", "p2", "spot #1 👀")}
+      ${pola("whatsapp-chat", "p3", "your results?")}
+      <p class="rv-bubble">“Your words go here.”</p>
     </div>
   </div>
 </section>`;

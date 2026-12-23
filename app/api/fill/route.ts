@@ -1,7 +1,7 @@
 // POST /api/fill → a template's words rewritten for the user's product (Gemini text; a free key works).
 // Without GEMINI_API_KEY it answers 501 and the editor uses Puter's free chat in the browser instead.
 import { NextResponse } from "next/server";
-import { geminiJson, hasGemini } from "@/lib/ai/text";
+import { geminiJsonStrict, hasGemini } from "@/lib/ai/text";
 import { templateById } from "@/lib/templates";
 import { fillPrompt } from "@/lib/templates/prompts";
 import { guard } from "@/lib/maker/serverInputs";
@@ -24,8 +24,9 @@ export async function POST(req: Request) {
     current: Object.fromEntries(tpl.fields.map((f) => [f.key, String(b.current?.[f.key] ?? "").slice(0, 600)])),
     idea: String(b.idea || "").slice(0, 400),
   });
-  const out = await geminiJson<Record<string, string>>(prompt, schema).catch(() => null);
-  if (!out) return NextResponse.json({ error: "The copywriter is busy. Try again in a moment." }, { status: 502 });
+  let out: Record<string, string>;
+  try { out = await geminiJsonStrict<Record<string, string>>(prompt, schema); }
+  catch (e) { return NextResponse.json({ error: (e as Error).message }, { status: 502 }); }
   const t = Object.fromEntries(tpl.fields.map((f) => [f.key, String(out[f.key] ?? "").slice(0, 600)]));
   return NextResponse.json({ t });
 }

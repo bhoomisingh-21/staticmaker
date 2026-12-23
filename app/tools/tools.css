@@ -1,0 +1,45 @@
+@import url("https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600..800&family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&display=swap");
+.tl{--ink:#231E2E;--mute:#6B6779;min-height:100vh;background:#FFF3CF;color:var(--ink);font:16px/1.6 Inter,system-ui,sans-serif;padding-bottom:20px}
+.tl *{box-sizing:border-box}
+.tl a{color:inherit}
+.tl h1,.tl h2{font-family:"Bricolage Grotesque",Inter,sans-serif;letter-spacing:-.025em;margin:0}
+.tl-top{display:flex;justify-content:space-between;align-items:center;max-width:1000px;margin:0 auto;padding:18px 20px}
+.tl-logo{display:inline-flex;align-items:center;gap:10px;font:800 24px "Bricolage Grotesque",Inter,sans-serif;text-decoration:none;letter-spacing:-.03em}
+.tl-btn{display:inline-flex;align-items:center;min-height:46px;padding:0 20px;border-radius:999px;background:var(--ink);color:#fff!important;text-decoration:none;font-weight:600;border:2px solid var(--ink);box-shadow:3px 3px 0 #FF8E63}
+.tl-btn.big{min-height:54px;padding:0 28px;font-size:17px}
+.tl-hero{max-width:760px;margin:0 auto;padding:40px 20px 30px;text-align:center}
+.tl-tag{display:inline-block;margin:0 0 14px;padding:6px 12px;border-radius:999px;background:#fff;border:2px solid var(--ink);font-size:12px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;transform:rotate(-2deg)}
+.tl-hero h1{font-size:clamp(36px,5.4vw,60px);line-height:1.05;font-weight:800}
+.tl-hero h1 em{font-family:"Instrument Serif",serif;font-weight:400;color:#EE6C3B}
+.tl-hero>p{color:var(--mute);font-size:18px}
+.tl-jump{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:20px}
+.tl-jump a{padding:10px 16px;border-radius:999px;background:#fff;border:2px solid var(--ink);box-shadow:3px 3px 0 var(--ink);text-decoration:none;font-weight:600;font-size:15px}
+.tl-card{max-width:860px;margin:28px auto 0;padding:clamp(22px,4vw,36px);border-radius:28px;border:2px solid var(--ink);box-shadow:7px 7px 0 var(--ink);scroll-margin-top:20px}
+.tl-card.pink{background:#FFE7F0}.tl-card.sun{background:#fff}.tl-card.lime{background:#EEF7D6}
+@media(max-width:900px){.tl-card{margin-left:16px;margin-right:16px}}
+.tl-card h2{font-size:clamp(26px,3vw,34px)}
+.tl-sub{margin:6px 0 20px;color:var(--mute)}
+.tl-form{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.tl-form.two{grid-template-columns:repeat(2,minmax(0,200px))}
+@media(max-width:700px){.tl-form,.tl-form.two{grid-template-columns:1fr}}
+.tl-form label{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:700}
+.tl-form input{height:48px;padding:0 14px;border-radius:14px;border:2px solid var(--ink);font:500 16px Inter,sans-serif;background:#fff;color:var(--ink)}
+.tl-form input:focus{outline:3px solid #FF8E63;outline-offset:1px}
+.tl-list{list-style:none;margin:20px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}
+.tl-list li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border-radius:14px;background:#fff;border:1.5px solid rgba(35,30,46,.15);font-weight:500}
+.tl-list button,.tl-more{flex:none;border:2px solid var(--ink);background:#fff;border-radius:999px;padding:6px 14px;font:600 13px Inter,sans-serif;cursor:pointer;color:var(--ink)}
+.tl-list button:hover,.tl-more:hover{background:#FFD36E}
+.tl-more{margin-top:14px;padding:10px 18px;font-size:14px;box-shadow:3px 3px 0 var(--ink)}
+.tl-big{display:flex;align-items:baseline;gap:14px;margin-top:20px}
+.tl-big b{font:800 52px/1 "Bricolage Grotesque",sans-serif;color:#EE6C3B}
+.tl-big span{font-weight:600;color:var(--mute)}
+.tl-note{color:var(--mute)}
+.tl-sizes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;align-items:end}
+@media(max-width:700px){.tl-sizes{grid-template-columns:1fr}}
+.tl-sizes div{display:flex;flex-direction:column;gap:4px}
+.tl-sizes i{display:block;width:100%;max-width:200px;border:2px solid var(--ink);border-radius:12px;background:#fff;margin-bottom:10px}
+.tl-sizes i.tall{max-width:120px;background:linear-gradient(#FFD36E 0 12%,#fff 12% 83%,#FFD36E 83%)}
+.tl-sizes b{font-size:17px}.tl-sizes span{font-weight:600}.tl-sizes small{color:var(--mute);font-size:13.5px;line-height:1.5}
+.tl-cta{text-align:center;padding:56px 20px 30px}
+.tl-cta h2{font-size:clamp(26px,3.4vw,38px);margin-bottom:20px}
+.tl-foot{display:flex;flex-wrap:wrap;justify-content:center;gap:18px;padding:20px;font-size:14px;color:var(--mute)}

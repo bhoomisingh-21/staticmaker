@@ -70,7 +70,7 @@
 .cm-msg.user .cm-body{align-items:flex-end;max-width:80%}
 .cm-bubble{margin:0;background:var(--ink);color:#fff;padding:10px 16px;border-radius:20px 20px 6px 20px;white-space:pre-wrap;overflow-wrap:anywhere}
 .cm-uimg{width:160px;border-radius:14px;border:1px solid var(--line)}
-.cm-text{margin:0;font-size:15.5px;line-height:1.55;padding-top:4px}
+.cm-text{margin:0;font-size:15.5px;line-height:1.55;padding-top:4px;white-space:pre-line}
 .cm-text.bad{color:#9A1B1B}
 .cm-think{margin:0;display:flex;align-items:center;gap:10px;color:var(--mute);padding-top:4px}
 .cm-dots{display:inline-flex;gap:4px}
@@ -89,7 +89,7 @@
 .cm-prod-img{width:104px;height:104px;border-radius:14px;background:var(--soft);overflow:hidden;flex:none;display:grid;place-items:center;font-size:12px;color:var(--mute)}
 .cm-prod-img img{width:100%;height:100%;object-fit:contain}
 .cm-prod-f{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px}
-.cm-thumbs{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 4px}
+.cm-thumbs{display:flex;flex-wrap:wrap;gap:8px;padding:2px 2px 4px}
 .cm-thumbs button{flex:none;width:58px;height:58px;border-radius:12px;border:2px solid var(--line);background:#fff;padding:0;overflow:hidden;font-size:12px;font-weight:600;transition:transform .2s}
 .cm-thumbs button:hover{transform:translateY(-2px)}
 .cm-thumbs button.on{border-color:var(--or);box-shadow:0 0 0 2px var(--or)}
@@ -236,3 +236,41 @@
 .cm-imgs figcaption button{border:0;background:var(--ink);color:#fff;border-radius:8px;width:30px;height:30px;flex:none}
 .cm-tag{font-style:normal;font-weight:700;font-size:10.5px;background:#FFE7DC;color:#B23A0E;border-radius:6px;padding:1px 6px;margin-right:6px}
 .cm-fine.left{text-align:left}
+/* goal chips after the product: what should this ad do? */
+.cm-goal{display:flex;flex-wrap:wrap;gap:8px;max-width:640px}
+.cm-goal button{border:1.5px solid var(--line);background:#fff;border-radius:14px;padding:10px 14px;font-size:14px;font-weight:600;text-align:left;transition:border-color .2s,transform .25s cubic-bezier(.34,1.56,.64,1),background .2s}
+.cm-goal button:hover{border-color:var(--or);background:#FFF5F0;transform:translateY(-2px)}
+.cm-goal button:disabled{opacity:.5}
+/* scroll rows without the grey Windows scrollbars */
+.cm-sugg,.cm-thumbs,.cm-rail{scrollbar-width:none}
+.cm-sugg::-webkit-scrollbar,.cm-thumbs::-webkit-scrollbar,.cm-rail::-webkit-scrollbar{display:none}
+.cm-sugg{-webkit-mask-image:linear-gradient(90deg,#000 92%,transparent);mask-image:linear-gradient(90deg,#000 92%,transparent)}
+/* ── AI design mode ── */
+.cm-modebar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:8px}
+.cm-mode{display:flex;background:var(--soft);border-radius:999px;padding:3px;gap:2px}
+.cm-mode button{border:0;background:none;border-radius:999px;padding:6px 14px;font-weight:700;font-size:13px;min-height:32px;transition:background .2s}
+.cm-mode button.on{background:#fff;box-shadow:0 2px 8px -4px rgba(0,0,0,.35)}
+.cm-eng{border:1px solid var(--line);border-radius:999px;padding:5px 10px;font-size:12.5px;background:#fff;max-width:260px}
+.cm-dimg{display:block;max-width:100%;height:auto;border-radius:12px;box-shadow:0 18px 40px -22px rgba(23,17,13,.5);animation:cmPop .5s cubic-bezier(.34,1.56,.64,1) both}
+.cm-ad.old .cm-dimg{box-shadow:none;border-radius:10px}
+.cm-st.ai{background:linear-gradient(90deg,#FF5A1F,#7C5CFF);color:#fff}
+@keyframes cmPop{from{opacity:0;transform:scale(.94)}}
+/* earlier versions: shown like images in ChatGPT, with small actions on hover */
+.cm-ver{position:relative;display:inline-block;max-width:100%;align-self:flex-start;width:fit-content}
+.cm-ver-img{border-radius:14px;overflow:hidden;box-shadow:0 1px 0 var(--line),0 16px 30px -22px rgba(23,17,13,.5);line-height:0}
+.cm-ver-img .cm-dimg{box-shadow:none;border-radius:0}
+.cm-ver-act{position:absolute;right:10px;top:10px;display:flex;gap:6px;opacity:0;transition:opacity .2s}
+.cm-ver:hover .cm-ver-act,.cm-ver:focus-within .cm-ver-act{opacity:1}
+.cm-ver-act button{border:0;background:rgba(255,255,255,.95);color:var(--ink);border-radius:999px;padding:8px 12px;font-weight:700;font-size:13px;box-shadow:0 4px 14px -6px rgba(0,0,0,.4)}
+.cm-ver-act button:hover{background:#fff}
+@media(hover:none){.cm-ver-act{opacity:1}}
+
+/* signed-in account, bottom of the history column */
+.cm-me{display:flex;align-items:center;gap:10px;margin:8px;padding:10px;border-radius:14px;background:#fff;border:1px solid var(--line, #E8E8EC)}
+.cm-me img,.cm-me i{width:32px;height:32px;border-radius:50%;flex:none;object-fit:cover}
+.cm-me i{display:grid;place-items:center;background:#121214;color:#fff;font-style:normal;font-weight:700;font-size:14px}
+.cm-me span{flex:1;min-width:0;font-size:12px;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cm-me b{display:block;color:#121214;font-size:13px;overflow:hidden;text-overflow:ellipsis}
+.cm-me a{font-size:12px;font-weight:700;color:#121214;text-decoration:none;padding:6px 8px;border-radius:8px}
+.cm-me a:hover{background:#F2F2F5}
+.cm-bmark{border-radius:8px;display:block;transition:transform .5s cubic-bezier(.34,1.56,.64,1)}.cm-logo-link:hover .cm-bmark{transform:rotate(-8deg) scale(1.06)}

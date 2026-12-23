@@ -5,27 +5,14 @@ import { off, rupee } from "./kit";
 import { tofu } from "./tofu";
 import { mofu } from "./mofu";
 import { bofu } from "./bofu";
-import { frameOf, lookOf } from "./variants";
+import { boardTofu } from "./board-tofu";
+import { boardMofu } from "./board-mofu";
+import { boardBofu } from "./board-bofu";
+import { DEMO_PRODUCTS, DEMO_WORDS, type DemoCat } from "./demos";
 
 export * from "./types";
-// 39 original formats, each followed by its close copies (checked by rendering: only copies
-// that clearly look different are listed)
-const originals: Template[] = [...tofu, ...mofu, ...bofu];
-const LOOKS_FOR: Record<string, ("dark" | "bold")[]> = {
-  venn: ["dark", "bold"], guarantee: ["dark", "bold"], "review-hero": ["dark", "bold"], "us-vs-them": ["dark", "bold"],
-  "finger-down": ["dark", "bold"], "results-timeline": ["dark", "bold"], "bundle-tiers": ["dark", "bold"], "before-after": ["dark", "bold"],
-  "hype-vs-real": ["dark", "bold"], "stock-bar": ["dark"], "audience-callout": ["dark", "bold"], "stat-hero": ["dark", "bold"],
-  "price-drop": ["dark", "bold"], receipt: ["bold"], "tweet-review": ["bold"], "sticky-note": ["bold"], "apology-letter": ["bold"],
-  "missing-poster": ["bold"], "wanted-poster": ["bold"], "last-year-me": ["bold"], "search-autocomplete": ["bold"], billboard: ["bold"],
-  "order-summary": ["bold"], "ingredient-callout": ["bold"],
-};
-const FRAMED = new Set(["native", "proof", "letter", "notes"]);
-export const originalTemplates = originals;
-export const templates: Template[] = originals.flatMap((t) => [
-  t,
-  ...(LOOKS_FOR[t.id] || []).map((k) => lookOf(t, k)),
-  ...(FRAMED.has(t.group) ? [frameOf(t, "framed"), ...(t.id === "meme-caption" || t.id === "billboard" ? [] : [frameOf(t, "onphoto")])] : []),
-]);
+// The original formats, then the ones added from the "98 Static Ads" inspiration board
+export const templates: Template[] = [...tofu, ...boardTofu, ...mofu, ...boardMofu, ...bofu, ...boardBofu];
 export const templateById = (id?: string | null) => templates.find((t) => t.id === id) || null;
 
 export const STAGES: { id: Stage; name: string; job: string; tip: string }[] = [
@@ -35,7 +22,23 @@ export const STAGES: { id: Stage; name: string; job: string; tip: string }[] = [
 ];
 
 // The demo brand used in the gallery, before anyone adds their own product
-export const demoBrand: Brand = { name: "glowe", primary: "#FF5A1F", second: "#FF8CC6", ink: "#17110D", paper: "#FFF7EC", site: "glowe.in" };
+export const demoBrand: Brand = { name: "glowe", primary: "#1C1C1C", second: "#E9DCC8", ink: "#141414", paper: "#F6F1EA", site: "glowe.in" };
+// Example brands for the previews, so the gallery looks like many real brands' ads
+// (not everything in makestatics orange). Each template always gets the same one.
+const DEMO_LOOKS: Omit<Brand, "name" | "site">[] = [
+  { primary: "#1C1C1C", second: "#E9DCC8", ink: "#141414", paper: "#F6F1EA" }, // black + cream
+  { primary: "#4F6F52", second: "#DCE6D5", ink: "#1E2A1E", paper: "#F4F6F0" }, // sage
+  { primary: "#1F3A5F", second: "#F2C14E", ink: "#0E1726", paper: "#F5F7FA" }, // navy + gold
+  { primary: "#B4566B", second: "#F6D6DC", ink: "#2A1A1E", paper: "#FFF6F7" }, // blush
+  { primary: "#5B4BC4", second: "#E3DDFB", ink: "#1B1633", paper: "#F7F5FF" }, // lilac
+  { primary: "#0F7C79", second: "#CDEDEA", ink: "#0C2726", paper: "#F3FAF9" }, // teal
+  { primary: "#2B2B2B", second: "#D7E36B", ink: "#151515", paper: "#FAFAF7" }, // mono + lime
+  { primary: "#8A5A3C", second: "#EEDFCF", ink: "#2B1D14", paper: "#FBF7F2" }, // coffee
+];
+export function demoBrandFor(id: string): Brand {
+  let h = 0; for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return { ...demoBrand, ...DEMO_LOOKS[h % DEMO_LOOKS.length] };
+}
 export const demoProduct: Product = { name: "Barrier Repair Serum", image: "/images/serum-still.jpg", price: 649, was: 899 };
 export const demoPhoto = "/images/hero-studio.jpg";
 
@@ -58,5 +61,10 @@ export function renderAd(tpl: Template, d: AdData, size: Size): string {
 }
 
 export function demoData(tpl: Template, lang: Lang = "en"): AdData {
-  return { brand: demoBrand, product: demoProduct, photo: demoPhoto, lang, t: fillWords(tpl, lang, demoProduct, demoBrand) };
+  // Each preview shows one of a few example brands (sneakers, soda, froyo, skincare), never ours
+  const [cat, words] = DEMO_WORDS[tpl.id] || ["skin" as DemoCat, undefined];
+  const ex = DEMO_PRODUCTS[cat];
+  const brand = { ...demoBrandFor(tpl.id), name: ex.brand, site: ex.site };
+  const t2 = words ? { ...tpl, sample: { en: { ...tpl.sample.en, ...words }, hl: { ...tpl.sample.hl, ...words } } } : tpl;
+  return { brand, product: ex.product, photo: ex.photo, lang, t: fillWords(t2, lang, ex.product, brand) };
 }

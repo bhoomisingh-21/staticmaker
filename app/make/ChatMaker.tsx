@@ -1,15 +1,18 @@
 "use client";
 // /make as a conversation: history on the left, chat in the middle, the live ad on the right.
-// Same engine as before: product links, 130+ code-drawn templates, AI words, AI photoshoot, PNG export.
+// Same engine as before: product links, 39 code-drawn templates, AI words, AI photoshoot, PNG export.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { getFontEmbedCSS, toPng } from "html-to-image";
 import AdFrame from "@/components/ad/AdFrame";
 import { DIMS, STAGES, fillWords, renderAd, templateById, templates, type AdData, type Brand, type Lang, type Product, type Size, type Stage, type Template } from "@/lib/templates";
-import { fillPrompt, photoPrompt } from "@/lib/templates/prompts";
+import { designCopyPrompt, designPrompt, fillPrompt, photoPrompt, planPrompt, type DesignCopy, type Plan } from "@/lib/templates/prompts";
+import { dropImage, getImage, putImage } from "@/lib/client/imageStore";
+import { cleanPlan, directorPrompt, type DirectorPlan } from "@/lib/templates/director";
 import { fileToData, proxied, saveAs, shrink } from "@/lib/client/images";
 import { puterJson, puterPhoto } from "@/lib/client/puter";
+import { SHOT_PRESETS, cleanShotPlan, isPhotoAsk, localShotPlan, shotImagePrompt, shotPlanPrompt, type ShotPlan } from "@/lib/photo/shots";
 import type { BrandKit, Product as KitProduct } from "@/lib/maker/brandParse";
 import type { PageProduct } from "@/lib/maker/productParse";
 import { deleteStudio, getStudio, listStudio, studioPieces, type OldChat } from "@/lib/client/studioHistory";
@@ -23,8 +26,10 @@ type Msg =
   | { id: string; role: "bot"; kind: "product"; text: string }
   | { id: string; role: "bot"; kind: "kit"; text: string; items: KitProduct[] }
   | { id: string; role: "bot"; kind: "picker"; text: string; stage: Stage | "all"; only?: string[] }
-  | { id: string; role: "bot"; kind: "ad"; text: string; tplId: string; t: Words; lang: Lang; photo?: string }
-  | { id: string; role: "bot"; kind: "images"; text: string; imgs: { src: string; label: string }[] }; // AI ads from the old Studio
+  | { id: string; role: "bot"; kind: "ad"; text: string; tplId: string; t: Words; lang: Lang; photo?: string; size?: Size }
+  | { id: string; role: "bot"; kind: "images"; text: string; imgs: { src: string; label: string }[] } // AI ads from the old Studio
+  | { id: string; role: "bot"; kind: "design"; text: string; img: string; aspect: Size; copy: DesignCopy; ask: string; engine: string } // a whole ad drawn by AI
+  | { id: string; role: "bot"; kind: "shot"; text: string; img: string; aspect: Size; brief: string; ask: string; engine: string }; // a product photo (no words)
 type Session = {
   id: string; title: string; at: number;
   brand: Brand; tone: { tone: string[]; voiceLine: string }; showLogo: boolean;
@@ -32,15 +37,24 @@ type Session = {
   tplId: string; words: Record<string, Words>; edited: Record<string, boolean>; lang: Lang; size: Size;
   photo: string; msgs: Msg[];
   studio?: string; // set when this chat came from the old Studio (its id there)
+  mode?: Mode; // product photos, AI draws the whole ad, or a code template does
 };
+type Mode = "photo" | "design" | "template";
 type Old = { id: string; title: string; updated: number; thumb?: string };
 type NewMsg = Msg extends infer M ? (M extends Msg ? Omit<M, "id"> & { id?: string } : never) : never;
-type Info = { engines: string[]; labels: Record<string, string>; default: string; copy: boolean };
+type Info = { engines: string[]; labels: Record<string, string>; default: string; copy: boolean; design?: string[]; photo?: string[] };
 
-const START_BRAND: Brand = { name: "Your brand", primary: "#FF5A1F", second: "#FF8CC6", ink: "#17110D", paper: "#FFF7EC" };
+// Neutral until we read the real brand colours (never makestatics orange)
+const START_BRAND: Brand = { name: "Your brand", primary: "#1C1C1C", second: "#E9DCC8", ink: "#141414", paper: "#F6F1EA" };
 const SIZES: Size[] = ["1:1", "4:5", "9:16"];
 const SCENES = ["Bathroom shelf, soft morning light", "Marble counter with fresh flowers", "Held in hand outdoors, golden hour", "Cosy bed with linen sheets", "Studio backdrop in brand colour", "Festive Diwali table with diyas"];
 const KEY = "ms-history-v1";
+const USE_HL = "Use headline: ";
+const COPY_REF = "📋 Copy this ad's layout", AS_PRODUCT = "📦 It's my product photo", AS_BG = "🖼️ Use it as the background";
+const ANGLES = ["the problem it solves, with a bold question headline", "a gift or occasion angle, warm and emotional", "the offer and urgency, price-first"];
+const GOALS = ["Christmas sale, quirky headline", "Introduce it to new people", "Show why it's better than others", "Push the discount, last few days", "✨ Surprise me", "🗂️ Show me formats", "📸 Product photos (no words)"];
+// Mouse wheel scrolls sideways in the chip and format rows (their scrollbars are hidden)
+const sideways = (e: { currentTarget: HTMLElement; deltaY: number; deltaX: number }) => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) e.currentTarget.scrollLeft += e.deltaY; };
 const uid = () => Math.random().toString(36).slice(2, 10);
 const shortName = (t: string) => { const s = t.split(/\s[|–—]\s/)[0].trim(); const w = s.split(/\s+/); return w.length > 7 ? w.slice(0, 7).join(" ") : s; };
 const toUrl = (raw: string) => { try { return new URL(/^https?:\/\//i.test(raw.trim()) ? raw.trim() : "https://" + raw.trim()); } catch { return null; } };
@@ -62,7 +76,7 @@ const slim = (s: Session): Session => ({
   ...s, photo: s.photo.startsWith("data:") ? "" : s.photo,
   product: { ...s.product, image: s.product.image.startsWith("data:") ? "" : s.product.image },
   images: s.images.filter((x) => !x.startsWith("data:")),
-  msgs: s.msgs.filter((m) => !(m.role === "bot" && m.kind === "thinking")).map((m) => (m.role === "user" && m.img ? { ...m, img: undefined } : m.role === "bot" && m.kind === "ad" && m.photo?.startsWith("data:") ? { ...m, photo: undefined } : m.role === "bot" && m.kind === "images" ? { ...m, imgs: m.imgs.filter((x) => !x.src.startsWith("data:")) } : m)),
+  msgs: s.msgs.filter((m) => !(m.role === "bot" && m.kind === "thinking")).map((m) => (m.role === "user" && m.img ? { ...m, img: undefined } : m.role === "bot" && m.kind === "ad" && m.photo?.startsWith("data:") ? { ...m, photo: undefined } : m.role === "bot" && m.kind === "images" ? { ...m, imgs: m.imgs.filter((x) => !x.src.startsWith("data:")) } : m.role === "bot" && (m.kind === "design" || m.kind === "shot") ? { ...m, img: "" } : m)),
 });
 
 export default function ChatMaker() {
@@ -77,8 +91,13 @@ export default function ChatMaker() {
   const [old, setOld] = useState<Old[]>([]); // chats from the old Studio
   const [info, setInfo] = useState<Info | null>(null);
   const [engine, setEngine] = useState("");
+  const [dEngine, setDEngine] = useState(""); // engine for whole AI ads
+  const [pEngine, setPEngine] = useState(""); // engine for product photos
+  const [me, setMe] = useState<{ email: string; name: string; picture: string } | null>(null); // who is signed in
+  const [dEdit, setDEdit] = useState<DesignCopy | null>(null);
+  const upload = useRef(""); // an image the person attached after the first ad // words being edited on the latest AI ad
   const [input, setInput] = useState("");
-  const [busy, setBusy] = useState<"" | "link" | "copy" | "photo" | "export">("");
+  const [busy, setBusy] = useState<"" | "link" | "copy" | "photo" | "export" | "design">("");
   const [panel, setPanel] = useState<"" | "words" | "photo">(""); // what's open under the live ad
   const [side, setSide] = useState(false);        // history drawer on phones
   const [tw, setTw] = useState(640); // chat column width, for sizing the live ad
@@ -94,10 +113,17 @@ export default function ChatMaker() {
   useEffect(() => {
     try { setHistory(JSON.parse(localStorage.getItem(KEY) || "[]")); } catch { /* storage off */ }
     listStudio().then(setOld);
+    fetch("/api/auth/me").then((r) => r.json()).then((j) => setMe(j.user || null)).catch(() => {});
     fetch("/api/engines").then((r) => r.json()).then((j: Info) => {
       setInfo(j);
       let saved = ""; try { saved = localStorage.getItem("ms-engine") || ""; } catch { /* ignore */ }
       setEngine(j.engines.includes(saved) ? saved : j.default || j.engines[0] || "");
+      const dl = j.design || ["puter-openai", "puter-gemini"];
+      let ds = ""; try { ds = localStorage.getItem("ms-design-engine") || ""; } catch { /* ignore */ }
+      setDEngine(dl.includes(ds) ? ds : dl.find((e) => !e.startsWith("puter")) || "puter-openai"); // paid key first, then the free photo engine
+      const pl = j.photo || ["puter-gemini", "puter-openai"];
+      let ps = ""; try { ps = localStorage.getItem("ms-photo-engine") || ""; } catch { /* ignore */ }
+      setPEngine(pl.includes(ps) ? ps : pl[0]); // best first: your key, then free Nano Banana
     }).catch(() => setInfo({ engines: [], labels: {}, default: "", copy: false }));
   }, []);
   const auto = useRef(false);
@@ -129,7 +155,8 @@ export default function ChatMaker() {
     ro.observe(el); return () => ro.disconnect();
   }, []);
   // The live ad: as wide as fits the chat, but never taller than ~62% of the screen
-  const vh = typeof window === "undefined" ? 900 : window.innerHeight;
+  const [vh, setVh] = useState(900);
+  useEffect(() => { const f = () => setVh(window.innerHeight); f(); window.addEventListener("resize", f); return () => window.removeEventListener("resize", f); }, []);
   const liveW = Math.round(Math.max(220, Math.min(tw - 72, 460, (vh * 0.62) * (W / H))));
 
   // ── what gets drawn ──
@@ -173,7 +200,7 @@ export default function ChatMaker() {
       const np = { name: shortName(p.title), image: p.images[0] || "", price: p.price, was: p.was };
       setProduct(np, { images: p.images, about: p.description || "", brand: nb });
       say({ role: "bot", kind: "product", text: `Got it: **${shortName(p.title)}**${p.price ? ` at ${rupee(p.price)}` : ""}${p.was ? ` (MRP ${rupee(p.was)})` : ""}.${kit ? " I picked up your logo and brand colours too." : ""} Pick the cleanest photo if the first one isn't right.` });
-      firstAd(np, nb, p.description || "");
+      askGoal();
     } else if (kit?.products?.length) {
       say({ role: "bot", kind: "kit", items: kit.products.slice(0, 12), text: `${isPage && prod ? (prod.j?.error || "I couldn't read that page.") + " " : ""}Here's what I found on ${kit.name || u.hostname}. Which one is this ad for?` });
     } else {
@@ -187,12 +214,14 @@ export default function ChatMaker() {
     setProduct(np, { images: [kp.image] });
     if (kp.url) fetch("/api/product?url=" + encodeURIComponent(kp.url)).then((r) => (r.ok ? r.json() : null)).then((p: PageProduct | null) => { if (p?.images?.length) up({ images: p.images, about: p.description || "" }); }).catch(() => null);
     say({ role: "bot", kind: "product", text: `Nice. **${shortName(kp.title)}** it is.` });
-    firstAd(np, s.brand);
+    askGoal();
   }
   function pickTemplate(id: string, echo = true) {
     const x = templateById(id); if (!x) return;
     if (echo) say({ role: "user", text: `Let's try “${x.name}”` });
     up({ tplId: id });
+    // The template's example words are about a sample product: rewrite them for theirs
+    if ((s.product.name || s.product.image) && !s.edited[id] && info?.copy) { writeCopy("", s.lang, { tpl: x }); return; }
     const ss = { ...s, tplId: id };
     say({ role: "bot", kind: "ad", tplId: id, t: wordsFor(x, ss), lang: s.lang, photo: s.photo || undefined, text: x.tip ? `Here it is. Quick note: ${x.tip}` : `Here it is. ${x.why}` });
   }
@@ -254,6 +283,7 @@ export default function ChatMaker() {
       unsay(th);
       const photoTpl = tpl.usesPhoto ? tpl : templateById("meme-caption")!;
       up({ photo: img, tplId: photoTpl.id });
+      if (photoTpl.id !== tpl.id && !s.edited[photoTpl.id]) { setBusy(""); await writeCopy("", s.lang, { tpl: photoTpl }); return; }
       say({ role: "bot", kind: "ad", tplId: photoTpl.id, t: wordsFor(photoTpl), lang: s.lang, photo: img, text: tpl.usesPhoto ? "Fresh from the shoot. It's in your ad now." : "Fresh from the shoot. I put it in “Meme caption” so you can see it big. Lock screen and Advertorial use photos too." });
     } catch (e) { unsay(th); say({ role: "bot", kind: "text", tone: "bad", text: (e as Error).message }); }
     setBusy("");
@@ -292,11 +322,17 @@ export default function ChatMaker() {
   async function onFile(f?: File) {
     if (!f || !/^image\//.test(f.type)) return;
     const d = await shrink(await fileToData(f), 1600, 0.92);
+    if (hasProduct && s.msgs.some((m) => m.role === "bot" && (m.kind === "ad" || m.kind === "design" || m.kind === "shot"))) {
+      upload.current = d;
+      say({ role: "user", text: "Here's an image", img: d });
+      say({ role: "bot", kind: "text", text: "What should I do with this image?", chips: [COPY_REF, AS_PRODUCT, AS_BG] });
+      return;
+    }
     say({ role: "user", text: "Here's my product photo", img: d });
     const np = { ...s.product, image: d, name: s.product.name || "My product" };
     setProduct(np, { images: [d, ...s.images] });
     say({ role: "bot", kind: "product", text: "Lovely photo. Add the product name and price below so the ads get them right." });
-    if (!s.msgs.some((m) => m.role === "bot" && m.kind === "ad")) firstAd(np, s.brand);
+    if (!s.msgs.some((m) => m.role === "bot" && m.kind === "ad")) askGoal();
   }
   function send(raw: string) {
     const text = raw.trim(); if (!text || busy === "link") return;
@@ -305,19 +341,325 @@ export default function ChatMaker() {
     say({ role: "user", text });
     const low = text.toLowerCase();
     if (!hasProduct) { say({ role: "bot", kind: "text", text: "Paste your product's link first (like yourbrand.in/products/name), or tap 📎 to upload a photo. Then I'll put it in a proven ad format." }); return; }
-    const match = templates.find((x) => low.includes(x.name.toLowerCase()) || x.id.split("-").filter((w) => w.length > 3).some((w) => new RegExp(`\\b${w}`).test(low)));
+    const short = text.split(/\s+/).length <= 4; // "story size", "in hinglish", "whatsapp"
+    // Product photos: "listing image, studio lighting, minimal props" works from any mode
+    if (mode === "photo" || (isPhotoAsk(low) && !/\b(ad|ads|headline|banner|static|sale|offer|discount|% ?off|caption|text on|words on)\b/.test(low))) {
+      if (mode !== "photo") { up({ mode: "photo" }); say({ role: "bot", kind: "text", text: "📸 That's a product photo, so I've switched to Product photo mode." }); }
+      if (lastShot && /^(download|save|export)\b/.test(low)) { saveImg(lastShot.img, `${s.brand.name}-photo-${lastShot.aspect.replace(":", "x")}.png`); return; }
+      if (/^(undo|go back|back|previous( one| version)?)$/.test(low)) { shotBack(); return; }
+      if (lastShot && /^(new|fresh|another|different|one more)( (one|take|shot|photo|version))?$/.test(low)) { shoot(lastShot.ask, { fresh: true, aspect: lastShot.aspect, brief: lastShot.brief }); return; }
+      shoot(text); return;
+    }
+    if (mode === "design" && lastDesign && dEngine !== "free-photo") {
+      if (/^(download|save|export)\b/.test(low)) { saveImg(lastDesign.img, `${s.brand.name}-ai-${lastDesign.aspect.replace(":", "x")}.png`); return; }
+      const sz = /^(1:1|square)( size)?$/.test(low) ? "1:1" : /^(9:16|story|stories|reel|reels)( size)?$/.test(low) ? "9:16" : /^(4:5|portrait|feed)( size)?$/.test(low) ? "4:5" : "";
+      if (sz) { runDesign(`Same ad, resized to ${sz}. Re-arrange the layout to fit.`, { aspect: sz as Size, copy: lastDesign.copy }); return; }
+      if (/^(new|fresh|another|different) (ad|design|idea|version)$/.test(low)) { runDesign(lastDesign.ask, { fresh: true }); return; }
+    }
     if (/^(download|save|export)\b/.test(low)) { download(/all|3|three/.test(low)); say({ role: "bot", kind: "text", text: "Saving it now." }); return; }
-    if (/\b(1:1|square)\b/.test(low)) { up({ size: "1:1" }); say({ role: "bot", kind: "text", text: "Switched to square (1:1)." }); return; }
-    if (/\b(9:16|story|stories|reel|reels)\b/.test(low)) { up({ size: "9:16" }); say({ role: "bot", kind: "text", text: "Switched to story size (9:16). Text stays clear of the Reels buttons." }); return; }
-    if (/\b(4:5|portrait|feed)\b/.test(low)) { up({ size: "4:5" }); say({ role: "bot", kind: "text", text: "Switched to feed size (4:5)." }); return; }
-    if (/^(hinglish)$/.test(low) || /\bin hinglish\b/.test(low)) { setLang("hl", true); return; }
-    if (/^(hindi|हिंदी)$/.test(low) || /\bin hindi\b/.test(low)) { setLang("hi", true); return; }
-    if (/^(english)$/.test(low) || /\bin english\b/.test(low)) { setLang("en", true); return; }
-    if (/\b(tofu|mofu|bofu)\b/.test(low)) { const st = low.match(/\b(tofu|mofu|bofu)\b/)![1] as Stage; say({ role: "bot", kind: "picker", stage: st, text: `${st.toUpperCase()}: ${STAGES.find((x) => x.id === st)!.job}` }); return; }
-    if (/\b(photo|photoshoot|shoot|scene|lifestyle)\b/.test(low)) { const sc = text.replace(/.*?\b(photoshoot|photo|shoot|scene|lifestyle)\b\s*(of|on|in|with)?\s*/i, "").trim(); makePhoto(sc.length > 6 ? sc : scene); return; }
-    if (/\b(another|different|other|next|more) (one|format|template|idea|option)s?\b|^(next|another)$/.test(low)) { say({ role: "bot", kind: "picker", stage: tpl.stage, text: `More ${tpl.stage.toUpperCase()} formats to try:`, only: templates.filter((x) => x.stage === tpl.stage && x.id !== tpl.id).map((x) => x.id) }); return; }
-    if (match && text.split(/\s+/).length <= 6) { pickTemplate(match.id, false); return; }
-    writeCopy(text);
+    if (/\b(another|different|other|next|more) (one|format|template|idea|option)s?\b|^(next|another)$|^(show me )?formats$/.test(low)) { say({ role: "bot", kind: "picker", stage: s.msgs.some((m) => m.role === "bot" && m.kind === "ad") ? tpl.stage : "all", text: "Pick a format:" }); return; }
+    if (short && mode !== "design") {
+      const match = templates.find((x) => low.includes(x.name.toLowerCase()) || x.id.split("-").filter((w) => w.length > 3).some((w) => new RegExp(`\\b${w}`).test(low)));
+      if (/^(1:1|square)( size)?$/.test(low)) { up({ size: "1:1" }); say({ role: "bot", kind: "text", text: "Switched to square (1:1)." }); return; }
+      if (/^(9:16|story|stories|reel|reels)( size)?$/.test(low)) { up({ size: "9:16" }); say({ role: "bot", kind: "text", text: "Switched to story size (9:16). Text stays clear of the Reels buttons." }); return; }
+      if (/^(4:5|portrait|feed)( size)?$/.test(low)) { up({ size: "4:5" }); say({ role: "bot", kind: "text", text: "Switched to feed size (4:5)." }); return; }
+      if (/^(in )?hinglish$/.test(low)) { setLang("hl", true); return; }
+      if (/^(in )?(hindi|हिंदी)$/.test(low)) { setLang("hi", true); return; }
+      if (/^(in )?english$/.test(low)) { setLang("en", true); return; }
+      if (/^(tofu|mofu|bofu)$/.test(low)) { const st = low as Stage; say({ role: "bot", kind: "picker", stage: st, text: `${st.toUpperCase()}: ${STAGES.find((x) => x.id === st)!.job}` }); return; }
+      if (match) { pickTemplate(match.id, false); return; }
+    }
+    if (/^(undo|go back|back|previous( one| version)?)$/.test(low)) { undoVersion(-1); return; }
+    if (mode === "design") { direct(text); return; }
+    runPlan(text);
+  }
+  // ── AI design: the whole ad drawn by an image model, words included ──
+  const mode: Mode = s.mode || "design";
+  const lastShot = [...s.msgs].reverse().find((m) => m.role === "bot" && m.kind === "shot") as Extract<Msg, { kind: "shot" }> | undefined;
+  // ── Product photos: a short request → a full photographer's brief → ONE photo of the real product ──
+  async function shoot(ask: string, o: { fresh?: boolean; aspect?: Size; brief?: string } = {}) {
+    if (!s.product.image) { say({ role: "bot", kind: "text", text: "I need your product photo first. Paste the product link or tap 📎 to upload it." }); return; }
+    setBusy("photo");
+    const th = say({ role: "bot", kind: "thinking", text: "Reading your request…" });
+    const prev = o.fresh ? null : lastShot || null;
+    const color = s.brand.primary;
+    let plan: ShotPlan;
+    if (o.brief) plan = { action: "shoot", reply: "Another take on the same shot.", brief: o.brief, change: "", aspect: "keep" };
+    else {
+      try {
+        const r = await fetch("/api/shot", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ step: "plan", ask, product: s.product.name, brand: s.brand.name, about: s.about, prev: prev?.brief || "", brandColor: color }) });
+        const j = await r.json();
+        if (!r.ok || !j.plan) throw new Error();
+        plan = j.plan;
+        // No AI key on the server: let the free Puter AI read it (falls back to the rules)
+        if (j.by === "rules" && pEngine.startsWith("puter")) {
+          const raw = await puterJson(shotPlanPrompt({ ask, product: s.product.name || "the product", brand: s.brand.name, about: s.about, hasPhoto: true, prev: prev?.brief || "", brandColor: color })).catch(() => null);
+          if (raw) plan = cleanShotPlan(raw, ask, !!prev, color);
+        }
+      } catch { plan = localShotPlan(ask, !!prev, color); }
+    }
+    if (plan.action === "chat") { unsay(th); setBusy(""); say({ role: "bot", kind: "text", text: plan.reply || "Tell me the shot you want." }); return; }
+    const aspect: Size = o.aspect || (plan.aspect !== "keep" ? plan.aspect : prev?.aspect || "1:1");
+    const edit = plan.action === "edit" && !!prev;
+    unsay(th);
+    const th2 = say({ role: "bot", kind: "thinking", text: `${plan.reply || "Shooting…"} (15-40 seconds)` });
+    try {
+      const ref = await shrink(proxied(s.product.image), pEngine === "cloudflare" ? 500 : 1280, 0.92);
+      const prevImg = edit && prev?.img ? await shrink(prev.img, pEngine === "cloudflare" ? 500 : 1280, 0.9) : "";
+      const body = { ask, brief: plan.brief, product: s.product.name || "the product", brand: s.brand.name, change: plan.change };
+      let img: string;
+      if (pEngine.startsWith("puter")) img = await puterPhoto(pEngine, shotImagePrompt({ ...body, aspect, edit: !!prevImg }), prevImg ? [prevImg, ref] : ref, aspect);
+      else {
+        const r = await fetch("/api/shot", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ step: "image", ...body, engine: pEngine, aspect, image: ref, prevImage: prevImg }) });
+        const j = await r.json().catch(() => ({ error: "The server didn't answer. Try again." }));
+        if (!r.ok || !j.image) throw new Error(j.error || "No photo came back.");
+        img = j.image;
+      }
+      unsay(th2);
+      const id = uid(); putImage(id, img);
+      photos.current = [img, ...photos.current];
+      say({ id, role: "bot", kind: "shot", img, aspect, brief: plan.brief, ask: edit ? prev!.ask : ask, engine: pEngine, text: edit ? "Done. Tell me what else to change." : "Here's your photo. Ask for any change, like “warmer light” or “add a marble surface”." });
+    } catch (e) { unsay(th2); say({ role: "bot", kind: "text", tone: "bad", text: (e as Error).message }); }
+    setBusy("");
+  }
+  function shotBack() {
+    const list = s.msgs.filter((m) => m.role === "bot" && m.kind === "shot") as Extract<Msg, { kind: "shot" }>[];
+    const t = list[list.length - 2];
+    if (!t) { say({ role: "bot", kind: "text", text: "There's no earlier photo yet." }); return; }
+    say({ ...t, id: uid(), text: "Back to the earlier photo. Keep going from here." });
+  }
+  // Put a product photo into an ad (Templates mode, the photo-hero format)
+  function photoToAd(img: string) {
+    const hero = templateById("photo-hero")!;
+    up({ photo: img, tplId: hero.id, mode: "template" });
+    say({ role: "user", text: "Make an ad with this photo" });
+    writeCopy("", s.lang, { tpl: hero });
+  }
+  const lastDesign = [...s.msgs].reverse().find((m) => m.role === "bot" && m.kind === "design") as Extract<Msg, { kind: "design" }> | undefined;
+  async function runDesign(ask: string, o: { aspect?: Size; fresh?: boolean; copy?: DesignCopy } = {}) {
+    if (!s.product.image) { say({ role: "bot", kind: "text", text: "I need your product photo first. Paste the product link or tap 📎." }); return; }
+    if ((dEngine || "") === "free-photo") return direct(ask, { fresh: o.fresh });
+    const prev = o.fresh ? undefined : lastDesign;
+    const aspect = o.aspect || prev?.aspect || (s.size === "4:5" ? "1:1" : s.size);
+    const eng = dEngine || "puter-openai";
+    setBusy("design"); setDEdit(null);
+    const th = say({ role: "bot", kind: "thinking", text: prev ? "Changing your ad… (20-60 seconds)" : "Designing your ad: writing the words, then drawing it… (20-60 seconds)" });
+    const base = { ask, lang: s.lang, product: { name: s.product.name || "the product", price: s.product.price, was: s.product.was, about: s.about }, brand: { name: s.brand.name, primary: s.brand.primary, second: s.brand.second, ink: s.brand.ink, paper: s.brand.paper } };
+    try {
+      // 1. the words + scene (free Gemini text on the server, or Puter's free chat)
+      let copy: DesignCopy | null = o.copy || null;
+      if (!copy) {
+        if (info?.copy) {
+          const r = await fetch("/api/design", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ step: "copy", ...base, prev: prev?.copy }) });
+          const j = await r.json().catch(() => ({}));
+          if (!r.ok) throw new Error(j.error || "Couldn't write the words. Try again.");
+          copy = j.copy;
+        } else copy = (await puterJson(designCopyPrompt({ ...base, prev: prev?.copy }))) as DesignCopy | null;
+        if (!copy) throw new Error("Couldn't write the words. Try again.");
+      }
+      // 2. the finished image (one per request)
+      const ref = await shrink(proxied(s.product.image), 1024, 0.92);
+      const prevImg = prev?.img || "";
+      let img: string;
+      if (eng.startsWith("puter")) {
+        img = await puterPhoto(eng, designPrompt({ copy, product: base.product, brand: base.brand, aspect, edit: !!prevImg, ask }), prevImg ? [prevImg, ref] : ref, aspect);
+      } else {
+        const r = await fetch("/api/design", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ step: "image", ...base, engine: eng, aspect, image: ref, copy, edit: !!prevImg, prevImage: prevImg ? await shrink(prevImg, 1024, 0.9) : "" }) });
+        const j = await r.json().catch(() => ({ error: "The server didn't answer. Try again." }));
+        if (!r.ok || !j.image) throw new Error(j.error || "No image came back.");
+        img = j.image;
+      }
+      unsay(th);
+      const id = uid();
+      putImage(id, img);
+      say({ id, role: "bot", kind: "design", img, aspect, copy, ask, engine: eng, text: prev ? "Here's the new version. Tell me what else to change." : "Here's your ad. Tell me what to change: the words, the scene, the colours, the size." });
+    } catch (e) { unsay(th); say({ role: "bot", kind: "text", tone: "bad", text: (e as Error).message }); }
+    setBusy("");
+  }
+  // ── the director: every message in AI design mode goes through here ──
+  const heroT = (c: DesignCopy) => ({ headline: c.headline, sub: c.sub, cta: c.cta, badge: c.badge, _scene: c.scene, _style: c.style, _layout: JSON.stringify(c.layout || {}) });
+  const heroCopy = (t?: Words): DesignCopy | null => {
+    if (!t) return null;
+    let layout; try { layout = JSON.parse(t._layout || "null") || undefined; } catch { layout = undefined; }
+    return { headline: t.headline || "", sub: t.sub || "", cta: t.cta || "", badge: t.badge || "", scene: t._scene || "", style: t._style || "", layout };
+  };
+  const paidEngine = () => !!dEngine && dEngine !== "free-photo";
+  async function direct(ask: string, o: { fresh?: boolean; refImage?: string; single?: boolean } = {}) {
+    if (!s.product.image) { say({ role: "bot", kind: "text", text: "I need your product photo first. Paste the product link or tap 📎." }); return; }
+    const paid = paidEngine();
+    const prev: DesignCopy | null = o.fresh ? null : paid ? lastDesign?.copy || null : tpl.id === "photo-hero" ? heroCopy(s.words["photo-hero"]) : null;
+    const versions = s.msgs.filter((m) => m.role === "bot" && (paid ? m.kind === "design" : m.kind === "ad" && m.tplId === "photo-hero")).length;
+    setBusy("design");
+    const th = say({ role: "bot", kind: "thinking", text: o.refImage ? "Reading the reference ad…" : "On it…" });
+    const input = {
+      ask, lang: s.lang, engine: paid ? "paid" as const : "free" as const,
+      product: { name: s.product.name || "the product", price: s.product.price, was: s.product.was, about: s.about },
+      brand: { name: s.brand.name, primary: s.brand.primary, second: s.brand.second, ink: s.brand.ink, paper: s.brand.paper, site: s.brand.site },
+      prev, versions, size: s.size, hasRef: !!o.refImage,
+    };
+    let plan: DirectorPlan;
+    try {
+      if (info?.copy) {
+        const r = await fetch("/api/design", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ step: "plan", ...input, refImage: o.refImage ? await shrink(o.refImage, 1024, 0.9) : "" }) });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(j.error || "The AI didn't answer. Try again.");
+        plan = j.plan;
+      } else {
+        const raw = await puterJson(directorPrompt(input));
+        if (!raw) throw new Error("The AI didn't answer. Try again.");
+        plan = cleanPlan(raw, prev);
+      }
+    } catch (e) { unsay(th); setBusy(""); say({ role: "bot", kind: "text", tone: "bad", text: (e as Error).message }); return; }
+    unsay(th);
+    const a = plan.action;
+    // answers that don't change the ad
+    if (a === "decline" || a === "chat" || a === "explain" || a === "help") {
+      setBusy("");
+      say({ role: "bot", kind: "text", text: plan.reply || "Tell me what to change.", ...(plan.options.length ? { chips: plan.options } : {}) });
+      return;
+    }
+    if (a === "headlines") { setBusy(""); say({ role: "bot", kind: "text", text: plan.reply || "Pick one:", chips: plan.options.map((x) => USE_HL + "“" + x + "”") }); return; }
+    if (a === "caption") {
+      setBusy("");
+      const c = plan.caption;
+      say({ role: "bot", kind: "text", text: `${plan.reply || "Here's the copy for Ads Manager:"}\n\n**Primary text:** ${c.primary}\n\n**Headline:** ${c.headline}\n\n**Description:** ${c.description}` });
+      return;
+    }
+    if (a === "undo" || a === "version") { setBusy(""); undoVersion(a === "undo" ? -1 : plan.version || -1); return; }
+    if (a === "variations" && !o.single) {
+      setBusy("");
+      const n = Math.max(2, Math.min(3, plan.count || 3));
+      if (plan.reply) say({ role: "bot", kind: "text", text: plan.reply });
+      for (let k = 0; k < n; k++) await direct(`Make a brand-new ad (option ${k + 1} of ${n}) with a clearly different headline and scene. Angle: ${ANGLES[k]}. Keep the theme of this request: ${ask}`, { fresh: true, single: true });
+      return;
+    }
+    // make / edit: apply the plan
+    const copy = plan.copy;
+    const size = plan.size !== "keep" ? (plan.size as Size) : s.size;
+    const lang = plan.lang !== "keep" ? (plan.lang as Lang) : s.lang;
+    const product = plan.price ? { ...s.product, price: plan.price, was: plan.was || s.product.was } : s.product;
+    up({ size, lang, product });
+    try {
+      if (paid) {
+        const ref = await shrink(proxied(s.product.image), 1024, 0.92);
+        const prevImg = !o.fresh && lastDesign && a === "edit" ? lastDesign.img : "";
+        const eng = dEngine;
+        const aspect: Size = size;
+        let img: string;
+        const body = { ask, lang, product: { ...input.product, price: product.price, was: product.was }, brand: input.brand, copy, keep: plan.keep, change: plan.change };
+        if (eng.startsWith("puter")) {
+          img = await puterPhoto(eng, designPrompt({ ...body, aspect, edit: !!prevImg, hasRef: !!o.refImage }), [...(prevImg ? [prevImg] : []), ref, ...(o.refImage ? [o.refImage] : [])], aspect);
+        } else {
+          const r = await fetch("/api/design", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ step: "image", ...body, engine: eng, aspect, image: ref, edit: !!prevImg, prevImage: prevImg ? await shrink(prevImg, 1024, 0.9) : "", refImage: o.refImage ? await shrink(o.refImage, 1024, 0.9) : "" }) });
+          const j = await r.json().catch(() => ({ error: "The server didn't answer. Try again." }));
+          if (!r.ok || !j.image) throw new Error(j.error || "No image came back.");
+          img = j.image;
+        }
+        const id = uid(); putImage(id, img);
+        say({ id, role: "bot", kind: "design", img, aspect, copy, ask, engine: eng, text: plan.reply || "Done." });
+      } else {
+        const L = copy.layout;
+        let img = tpl.id === "photo-hero" && !o.fresh ? s.photo : "";
+        const needPhoto = L?.look !== "cutout";
+        if (needPhoto && (plan.reshoot || !img || o.fresh)) {
+          setBusy("design");
+          const th2 = say({ role: "bot", kind: "thinking", text: "Shooting the photo… (10-30 seconds)" });
+          const r = await fetch("/api/photo", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ engine: "cloudflare", aspect: size, image: await shrink(proxied(s.product.image), 500, 0.92), productName: s.product.name, brandName: s.brand.name, scene: `${copy.scene}. Look: ${copy.style}.${plan.keep.length ? ` Keep: ${plan.keep.join(", ")}.` : ""} The product looks real (true materials, natural light, no plastic AI shine). ${L?.textPos === "above" || L?.textPos === "below" ? "The product is centred, large and fully visible; no text space needed." : L?.textPos === "bottom" ? "The bottom 40% is calm background for words." : L?.textPos === "split" ? "The product sits on the right; the left half is calm background for words." : "The product sits in the lower middle; the top 40% is calm background for words."}`, space: L?.textPos === "above" || L?.textPos === "below" ? "none" : L?.textPos === "split" ? "left" : L?.textPos === "bottom" ? "bottom" : "top", colors: [s.brand.primary, s.brand.second] }) });
+          const j = await r.json().catch(() => ({ error: "The server didn't answer. Try again." }));
+          unsay(th2);
+          if (!r.ok || !j.image) throw new Error(j.error || "No photo came back.");
+          img = j.image; photos.current = [img, ...photos.current];
+        }
+        const t = heroT(copy);
+        up((x) => ({ tplId: "photo-hero", photo: img, words: { ...x.words, "photo-hero": t }, edited: { ...x.edited, "photo-hero": true } }));
+        say({ role: "bot", kind: "ad", tplId: "photo-hero", t, lang, photo: img, size, text: plan.reply || (prev ? "Done." : "Here's your ad. Tell me what to change.") });
+      }
+    } catch (e) { say({ role: "bot", kind: "text", tone: "bad", text: (e as Error).message }); }
+    setBusy("");
+  }
+  // Undo / "the 2nd one was better": bring an earlier version back as the live ad
+  function undoVersion(n: number) {
+    const paid = mode === "design" && paidEngine();
+    const list = s.msgs.filter((m) => m.role === "bot" && (paid ? m.kind === "design" : m.kind === "ad")) as Extract<Msg, { kind: "ad" | "design" }>[];
+    const target = n === -1 ? list[list.length - 2] : list[n - 1];
+    if (!target) { say({ role: "bot", kind: "text", text: list.length ? `There are only ${list.length} version${list.length > 1 ? "s" : ""} so far.` : "There's no earlier version yet." }); return; }
+    const num = list.indexOf(target) + 1;
+    if (target.kind === "design") { say({ role: "bot", kind: "design", img: target.img, aspect: target.aspect, copy: target.copy, ask: target.ask, engine: target.engine, text: `Back to version ${num}.` }); return; }
+    up((x) => ({ tplId: target.tplId, lang: target.lang, words: { ...x.words, [target.tplId]: target.t }, ...(target.photo ? { photo: target.photo } : {}), ...(target.size ? { size: target.size } : {}) }));
+    say({ role: "bot", kind: "ad", tplId: target.tplId, t: target.t, lang: target.lang, photo: target.photo, size: target.size, text: `Back to version ${num}. Keep going from here.` });
+  }
+  function useHeadline(hl: string) {
+    if (mode === "design" && paidEngine()) { direct(`Headline should be exactly: "${hl}". Change nothing else.`); return; }
+    const id = tpl.usesPhoto && tpl.id === "photo-hero" ? "photo-hero" : tpl.id;
+    const key = id === "photo-hero" ? "headline" : tpl.fields[0].key;
+    const nt = { ...wordsFor(templateById(id)!, s), [key]: hl };
+    up((x) => ({ words: { ...x.words, [id]: nt }, edited: { ...x.edited, [id]: true } }));
+    say({ role: "bot", kind: "ad", tplId: id, t: nt, lang: s.lang, photo: s.photo || undefined, size: s.size, text: "Headline changed." });
+  }
+  function useUpload(c: string) {
+    const d = upload.current; if (!d) return;
+    say({ role: "user", text: c });
+    if (c === COPY_REF) { if (mode !== "design") up({ mode: "design" }); direct("Copy the layout and format of the attached reference ad for my product. Keep my product, brand and prices.", { refImage: d }); return; }
+    if (c === AS_PRODUCT) { setProduct({ ...s.product, image: d }, { images: [d, ...s.images] }); say({ role: "bot", kind: "text", text: "Got it, that's your product photo now. Tell me what to make." }); return; }
+    photos.current = [d, ...photos.current];
+    const hero = tpl.id === "photo-hero";
+    const t = hero ? s.words["photo-hero"] : undefined;
+    up((x) => ({ photo: d, ...(hero ? {} : { tplId: "photo-hero" }) }));
+    say({ role: "bot", kind: "ad", tplId: "photo-hero", t: t || wordsFor(templateById("photo-hero")!, s), lang: s.lang, photo: d, size: s.size, text: "Your photo is the background now." });
+  }
+  function setMode(m: Mode) {
+    if (m === mode) return;
+    up({ mode: m });
+    say({ role: "bot", kind: "text", text: m === "photo" ? "📸 Product photo is on: listing images, studio shots, lifestyle and flat lays of your real product, no words. Just say what you want, like “listing image, studio light, minimal props”." : m === "design" ? "🎨 AI ad is on: I'll draw the whole ad, words included, like ChatGPT does." : "📐 Templates are on: proven ad formats drawn in code, every word editable." });
+  }
+  // The AI reads the request and decides: format, size, language, colours, words and photo
+  async function runPlan(ask: string) {
+    setBusy("copy");
+    const hasAd = s.msgs.some((m) => m.role === "bot" && m.kind === "ad");
+    const th = say({ role: "bot", kind: "thinking", text: "Reading what you want…" });
+    const input = {
+      ask, product: { name: s.product.name, price: s.product.price, was: s.product.was, about: s.about },
+      brand: { name: s.brand.name, primary: s.brand.primary, second: s.brand.second, ink: s.brand.ink, paper: s.brand.paper },
+      current: { tplId: tpl.id, size: s.size, lang: s.lang, hasAd },
+    };
+    let plan: Plan | null = null, err = "";
+    try {
+      if (info?.copy) {
+        const r = await fetch("/api/plan", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(input) });
+        const j = await r.json().catch(() => ({}));
+        if (r.ok) plan = j.plan; else err = j.error || "";
+      } else plan = await puterJson(planPrompt({ ...input, catalog: templates.map((t) => ({ id: t.id, name: t.name, stage: t.stage, why: t.why, usesPhoto: t.usesPhoto })) })) as Plan | null;
+    } catch (e) { err = (e as Error).message; }
+    unsay(th); setBusy("");
+    if (!plan) {
+      if (err) { say({ role: "bot", kind: "text", tone: "bad", text: err }); return; }
+      writeCopy(ask); return;
+    }
+    const hex = (c?: string) => (/^#[0-9a-f]{6}$/i.test(c || "") ? c!.toUpperCase() : "");
+    const tp = (plan.template && plan.template !== "keep" && templateById(plan.template)) || (hasAd ? tpl : templateById("price-drop")!);
+    const size = (SIZES as string[]).includes(plan.size) ? (plan.size as Size) : s.size;
+    const lang = (["en", "hl", "hi"] as string[]).includes(plan.lang) ? (plan.lang as Lang) : s.lang;
+    const c = plan.colors;
+    const brand = c && hex(c.primary) ? { ...s.brand, primary: hex(c.primary), second: hex(c.second) || s.brand.second, ink: hex(c.ink) || s.brand.ink, paper: hex(c.paper) || s.brand.paper } : s.brand;
+    up({ tplId: tp.id, size, lang, brand });
+    if (plan.reply) say({ role: "bot", kind: "text", text: plan.reply });
+    const changed = tp.id !== tpl.id || brand !== s.brand || lang !== s.lang || !hasAd;
+    if (plan.brief || changed) await writeCopy(plan.brief || ask, lang, { tpl: tp, brand });
+    if (plan.photo) await makePhoto(plan.photo);
+  }
+  // After the product is in: ask what the ad should do (no format to choose first)
+  function askGoal() {
+    say({ role: "bot", kind: "text", text: "What should this ad do? Say it in your own words, like **“Christmas sale, quirky headline, square”**. Or tap one:", chips: GOALS });
+  }
+  function chip(c: string) {
+    if (c === "📸 Product photos (no words)") { say({ role: "user", text: "Product photos" }); setMode("photo"); return; }
+    const pre = SHOT_PRESETS.find((p) => p.label === c);
+    if (pre) { say({ role: "user", text: pre.ask }); if (mode !== "photo") up({ mode: "photo" }); shoot(pre.ask, { fresh: true }); return; }
+    if (c === "✨ Surprise me") { say({ role: "user", text: "Surprise me" }); if (mode === "design") direct("Pick the strongest angle for this product and make a scroll-stopping ad.", { fresh: true }); else firstAd(s.product, s.brand, s.about); return; }
+    if (c.startsWith(USE_HL)) { const hl = c.slice(USE_HL.length).replace(/^“|”$/g, ""); say({ role: "user", text: c }); useHeadline(hl); return; }
+    if (c === COPY_REF || c === AS_PRODUCT || c === AS_BG) { useUpload(c); return; }
+    if (c === "🗂️ Show me formats") { if (mode === "design") up({ mode: "template" }); say({ role: "user", text: "Show me formats" }); say({ role: "bot", kind: "picker", stage: "all", text: "Pick a format:" }); return; }
+    send(c);
   }
   function setLang(l: Lang, rewrite = false) {
     up((x) => ({ lang: l, words: x.edited[x.tplId] ? x.words : Object.fromEntries(Object.entries(x.words).filter(([id]) => id !== x.tplId)) }));
@@ -326,7 +668,12 @@ export default function ChatMaker() {
   }
 
   function restore(h: Session) {
-    setS(h); photos.current = []; setSide(false); setPanel("");
+    setS(h); photos.current = []; setSide(false); setPanel(""); setDEdit(null);
+    const ds = h.msgs.filter((m) => m.role === "bot" && (m.kind === "design" || m.kind === "shot") && !m.img).map((m) => m.id);
+    if (ds.length) Promise.all(ds.map((id) => getImage(id).then((img) => [id, img] as const))).then((got) => {
+      const map = Object.fromEntries(got.filter(([, v]) => v));
+      setS((x) => (x.id !== h.id ? x : { ...x, msgs: x.msgs.map((m) => (m.role === "bot" && (m.kind === "design" || m.kind === "shot") && map[m.id] ? { ...m, img: map[m.id]! } : m)) }));
+    });
     // Studio images are too big for history; bring them back from where Studio kept them
     if (h.studio) getStudio(h.studio).then((c) => {
       if (!c) return;
@@ -349,13 +696,17 @@ export default function ChatMaker() {
   function remove(id: string) {
     setHistory((h) => { const n = h.filter((x) => x.id !== id); try { localStorage.setItem(KEY, JSON.stringify(n)); } catch { /* ignore */ } return n; });
     if (id.startsWith("studio-")) { const sid = id.slice(7); deleteStudio(sid); setOld((o) => o.filter((x) => x.id !== sid)); }
+    const gone = history.find((x) => x.id === id);
+    gone?.msgs.forEach((m) => { if (m.role === "bot" && m.kind === "design") dropImage(m.id); });
     if (id === s.id) startNew();
   }
   function openVersion(m: Extract<Msg, { kind: "ad" }>) {
     const x = templateById(m.tplId);
     up((y) => ({ tplId: m.tplId, lang: m.lang, words: { ...y.words, [m.tplId]: m.t }, ...(m.photo ? { photo: m.photo } : {}) }));
-    say({ role: "user", text: `Go back to the “${x?.name}” version` });
-    say({ role: "bot", kind: "ad", tplId: m.tplId, t: m.t, lang: m.lang, photo: m.photo, text: "Here it is again. Edit it below." });
+    if (!x) return;
+    // Like ChatGPT: no extra messages, the live ad at the bottom just becomes this version
+    if (m.size) up({ size: m.size });
+    setTimeout(() => endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }), 50);
   }
 
   // ── rendering helpers ──
@@ -399,18 +750,82 @@ export default function ChatMaker() {
     );
   }
   const setWord = (k: string, v: string) => up((x) => ({ words: { ...x.words, [tpl.id]: { ...wordsFor(tpl, x), [k]: v } }, edited: { ...x.edited, [tpl.id]: true } }));
+  function shotCard(m: Extract<Msg, { kind: "shot" }>, latest: boolean) {
+    const [w, h] = m.aspect === "1:1" ? [1, 1] : m.aspect === "4:5" ? [4, 5] : [9, 16];
+    const width = latest ? Math.round(Math.min(liveW + 40, 520, (vh * 0.62) * (w / h))) : Math.round(Math.min(liveW * 0.8, 380, (vh * 0.5) * (w / h)));
+    const name = `${s.brand.name}-photo-${m.aspect.replace(":", "x")}.png`;
+    if (!m.img) return <p className="cm-fine left">This photo isn't saved in this browser anymore.</p>;
+    if (!latest) return (
+      <div className="cm-ver">
+        <div className="cm-ver-img"><img className="cm-dimg" src={m.img} alt={m.ask} style={{ width }} /></div>
+        <div className="cm-ver-act"><button onClick={() => saveImg(m.img, name)} title="Download">⬇</button></div>
+      </div>
+    );
+    return (
+      <div className="cm-card cm-live">
+        <div className="cm-live-bar">
+          <div className="cm-ad-name"><b>Product photo</b><i className="cm-st ai">{info?.labels[m.engine]?.split(" · ")[0] || "AI"}</i></div>
+          <div className="cm-seg small">{SIZES.map((z) => <button key={z} className={m.aspect === z ? "on" : ""} disabled={!!busy} onClick={() => { if (z !== m.aspect) { say({ role: "user", text: `Make it ${z}` }); shoot(m.ask, { fresh: true, aspect: z, brief: m.brief }); } }}>{z}</button>)}</div>
+        </div>
+        <div className="cm-live-stage"><img className="cm-dimg" src={m.img} alt={m.ask} style={{ width }} /></div>
+        <div className="cm-actions">
+          <button onClick={() => { say({ role: "user", text: "Another take" }); shoot(m.ask, { fresh: true, aspect: m.aspect, brief: m.brief }); }} disabled={!!busy}>🔁 Another take</button>
+          <button onClick={() => photoToAd(m.img)} disabled={!!busy}>🖼️ Make an ad with it</button>
+          <span className="cm-grow" />
+          <button className="dark" onClick={() => saveImg(m.img, name)}>⬇ Download</button>
+        </div>
+      </div>
+    );
+  }
+  function designCard(m: Extract<Msg, { kind: "design" }>, latest: boolean) {
+    const [w, h] = m.aspect === "1:1" ? [1, 1] : m.aspect === "4:5" ? [4, 5] : [9, 16];
+    const width = latest ? Math.round(Math.min(liveW + 40, 520, (vh * 0.62) * (w / h))) : Math.round(Math.min(liveW * 0.8, 380, (vh * 0.5) * (w / h)));
+    const name = `${s.brand.name}-ai-${m.aspect.replace(":", "x")}.png`;
+    if (!m.img) return <p className="cm-fine left">This AI ad isn't saved in this browser anymore.</p>;
+    if (!latest) return (
+      <div className="cm-ver">
+        <div className="cm-ver-img"><img className="cm-dimg" src={m.img} alt={m.copy.headline} style={{ width }} /></div>
+        <div className="cm-ver-act"><button onClick={() => saveImg(m.img, name)} title="Download">⬇</button></div>
+      </div>
+    );
+    const ed = dEdit;
+    return (
+      <div className="cm-card cm-live">
+        <div className="cm-live-bar">
+          <div className="cm-ad-name"><b>AI design</b><i className="cm-st ai">{info?.labels[m.engine]?.split(" · ")[0] || "AI"}</i></div>
+          <div className="cm-seg small">{SIZES.map((z) => <button key={z} className={m.aspect === z ? "on" : ""} disabled={!!busy} onClick={() => { if (z !== m.aspect) { say({ role: "user", text: `Make it ${z}` }); runDesign(`Same ad, resized to ${z}. Re-arrange the layout to fit.`, { aspect: z, copy: m.copy }); } }}>{z}</button>)}</div>
+        </div>
+        <div className="cm-live-stage"><img className="cm-dimg" src={m.img} alt={m.copy.headline} style={{ width }} /></div>
+        <div className="cm-actions">
+          <button className={ed ? "on" : ""} onClick={() => setDEdit(ed ? null : { ...m.copy })}>✏️ Edit words</button>
+          <button onClick={() => { say({ role: "user", text: "Make a new version" }); runDesign(m.ask, { fresh: true, aspect: m.aspect }); }} disabled={!!busy}>🔁 New version</button>
+          <span className="cm-grow" />
+          <button className="dark" onClick={() => saveImg(m.img, name)}>⬇ Download</button>
+        </div>
+        {ed && (
+          <div className="cm-pane">
+            <p className="cm-why">Change any line and I'll redraw the ad with your exact words.</p>
+            {([["headline", "Headline"], ["sub", "Line under it"], ["cta", "Button"], ["badge", "Sticker (leave empty for none)"]] as const).map(([k, l]) => (
+              <label key={k} className="cm-field">{l}<input className="cm-in" value={ed[k]} onChange={(e) => setDEdit({ ...ed, [k]: e.target.value })} /></label>))}
+            <div className="cm-pane-foot"><button className="ghost" onClick={() => setDEdit(null)}>Cancel</button><button onClick={() => { say({ role: "user", text: `Redraw with: “${ed.headline}”` }); runDesign("Use exactly the new words. Keep everything else the same.", { copy: ed, aspect: m.aspect }); }} disabled={!!busy}>Redraw with these words</button></div>
+          </div>
+        )}
+      </div>
+    );
+  }
   function adCard(m: Extract<Msg, { kind: "ad" }>, latest: boolean) {
     const x = templateById(m.tplId) || tpl;
     // Older versions: a small snapshot you can bring back
     if (!latest) {
-      const h2 = renderAd(x, { ...base, photo: m.photo ? proxied(m.photo) : base.photo, t: m.t, lang: m.lang }, "4:5");
+      // Earlier versions stay in the chat at a good size, like images in ChatGPT
+      const sz = m.size || "4:5";
+      const [ow, oh] = DIMS[sz];
+      const h2 = renderAd(x, { ...base, photo: m.photo ? proxied(m.photo) : base.photo, t: m.t, lang: m.lang }, sz);
+      const width = Math.round(Math.min(liveW * 0.8, 380, (vh * 0.5) * (ow / oh)));
       return (
-        <div className="cm-card cm-ad old">
-          <AdFrame html={h2} w={1080} h={1350} width={120} />
-          <div className="cm-ad-side">
-            <div className="cm-ad-name"><b>{x.name}</b><i className={"cm-st " + x.stage}>{x.stage.toUpperCase()}</i></div>
-            <div className="cm-actions"><button onClick={() => openVersion(m)}>↩ Use this version</button><button onClick={() => download(false, m)} disabled={busy === "export"}>⬇ Download</button></div>
-          </div>
+        <div className="cm-ver">
+          <div className="cm-ver-img"><AdFrame html={h2} w={ow} h={oh} width={width} /></div>
+          <div className="cm-ver-act"><button onClick={() => openVersion(m)} title="Keep editing from this version">✏️ Edit this one</button><button onClick={() => download(false, m)} disabled={busy === "export"} title="Download">⬇</button></div>
         </div>
       );
     }
@@ -464,16 +879,20 @@ export default function ChatMaker() {
     );
   }
 
+  const anyAd = s.msgs.some((m) => m.role === "bot" && (m.kind === "ad" || m.kind === "design"));
   const suggestions = !hasProduct
     ? ["glowe.in/products/barrier-serum", "Upload a photo instead"]
-    : ["Make it for working moms", "In Hinglish", "Another format", "Story size", "Photoshoot on a marble counter", "Download"];
+    : mode === "photo" ? (lastShot ? ["Warmer light", "Add a marble surface", "Make the product bigger", "Pure white background", "Story size", "Download", ...SHOT_PRESETS.map((p) => p.label)] : SHOT_PRESETS.map((p) => p.label))
+    : !anyAd ? []
+    : mode === "design" ? ["Make the product bigger", "Center everything", "Show % OFF instead of price", "Make the headline funnier", "More contrast", "Story size", "Download"]
+    : ["Make it Christmassy with quirky headlines", "Rewrite for working moms", "Another format", "Story size", "In Hinglish", "Photoshoot on a marble counter", "Download"];
 
   return (
     <div className={"cm" + (side ? " side-open" : "")} ref={rootRef}>
       {/* ── history ── */}
       <aside className="cm-side" aria-label="Your ads">
         <div className="cm-side-top">
-          <Link className="cm-logo-link" href="/"><span className="cm-mark">m</span>makestatics</Link>
+          <Link className="cm-logo-link" href="/"><img className="cm-bmark" src="/burrow-mark.svg" alt="" width={28} height={28} />burrow</Link>
           <button className="cm-icon only-phone" onClick={() => setSide(false)} aria-label="Close history">✕</button>
         </div>
         <button className="cm-new" onClick={startNew}><span>＋</span> New ad</button>
@@ -491,7 +910,13 @@ export default function ChatMaker() {
                 </div>))}
             </div>))}
         </div>
-        <p className="cm-side-foot">Saved in this browser only.</p>
+        {me ? (
+          <div className="cm-me">
+            {me.picture ? <img src={me.picture} alt="" referrerPolicy="no-referrer" /> : <i>{(me.name || me.email)[0]?.toUpperCase()}</i>}
+            <span><b>{me.name}</b>{me.email}</span>
+            <a href="/api/auth/signout" title="Sign out">Sign out</a>
+          </div>
+        ) : <p className="cm-side-foot">Saved in this browser only.</p>}
       </aside>
       <div className="cm-scrim" onClick={() => setSide(false)} />
 
@@ -525,10 +950,13 @@ export default function ChatMaker() {
               <div className="cm-body">
                 {m.role === "user" ? (<>{m.img && <img className="cm-uimg" src={m.img} alt="" />}<p className="cm-bubble">{m.text}</p></>) : (<>
                   {m.kind === "thinking" ? <p className="cm-think"><span className="cm-dots"><i /><i /><i /></span>{m.text}</p> : <p className={"cm-text" + (m.kind === "text" && m.tone ? " " + m.tone : "")}>{md(m.text)}</p>}
+                  {m.kind === "text" && m.chips && <div className="cm-goal">{m.chips.map((c) => <button key={c} onClick={() => chip(c)} disabled={!!busy}>{c}</button>)}</div>}
                   {m.kind === "product" && m.id === lastProductId && productCard()}
                   {m.kind === "kit" && <div className="cm-card cm-kit">{m.items.map((p) => <button key={p.handle} onClick={() => pickKit(p)}><img src={proxied(p.image)} alt="" loading="lazy" /><span>{shortName(p.title)}</span>{p.price != null && <small>{rupee(p.price)}</small>}</button>)}</div>}
                   {m.kind === "picker" && <Picker m={m} current={s.tplId} onPick={pickTemplate} render={(x) => renderAd(x, { ...base, t: wordsFor(x), lang: s.lang }, "4:5")} />}
                   {m.kind === "ad" && adCard(m, m.id === lastAdId)}
+                  {m.kind === "design" && designCard(m, m.id === lastDesign?.id)}
+                  {m.kind === "shot" && shotCard(m, m.id === lastShot?.id)}
                   {m.kind === "images" && (m.imgs.length ? <div className="cm-card cm-imgs">{m.imgs.map((x, j) => <figure key={j}><img src={proxied(x.src)} alt={x.label} loading="lazy" /><figcaption><span>{x.label}</span><button onClick={() => saveImg(x.src, `${s.brand.name}-studio-${j + 1}.png`)} aria-label="Download">⬇</button></figcaption></figure>)}</div> : <p className="cm-fine left">These images were made in Studio and aren't in this browser anymore.</p>)}
                 </>)}
               </div>
@@ -538,15 +966,24 @@ export default function ChatMaker() {
         </div>
 
         <div className="cm-dock">
-          <div className="cm-sugg">{suggestions.map((x) => <button key={x} onClick={() => (x === "Upload a photo instead" ? fileRef.current?.click() : send(x))}>{x}</button>)}</div>
+          <div className="cm-sugg" onWheel={sideways}>{suggestions.map((x) => <button key={x} onClick={() => (x === "Upload a photo instead" ? fileRef.current?.click() : chip(x))} disabled={!!busy}>{x}</button>)}</div>
           <form className="cm-composer" onSubmit={(e) => { e.preventDefault(); send(input); }}>
             <button type="button" className="cm-attach" onClick={() => fileRef.current?.click()} aria-label="Upload a product photo">📎</button>
             <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ""; }} />
             <label className="sr" htmlFor="cm-input">Message</label>
-            <textarea id="cm-input" rows={1} value={input} placeholder={hasProduct ? "Tell me what to change…" : "Paste your product link…"} onChange={(e) => setInput(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(input); } }} />
+            <textarea id="cm-input" rows={1} value={input} placeholder={!hasProduct ? "Paste your product link…" : mode === "photo" ? (lastShot ? "Tell me what to change in the photo…" : "e.g. listing image, studio light, minimal props") : "Tell me what to change…"} onChange={(e) => setInput(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(input); } }} />
             <button className="cm-send" disabled={!input.trim() || !!busy} aria-label="Send">{busy ? <span className="cm-spin" /> : "↑"}</button>
           </form>
-          <p className="cm-fine">Ads are drawn from proven templates, so text and prices are always spelled right. You can edit every word.</p>
+          <div className="cm-modebar">
+            <div className="cm-mode" role="group" aria-label="How to make the ad">
+              <button className={mode === "photo" ? "on" : ""} onClick={() => setMode("photo")} disabled={!!busy}>📸 Product photo</button>
+              <button className={mode === "design" ? "on" : ""} onClick={() => setMode("design")} disabled={!!busy}>🎨 AI ad</button>
+              <button className={mode === "template" ? "on" : ""} onClick={() => setMode("template")} disabled={!!busy}>📐 Templates</button>
+            </div>
+            {mode === "photo" && (info?.photo || []).length > 1 && <select className="cm-eng" value={pEngine} onChange={(e) => { setPEngine(e.target.value); try { localStorage.setItem("ms-photo-engine", e.target.value); } catch { /* ignore */ } }} aria-label="Photo engine">{(info?.photo || []).map((en) => <option key={en} value={en}>{info?.labels[en] || en}</option>)}</select>}
+            {mode === "design" && (info?.design || []).length > 1 && <select className="cm-eng" value={dEngine} onChange={(e) => { setDEngine(e.target.value); try { localStorage.setItem("ms-design-engine", e.target.value); } catch { /* ignore */ } }} aria-label="AI engine">{(info?.design || []).map((en) => <option key={en} value={en}>{info?.labels[en] || en}</option>)}</select>}
+          </div>
+          <p className="cm-fine">{mode === "photo" ? "Photos of your real product, no words. Say it in a few words, I'll fill in the lighting, props and camera like a pro photographer." : mode === "design" ? (dEngine === "free-photo" ? "AI shoots the photo of your real product; the words are drawn in code, so spelling and prices are always right." : "AI draws the whole ad from your real product photo. Check the spelling before you post.") : "Ads are drawn from proven templates, so text and prices are always spelled right. You can edit every word."}</p>
         </div>
       </section>
 
@@ -561,7 +998,7 @@ function Picker({ m, current, onPick, render }: { m: Extract<Msg, { kind: "picke
   return (
     <div className="cm-card cm-pick">
       {!m.only && <div className="cm-seg small">{(["all", "tofu", "mofu", "bofu"] as const).map((z) => <button key={z} className={st === z ? "on" : ""} onClick={() => setSt(z)}>{z === "all" ? "All" : z.toUpperCase()}</button>)}</div>}
-      <div className="cm-rail">{list.map((x) => (
+      <div className="cm-rail" onWheel={sideways}>{list.map((x) => (
         <button key={x.id} className={"cm-tpl" + (x.id === current ? " on" : "")} onClick={() => onPick(x.id)}>
           <AdFrame html={render(x)} w={1080} h={1350} width={132} />
           <span>{x.name}</span><i className={"cm-st " + x.stage}>{x.stage.toUpperCase()}</i>

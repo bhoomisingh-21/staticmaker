@@ -1,6 +1,20 @@
 // BOFU: give the reason to buy now. Wrap the offer in a story, not a plain discount tile.
 import type { Template } from "./types";
-import { avatar, br, esc, fit, fitLine, lines, logo, mix, off, on, pad, pair, photo, pill, product, root, rupee, search, square, tall } from "./kit";
+import { arrow, avatar, br, esc, fit, fitLine, isLight, lines, logo, mix, off, on, pad, pair, photo, pill, product, root, rupee, search, square, tall } from "./kit";
+import { cleanLayout } from "./director";
+
+// Photo hero helpers
+const FONTS: Record<string, string> = {
+  archivo: "var(--f-archivo,Archivo),sans-serif", serif: "var(--f-serif,'Instrument Serif'),serif", marker: "var(--f-marker,'Permanent Marker'),cursive",
+  baloo: "var(--f-baloo,'Baloo 2'),sans-serif", courier: "var(--f-courier,'Courier Prime'),monospace", inter: "var(--f-inter,Inter),sans-serif",
+};
+// dark shade behind the words, on the side where the words sit
+const shade = (pos: string, strong: boolean, T: boolean) => {
+  const a = strong ? 0.8 : 0.62, m = strong ? 0.42 : 0.28, e = strong ? 0.6 : 0.35;
+  if (pos === "split") return `linear-gradient(90deg,rgba(0,0,0,${a}) 0%,rgba(0,0,0,${m}) 38%,rgba(0,0,0,0) 60%),linear-gradient(0deg,rgba(0,0,0,${e * 0.7}),rgba(0,0,0,0) 30%)`;
+  if (pos === "bottom") return `linear-gradient(0deg,rgba(0,0,0,${a + 0.08}) 0%,rgba(0,0,0,${m + 0.1}) ${T ? 40 : 46}%,rgba(0,0,0,0) ${T ? 58 : 66}%),linear-gradient(180deg,rgba(0,0,0,${e * 0.8}),rgba(0,0,0,0) 18%)`;
+  return `linear-gradient(180deg,rgba(0,0,0,${a}) 0%,rgba(0,0,0,${m}) ${T ? 34 : 40}%,rgba(0,0,0,0) ${T ? 50 : 58}%,rgba(0,0,0,0) 70%,rgba(0,0,0,${e}) 100%)`;
+};
 
 const price = (d: { product: { price?: number | null } }) => rupee(d.product.price) || "₹499";
 
@@ -379,4 +393,120 @@ const inbox: Template = {
   },
 };
 
-export const bofu: Template[] = [overstock, apology, lockScreen, orderSummary, priceDrop, guarantee, stockBar, wanted, shipping, sponsored, bundles, yearMe, inbox];
+
+// A full-bleed AI photo with crisp, code-drawn words on top: the look of a ChatGPT-made ad,
+// but the spelling and prices are always exact and every word stays editable.
+const photoHero: Template = {
+  id: "photo-hero", name: "Photo hero", stage: "bofu", group: "offer", inspired: [],
+  why: "A beautiful lifestyle photo stops the scroll; a bold headline, the price and one button close the sale. The classic premium D2C ad.",
+  tip: "Works best with an AI photoshoot that leaves calm space at the top.",
+  usesPhoto: true,
+  fields: [
+    { key: "headline", label: "Headline", hint: "Use a full stop to split it into two lines, e.g. “Deck the halls. Drop the needle.”" },
+    { key: "sub", label: "Line under it" },
+    { key: "cta", label: "Button" },
+    { key: "badge", label: "Sticker (leave empty for none)" },
+  ],
+  sample: {
+    en: { headline: "Deck the halls. Drop the needle.", sub: "Vintage looks, Bluetooth sound.", cta: "Shop now", badge: "" },
+    hl: { headline: "Is Christmas, gift karo vibe.", sub: "Vintage look, Bluetooth sound.", cta: "Abhi dekho", badge: "" },
+  },
+  render(d, w, h) {
+    const t = d.t, P = pad(w, h), T = tall(w, h);
+    let raw: unknown = {};
+    try { raw = JSON.parse(t._layout || "{}"); } catch { /* default layout */ }
+    const L = cleanLayout(raw);
+    const center = L.align === "center";
+    const badgeMode = t.badge ? L.badge : "none";
+    const grow = L.size === "xl" ? 1.3 : L.size === "l" ? 1.15 : 1;
+    const parts = String(t.headline || "").split(/(?<=[.!?])\s+/).filter(Boolean);
+    const [l1, l2] = parts.length > 1 ? [parts[0], parts.slice(1).join(" ")] : [parts[0] || "", ""];
+    const split = L.textPos === "split" && !T;
+    const hs = Math.round(fit((t.headline || "").replace(/\s+/g, " "), T ? 96 : split ? 70 : 84, 22, 46) * grow);
+    const cut = L.look === "cutout";
+    const bg = cut ? L.bg || mix(d.brand.primary, "#FFFFFF", 0.86) : "#111111";
+    // "above"/"below": the words sit in their own solid band, never over the photo
+    const banded = L.textPos === "above" || L.textPos === "below";
+    const panel = banded ? (L.bg || (cut ? bg : "#141110")) : bg;
+    const solid = cut || banded, lightPanel = isLight(panel);
+    const txt = solid ? on(panel) : "#FFFFFF"; // words are dark on a light plain background
+    const accent = L.headColor || (solid && lightPanel ? d.brand.primary : mix(d.brand.primary, "#FFFFFF", 0.35));
+    const pc = L.priceColor || d.brand.primary, cc = L.ctaColor || d.brand.primary;
+    const pct = off(d.product.price, d.product.was);
+    const p = rupee(d.product.price), was = pct ? rupee(d.product.was) : "";
+    const font = FONTS[L.font] || FONTS.archivo;
+    const shadow = solid ? "none" : "0 4px 30px rgba(0,0,0,.45)";
+    const badgeW = T ? 190 : 170;
+    const textRight = badgeMode === "corner" && (L.textPos === "top" || L.textPos === "split") ? badgeW + (center ? 20 : 30) : 0;
+    const pk = L.priceSize === "l" ? 1.3 : 1;
+
+    // ── pieces ──
+    const brandRow = L.logo === "hide" ? "" : `<div style="margin-bottom:${T ? 34 : 26}px;${L.logo === "center" ? "align-self:center;text-align:center;width:100%" : ""}">${logo(d, L.logoSize === "l" ? 70 : L.logoSize === "s" ? 32 : 44, solid ? on(panel) : "#FFFFFF")}</div>`;
+    const pills = L.pills.length ? `<div style="display:flex;flex-wrap:wrap;gap:12px;margin-top:${Math.round(hs * 0.32)}px;${center ? "justify-content:center" : ""}">${L.pills.map((x) => `<span style="background:${solid && lightPanel ? "#FFFFFF" : "rgba(255,255,255,.14)"};${solid && lightPanel ? `border:2px solid ${mix(panel, "#000000", 0.12)};` : "backdrop-filter:blur(6px);"}color:${txt};border-radius:999px;padding:10px 20px;font:700 ${T ? 30 : 26}px/1 var(--f-inter,Inter),sans-serif">✓ ${esc(x)}</span>`).join("")}</div>` : "";
+    const under = badgeMode === "under" ? `<span style="display:inline-block;margin-top:${Math.round(hs * 0.35)}px;background:#FFD23F;color:#141110;border-radius:999px;padding:14px 26px;font:900 ${T ? 38 : 34}px/1 var(--f-archivo,Archivo),sans-serif;transform:rotate(-3deg)">${esc(t.badge)}</span>` : "";
+    const textBlock = `
+      <div style="${center ? `padding:0 ${textRight}px` : `padding-right:${textRight}px`}">
+        <h1 style="margin:0;font-family:${font};font-weight:${L.font === "serif" ? 400 : 900};font-size:${hs}px;line-height:1.02;letter-spacing:${L.font === "archivo" ? "-.025em" : "0"};color:${txt};text-shadow:${shadow}">${esc(l1)}${l2 ? `<br><span style="color:${accent}">${esc(l2)}</span>` : ""}</h1>
+        ${t.sub ? `<p style="margin:${Math.round(hs * 0.3)}px 0 0;color:${txt};font:italic 500 ${Math.round(Math.min(hs, 96) * 0.42)}px/1.25 var(--f-inter,Inter),Inter,sans-serif;text-shadow:${solid ? "none" : "0 2px 16px rgba(0,0,0,.5)"}">${esc(t.sub)}</p>` : ""}
+      </div>${pills}${under}`;
+    const circleSvg = (wpx: number | string, hpx: number | string, col: string) => `<svg width="${wpx}" height="${hpx}" viewBox="0 0 200 100" preserveAspectRatio="none" style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-4deg);overflow:visible;pointer-events:none" aria-hidden="true"><path d="M20 52 C 18 18, 170 8, 186 44 C 198 80, 60 98, 24 74 C 8 62, 30 30, 70 22" fill="none" stroke="${col}" stroke-width="5" stroke-linecap="round"/></svg>`;
+    const priceInner = L.price === "none" ? "" : L.price === "discount" && pct
+      ? `<span style="background:${pc};color:${on(pc)};border-radius:999px;padding:${T ? 24 : 20}px ${T ? 44 : 38}px;font:900 ${Math.round((T ? 60 : 54) * pk)}px/1 var(--f-archivo,Archivo),sans-serif;box-shadow:0 14px 30px -12px rgba(0,0,0,.5)">${pct}% OFF</span>`
+      : p ? `<span style="display:inline-flex;align-items:baseline;gap:16px;background:${pc};color:${on(pc)};border-radius:999px;padding:${T ? 24 : 20}px ${T ? 40 : 34}px;box-shadow:0 14px 30px -12px rgba(0,0,0,.5)"><b style="font:900 ${Math.round((T ? 64 : 56) * pk)}px/1 var(--f-archivo,Archivo),sans-serif">${p}</b>${was ? `<s style="font:600 ${Math.round((T ? 34 : 30) * pk)}px/1 var(--f-inter,Inter),Inter,sans-serif;opacity:.8">${was}</s>` : ""}${L.price === "both" && pct ? `<b style="font:800 ${T ? 34 : 30}px/1 var(--f-inter,Inter),Inter,sans-serif">· ${pct}% OFF</b>` : ""}</span>` : "";
+    const price = priceInner ? `<span style="position:relative;display:inline-block">${priceInner}${L.circle === "price" ? circleSvg("122%", "165%", "#FFD23F") : ""}</span>` : "";
+    const coupon = L.coupon ? `<span style="border:3px dashed ${txt};color:${txt};border-radius:16px;padding:12px 22px;font:800 ${T ? 32 : 28}px/1 var(--f-courier,'Courier Prime'),monospace;background:${solid && lightPanel ? "#FFFFFF" : "rgba(0,0,0,.25)"}">Use code ${esc(L.coupon)}</span>` : "";
+    const ctaOn = L.cta !== "none" && t.cta;
+    const stack = L.cta === "center"; // otherwise price and button sit side by side
+    const ctaBg = stack && price && !L.ctaColor && !(solid && lightPanel) ? "#FFFFFF" : cc;
+    const cta = ctaOn ? `<span style="background:${ctaBg};color:${on(ctaBg)};border-radius:999px;padding:${T ? 26 : 22}px ${T ? 48 : 42}px;font:800 ${T ? 40 : 36}px/1 var(--f-inter,Inter),Inter,sans-serif;box-shadow:0 14px 30px -12px rgba(0,0,0,.5);white-space:nowrap">${esc(t.cta)}</span>` : "";
+    const foot = [L.site, L.handle].filter(Boolean).map(esc).join("  ·  ");
+    const bottomRow = `<div style="display:flex;align-items:center;gap:${stack ? 16 : 20}px;${stack ? "flex-direction:column;justify-content:center" : center ? "justify-content:center;gap:28px" : "justify-content:space-between"};flex-wrap:wrap">
+        ${stack ? price + coupon : `<span style="display:flex;align-items:center;gap:16px;flex-wrap:wrap">${price}${coupon}</span>`}${cta}</div>${foot ? `<p style="margin:14px 0 0;text-align:center;color:${txt};opacity:.85;font:600 ${T ? 28 : 24}px/1 var(--f-inter,Inter),sans-serif">${foot}</p>` : ""}`;
+
+    // ── the picture ──
+    const filt = `brightness(${L.bright}) saturate(${L.sat})`;
+    const panelPic = cut
+      ? `<div style="position:absolute;inset:0;background:radial-gradient(circle at 50% 55%,${mix(bg, "#FFFFFF", 0.5)},${bg} 75%)"></div><div style="position:absolute;inset:6% 10%;display:grid;place-items:center;transform:scale(${L.zoom})"><img src="${esc(d.product.image || d.photo || "")}" alt="" style="max-width:100%;max-height:100%;object-fit:contain;mix-blend-mode:multiply;filter:${filt}"></div>`
+      : photo(d, `position:absolute;inset:0;width:100%;height:100%;transform:scale(${L.zoom});transform-origin:50% 55%;filter:${filt}`);
+    const picture = cut
+      ? `<div style="position:absolute;inset:0;background:radial-gradient(circle at 50% 62%,${mix(bg, "#FFFFFF", 0.5)},${bg} 70%)"></div>
+         <div style="position:absolute;left:${split ? "46%" : "12%"};right:${split ? "4%" : "12%"};top:${L.textPos === "bottom" ? "8%" : split ? "14%" : "34%"};bottom:${L.textPos === "bottom" ? "40%" : split ? "14%" : "16%"};display:grid;place-items:center;transform:scale(${L.zoom})">
+           <img src="${esc(d.product.image || d.photo || "")}" alt="" style="max-width:100%;max-height:100%;object-fit:contain;mix-blend-mode:multiply;filter:${filt}">
+           <div style="position:absolute;bottom:2%;left:22%;right:22%;height:5%;border-radius:50%;background:radial-gradient(closest-side,rgba(0,0,0,.28),transparent);z-index:-1"></div>
+         </div>`
+      : `${photo(d, `position:absolute;inset:0;width:100%;height:100%;transform:scale(${L.zoom});transform-origin:50% 65%;filter:${filt}`)}
+         <div style="position:absolute;inset:0;background:${shade(L.textPos, L.shade === "strong", T)}"></div>`;
+    const arrowBit = L.arrow ? `<div style="position:absolute;max-width:44%;${split ? "left:8%;top:62%" : L.textPos === "bottom" ? `left:7%;top:${T ? 22 : 16}%` : "left:7%;top:52%"};display:flex;flex-direction:column;align-items:flex-start;gap:4px;transform:rotate(-4deg);z-index:2">
+        <span style="font:700 ${T ? 64 : 56}px/1 var(--f-caveat,Caveat),cursive;color:${cut ? d.brand.ink : "#FFFFFF"};text-shadow:${cut ? "none" : "0 2px 12px rgba(0,0,0,.6)"}">${esc(L.arrow)}</span>
+        <span style="margin-left:60px">${arrow(cut ? d.brand.ink : "#FFFFFF", 180)}</span></div>` : "";
+    const productCircle = L.circle === "product" ? `<div style="position:absolute;left:50%;top:${L.textPos === "bottom" ? "32%" : "62%"};width:0;height:0">${circleSvg(Math.round(w * 0.62), Math.round(h * 0.42), "#FFD23F")}</div>` : "";
+    const corner = badgeMode === "corner" ? `<div style="position:absolute;right:${P.x}px;top:${P.t + (T ? 40 : 10)}px;width:${badgeW}px;height:${badgeW}px;border-radius:50%;background:#FFD23F;color:#141110;display:grid;place-items:center;text-align:center;font:900 ${T ? 44 : 40}px/1 var(--f-archivo,Archivo),sans-serif;transform:rotate(10deg);box-shadow:0 12px 30px -10px rgba(0,0,0,.5);padding:16px;z-index:2">${esc(t.badge)}</div>` : "";
+    const frame = L.frame ? `<div style="position:absolute;inset:18px;border:14px solid ${L.frame};border-radius:20px;pointer-events:none;z-index:3"></div>` : "";
+
+    // ── arrangement ──
+    const col = center ? "text-align:center;display:flex;flex-direction:column;align-items:center" : "display:flex;flex-direction:column;align-items:flex-start";
+    if (banded) {
+      const head = `<div style="padding:${P.t}px ${P.x}px ${T ? 40 : 30}px;${col};background:${panel}">${brandRow}${textBlock}</div>`;
+      const pic = `<div style="flex:1;min-height:0;position:relative;overflow:hidden">${panelPic}${arrowBit}${productCircle}${badgeMode === "corner" ? `<div style="position:absolute;right:${P.x}px;top:24px;width:${badgeW}px;height:${badgeW}px;border-radius:50%;background:#FFD23F;color:#141110;display:grid;place-items:center;text-align:center;font:900 ${T ? 44 : 40}px/1 var(--f-archivo,Archivo),sans-serif;transform:rotate(10deg);box-shadow:0 12px 30px -10px rgba(0,0,0,.5);padding:16px">${esc(t.badge)}</div>` : ""}</div>`;
+      const footer = `<div style="padding:${T ? 34 : 26}px ${P.x}px ${P.b}px;background:${panel}">${bottomRow}</div>`;
+      return root(d, w, h, `background:${panel};overflow:hidden;display:flex;flex-direction:column`, L.textPos === "below"
+        ? `${pic}<div style="background:${panel}">${head.replace(`padding:${P.t}px`, `padding:${T ? 40 : 30}px`)}${footer}</div>${frame}`
+        : `${head}${pic}${footer}${frame}`);
+    }
+    let body: string;
+    if (split) {
+      body = `<div style="position:absolute;left:${P.x}px;top:${P.t}px;bottom:${P.b}px;width:46%;display:flex;flex-direction:column;justify-content:space-between;${center ? "align-items:center;text-align:center" : ""}">
+          <div style="${col}">${brandRow}${textBlock}</div>
+          <div style="width:100%">${bottomRow}</div></div>`;
+    } else if (L.textPos === "bottom") {
+      body = `<div style="position:absolute;left:${P.x}px;right:${P.x}px;top:${P.t}px;${col}">${brandRow}</div>
+        <div style="position:absolute;left:${P.x}px;right:${P.x}px;bottom:${P.b}px;${col}">${textBlock}<div style="width:100%;margin-top:${T ? 40 : 30}px">${bottomRow}</div></div>`;
+    } else {
+      body = `<div style="position:absolute;left:${P.x}px;right:${P.x}px;top:${P.t}px;${col}">${brandRow}${textBlock}</div>
+        <div style="position:absolute;left:${P.x}px;right:${P.x}px;bottom:${P.b}px">${bottomRow}</div>`;
+    }
+    return root(d, w, h, `background:${bg};overflow:hidden`, `${picture}${productCircle}${arrowBit}${corner}${body}${frame}`);
+  },
+};
+
+export const bofu: Template[] = [photoHero, overstock, apology, lockScreen, orderSummary, priceDrop, guarantee, stockBar, wanted, shipping, sponsored, bundles, yearMe, inbox];

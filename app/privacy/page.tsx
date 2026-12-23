@@ -1,9 +1,9 @@
 import LegalPage, { BUSINESS, CONTACT_EMAIL } from "@/components/legal/LegalPage";
-export const metadata = { title: "Privacy policy · makestatics" };
+export const metadata = { title: "Privacy policy · burrow" };
 export default function Privacy() {
   return (
     <LegalPage title="Privacy policy" updated="23 December 2026">
-      <p>{BUSINESS} runs makestatics. This page explains what we collect and why.</p>
+      <p>{BUSINESS} runs burrow. This page explains what we collect and why.</p>
       <h2>What we collect</h2>
       <ul>
         <li>From Google sign-in: your name, email address and profile picture.</li>

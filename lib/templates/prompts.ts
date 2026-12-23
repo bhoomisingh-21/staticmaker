@@ -1,6 +1,7 @@
 // Text the AI sees. Kept here (pure functions) so the server routes and the free Puter fallback
 // in the browser ask for exactly the same thing.
 import type { Lang, Template } from "./types";
+import { DEFAULT_LAYOUT, type DesignCopy, type DesignLayout } from "./director";
 
 const LANG: Record<Lang, string> = {
   en: "English",
@@ -50,4 +51,107 @@ The product is the one in the reference image: ${i.product} by ${i.brand}. Keep 
 Scene: ${i.scene}.${room}
 Natural, believable light with soft realistic shadows where the product touches the surface; shallow depth of field; shot on a full-frame camera, 50mm.${i.colors?.length ? ` Let the props and background pick up these brand colours subtly: ${i.colors.slice(0, 3).join(", ")}.` : ""}
 Do NOT add any text, words, logos, watermarks, price tags, hands with extra fingers, or extra copies of the product.`;
+}
+
+// ── The planner: reads what the person typed and decides what to change ──
+export type PlanIn = {
+  ask: string;
+  product: { name: string; price?: number | null; was?: number | null; about?: string };
+  brand: { name: string; primary: string; second: string; ink: string; paper: string };
+  current: { tplId: string; size: string; lang: Lang; hasAd: boolean };
+  catalog: { id: string; name: string; stage: string; why: string; usesPhoto?: boolean }[];
+};
+export type Plan = {
+  reply: string;         // one short friendly line back to the person
+  template: string;      // a catalog id, or "keep"
+  size: string;          // "1:1" | "4:5" | "9:16" | "keep"
+  lang: string;          // "en" | "hl" | "hi" | "keep"
+  colors: { primary: string; second: string; ink: string; paper: string } | null; // only when they ask for a mood/theme/colour change
+  brief: string;         // instructions for the copywriter, "" if the words should stay
+  photo: string;         // a photoshoot scene if they asked for a photo/scene, else ""
+};
+export function planPrompt(i: PlanIn): string {
+  const p = i.product;
+  return `You are the creative director inside an ad maker for Indian D2C brands. The person typed a request. Decide what to change in their static ad.
+
+PRODUCT: ${p.name}${p.price ? ` · ₹${Math.round(p.price)}` : ""}${p.was && p.price && p.was > p.price ? ` (MRP ₹${Math.round(p.was)})` : ""}${p.about ? ` · ${p.about.slice(0, 300)}` : ""}
+BRAND: ${i.brand.name} · colours now: main ${i.brand.primary}, second ${i.brand.second}, text ${i.brand.ink}, background ${i.brand.paper}
+NOW SHOWING: ${i.current.hasAd ? `template "${i.current.tplId}", size ${i.current.size}, language ${i.current.lang}` : "nothing yet (pick the best template)"}
+
+THE REQUEST: """${i.ask}"""
+
+TEMPLATES (id · stage · why it works):
+${i.catalog.map((t) => `${t.id} · ${t.stage} · ${t.why}${t.usesPhoto ? " (shows a lifestyle photo)" : ""}`).join("\n")}
+
+Decide:
+- template: "keep" if the current one still fits the request; otherwise the id that best fits (a sale/offer/festival discount → a BOFU offer format; awareness → TOFU; proof/reviews → MOFU). If nothing is showing yet, always pick one.
+- size: "1:1" for square/feed post, "4:5" for portrait feed, "9:16" for story/reel, else "keep".
+- lang: "en", "hl" (Hinglish) or "hi" (Hindi) only if they ask, else "keep".
+- colors: ONLY if they ask for a theme, mood, festival or colour (e.g. Christmas → deep red, pine green, near-black text, warm cream background; Diwali → marigold, deep maroon). Use 6-digit hex. Keep text readable on the background. Otherwise null.
+- brief: what the copywriter should do with the words, in one or two sentences (theme, tone like "quirky", angle, audience). "" if the words should not change (e.g. they only asked for a size).
+- photo: a short scene description if they asked for a photo, photoshoot or background scene, else "".
+- reply: one short, warm line saying what you're doing (no questions unless the request is truly unclear).
+Return ONLY JSON with keys: reply, template, size, lang, colors, brief, photo.`;
+}
+
+// ── AI design: the whole ad drawn by an image model (words included), like ChatGPT does ──
+export { DEFAULT_LAYOUT, type DesignCopy, type DesignLayout };
+export type DesignIn = {
+  ask: string; lang: Lang;
+  product: { name: string; price?: number | null; was?: number | null; about?: string };
+  brand: { name: string; primary: string; second: string; ink: string; paper: string };
+  prev?: DesignCopy | null;
+};
+const rs = (n?: number | null) => (n ? "₹" + Math.round(n).toLocaleString("en-IN") : "");
+
+// Step 1 (text model, free): the words and the scene
+export function designCopyPrompt(i: DesignIn): string {
+  const p = i.product;
+  return `You are the copywriter and art director for a static Meta ad (Instagram/Facebook feed) for an Indian D2C brand.
+PRODUCT: ${p.name}${p.price ? ` · price ${rs(p.price)}` : ""}${p.was && p.price && p.was > p.price ? ` (MRP ${rs(p.was)})` : ""}${p.about ? ` · ${p.about.slice(0, 300)}` : ""}
+BRAND: ${i.brand.name}
+${i.prev ? `CURRENT AD: headline "${i.prev.headline}", subline "${i.prev.sub}", button "${i.prev.cta}", badge "${i.prev.badge}", scene: ${i.prev.scene}, style: ${i.prev.style}, layout: ${JSON.stringify(i.prev.layout || DEFAULT_LAYOUT)}\nTHE CHANGE THEY WANT: """${i.ask}"""\nChange ONLY what the request asks for. Copy every other value exactly as it is now (same headline, scene and style unless they ask to change them).` : `WHAT THEY WANT: """${i.ask}"""`}
+LANGUAGE for the words: ${LANG[i.lang]}
+
+Write:
+- headline: 2 to 7 words. Scroll-stopping, specific, witty when it fits (e.g. "Deck the halls. Drop the needle."). No hashtags.
+- sub: 3 to 8 words that say what it is or why it's good.
+- cta: 2 to 3 words for the button (e.g. "Shop now", "Meet Aqua Vinyl").
+- badge: a short sticker like "40% OFF" ONLY if there is a real discount from the prices above (compute it), else "".
+- scene: one or two sentences describing a believable, premium photo scene for the product that fits the request (props, surface, light, season). Keep props minimal unless asked.
+- style: a few words on the look (e.g. "warm cosy evening, bokeh lights" or "bright clean minimal").
+- layout (how the words sit on the photo), an object:
+  align: "left" or "center" (center when they say center/centre/middle align).
+  cta: "right", "center" (button centred) or "none".
+  price: "price" (₹ price with MRP struck), "discount" (show the % OFF instead of the price), "both", or "none".
+  badge: "corner" (round sticker top-right), "under" (a pill under the headline, never covering text) or "none". If they say the sticker hides/covers the headline, use "under".
+  zoom: 1 to 1.5. Make it bigger (1.25-1.4) when they want the product bigger/closer; also make the scene a closer shot.
+  shade: "soft" or "strong" (strong when they want more contrast or the text is hard to read).
+  size: "m", "l" or "xl" headline size (bigger when they ask for bolder/bigger text).
+Never invent reviews, ratings, awards or numbers. Return ONLY JSON with keys headline, sub, cta, badge, scene, style, layout.`;
+}
+
+// Step 2 (image model): the finished ad, words spelled exactly
+export function designPrompt(i: { copy: DesignCopy; product: DesignIn["product"]; brand: DesignIn["brand"]; aspect: string; edit: boolean; ask?: string; keep?: string[]; change?: string; hasRef?: boolean }): string {
+  const c = i.copy, p = i.product, L = c.layout;
+  const price = rs(p.price), was = p.was && p.price && p.was > p.price ? rs(p.was) : "";
+  const tall = i.aspect === "9:16";
+  const lay = L ? `\nLAYOUT: text ${L.textPos === "split" ? "in a left column, product on the right" : `at the ${L.textPos}`}, ${L.align === "center" ? "centre-aligned" : "left-aligned"}; button ${L.cta === "none" ? "hidden" : L.cta === "center" ? "centred" : "bottom-right"}; ${L.price === "discount" ? "show the % OFF instead of the price" : L.price === "none" ? "no price" : "price bottom-left"}${L.pills.length ? `; small pills: ${L.pills.map((x) => `"${x}"`).join(", ")}` : ""}${L.coupon ? `; a dashed coupon pill "Use code ${L.coupon}"` : ""}${L.arrow ? `; a hand-drawn arrow pointing at the product with the handwritten label "${L.arrow}"` : ""}${L.circle !== "none" ? `; a hand-drawn circle around the ${L.circle}` : ""}${L.frame ? `; a ${L.frame} border` : ""}${L.look === "cutout" ? `; the real product on a clean ${L.bg || "light"} background with a real soft shadow (no scene)` : ""}.` : "";
+  return `${i.edit ? `The FIRST reference image is the current version of this ad. Make the new version with ONLY this change: "${i.change || i.ask || "refresh it"}".${i.keep?.length ? ` Keep these EXACTLY as they are: ${i.keep.join(", ")}.` : ""} Keep everything else (layout, product, people, objects, light) identical. The SECOND reference image is the real product.` : `Design a finished, ready-to-post static ad for Instagram and Facebook. The ${i.hasRef ? "FIRST" : ""} reference image is the real product.`}${i.hasRef ? ` The LAST reference image is an ad to copy: match its layout, composition, crop, typography style and text positions as closely as possible, but with this product, brand and words.` : ""}
+
+PRODUCT: ${p.name} by ${i.brand.name}. Show it EXACTLY as in the product reference: same shape, proportions, colours, materials, buttons and printed text. Do not redesign or rename it. One product only, as the hero, large and sharp.
+SCENE: ${c.scene}
+LOOK: ${c.style}. Photoreal, premium, like a top D2C brand's ad: natural light, real shadows and reflections, shallow depth of field.
+FORMAT: ${i.aspect} ${tall ? "(story). Keep the top 14% and bottom 20% free of text." : "feed post."}
+
+TEXT ON THE AD. Spell every word exactly as written, nothing else:
+1. "${i.brand.name}" as a small clean wordmark, top-left.
+2. Headline: "${c.headline}" in a big, bold, modern sans-serif, at most 2 lines.${c.sub ? `\n3. Subline: "${c.sub}" smaller, under the headline.` : ""}
+${price ? `4. Price: "${price}" in bold inside a rounded pill filled with ${i.brand.primary}${was ? `, with "${was}" struck through beside it` : ""}.` : ""}
+${c.badge ? `5. A small round sticker: "${c.badge}".` : ""}
+6. A rounded button: "${c.cta}".
+
+Brand colours: ${i.brand.primary} (main), ${i.brand.second} (accent), text ${i.brand.ink}. Use them for the pill, button and headline accent.
+Layout: text sits on calm areas, never covering the product; generous margins; clear hierarchy (headline, then product, then price and button).
+Do NOT add any other text, fake logos, watermarks, QR codes, star ratings, extra products or misspelled words. The product must look real, not AI: true materials, real proportions, natural imperfections.${lay}`;
 }

@@ -51,10 +51,10 @@ async function toDataUrl(src: string): Promise<string> {
   } catch { return src; }
 }
 
-export async function puterPhoto(engine: string, prompt: string, ref: string | null, aspect: string): Promise<string> {
+export async function puterPhoto(engine: string, prompt: string, ref: string | string[] | null, aspect: string): Promise<string> {
   const p = await ensurePuter();
   const opts: Record<string, unknown> = { model: PUTER_MODEL[engine] || PUTER_MODEL["puter-gemini"], aspect_ratio: aspect, quality: engine === "puter-openai" ? "medium" : "1K" };
-  if (ref) opts.input_images = [ref];
+  if (ref) opts.input_images = Array.isArray(ref) ? ref : [ref];
   try {
     const img = await p.ai.txt2img(prompt, opts);
     if (!img?.src) throw new Error("No image came back.");

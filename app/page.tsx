@@ -1,6 +1,6 @@
-import './home-live.css';
-import HomeLive from '@/components/home-live/HomeLive';
+import "./home.css";
+import Home from "@/components/home/Home";
 
-export default function Home() {
-  return <HomeLive />;
+export default function Page() {
+  return <Home />;
 }

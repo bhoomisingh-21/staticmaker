@@ -5,7 +5,7 @@ import "@/lib/templates/ad.css";
 import "./chat.css";
 
 export const metadata = {
-  title: "Make an ad · makestatics",
+  title: "Make an ad · burrow",
   description: "Paste your product link and chat your way to a static ad in a proven format. Static ads for Indian D2C brands.",
 };
 

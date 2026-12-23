@@ -1,5 +1,5 @@
 import LegalPage, { CONTACT_EMAIL } from "@/components/legal/LegalPage";
-export const metadata = { title: "Refund and cancellation policy · makestatics" };
+export const metadata = { title: "Refund and cancellation policy · burrow" };
 export default function Refund() {
   return (
     <LegalPage title="Refunds and cancellation" updated="23 December 2026">
@@ -10,7 +10,7 @@ export default function Refund() {
       <h2>Failed or double payments</h2>
       <p>If you were charged twice or charged for a failed payment, email us with the payment reference and we&apos;ll refund the extra amount.</p>
       <h2>Delivery</h2>
-      <p>makestatics is a digital service. Your plan starts as soon as the payment succeeds; nothing is shipped.</p>
+      <p>burrow is a digital service. Your plan starts as soon as the payment succeeds; nothing is shipped.</p>
     </LegalPage>
   );
 }

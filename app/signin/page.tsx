@@ -6,7 +6,7 @@ import { COOKIE, authReady, readSession, safeNext } from "@/lib/auth/session";
 import { adFonts } from "../fonts";
 import "./signin.css";
 
-export const metadata = { title: "Sign in · makestatics", description: "Sign in to make static ads and product photos for your brand." };
+export const metadata = { title: "Sign in · burrow", description: "Sign in to make static ads and product photos for your brand." };
 export const dynamic = "force-dynamic";
 
 const ERRORS: Record<string, string> = {
@@ -30,9 +30,9 @@ export default async function SignIn({ searchParams }: Props) {
   return (
     <main className={`si ${adFonts}`}>
       <section className="si-left">
-        <Link href="/" className="si-logo"><span className="si-mark">m</span>makestatics</Link>
+        <Link href="/" className="si-logo"><img src="/burrow-mark.svg" alt="" width={36} height={36} />burrow</Link>
         <div className="si-box">
-          <h1>Make ads that look <em>like you</em> made them.</h1>
+          <h1>Ads so good, <em>thumbs</em> forget to scroll.</h1>
           <p className="si-sub">Sign in to turn any product link into scroll-stopping static ads and studio product photos.</p>
           {msg && <p className={"si-msg" + (error === "denied" ? " soft" : "")} role="alert">{msg}</p>}
           <a className={"si-google" + (ready ? "" : " off")} href={`/api/auth/google?next=${encodeURIComponent(next)}`} aria-disabled={!ready}>
