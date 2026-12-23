@@ -51,5 +51,9 @@ export const safeNext = (n?: string | null) => (n && n.startsWith("/") && !n.sta
 
 export const randomState = () => b64url(crypto.getRandomValues(new Uint8Array(24)));
 
-// The site's own address, for Google's redirect (set AUTH_URL if you use a custom domain behind a proxy)
-export const siteOrigin = (req: { nextUrl: { origin: string } }) => (process.env.AUTH_URL || req.nextUrl.origin).replace(/\/$/, "");
+// The ONE address used for Google sign-in, so it always matches the redirect URI registered in Google Cloud:
+// AUTH_URL if set (use it for a custom domain), else Vercel's production address, else wherever the request came in.
+export const siteOrigin = (req: { nextUrl: { origin: string } }) => {
+  const prod = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+  return (process.env.AUTH_URL || (prod ? `https://${prod}` : "") || req.nextUrl.origin).replace(/\/$/, "");
+};

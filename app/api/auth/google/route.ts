@@ -7,10 +7,14 @@ export const dynamic = "force-dynamic";
 export async function GET(req: NextRequest) {
   const next = safeNext(req.nextUrl.searchParams.get("next"));
   if (!authReady()) return NextResponse.redirect(new URL(`/signin?error=setup&next=${encodeURIComponent(next)}`, req.url));
+  // Opened on a preview/deployment link (e.g. staticmaker-abc123.vercel.app)? Hop to the main address first,
+  // so the sign-in cookie and Google's return address are on the same site.
+  const origin = siteOrigin(req);
+  if (origin !== req.nextUrl.origin) return NextResponse.redirect(`${origin}${req.nextUrl.pathname}${req.nextUrl.search}`);
   const state = randomState();
   const q = new URLSearchParams({
     client_id: process.env.GOOGLE_CLIENT_ID!,
-    redirect_uri: `${siteOrigin(req)}/api/auth/callback/google`,
+    redirect_uri: `${origin}/api/auth/callback/google`,
     response_type: "code",
     scope: "openid email profile",
     state,
