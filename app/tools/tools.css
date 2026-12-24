@@ -449,3 +449,4 @@ a.tc:hover{transform:translate(-3px,-3px) rotate(-.4deg);box-shadow:7px 7px 0 va
 .mb-spin{width:34px;height:34px;border-radius:50%;border:4px solid #ddd;border-top-color:var(--ink,#17110D);animation:mbspin 1s linear infinite}
 @keyframes mbspin{to{transform:rotate(360deg)}}
 .mb-board footer{display:flex;justify-content:space-between;gap:8px;padding:10px 14px}
+.tl-crumb .back-btn{color:var(--ink,#17110D)}

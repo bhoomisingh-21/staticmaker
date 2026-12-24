@@ -123,3 +123,4 @@ html:has(.tg),body:has(.tg){margin:0;background:#fff}
   .tg-end{margin:30px 16px 50px}
 }
 @media (prefers-reduced-motion:reduce){.tg *{animation:none!important}}
+.tg-back{margin-bottom:14px}

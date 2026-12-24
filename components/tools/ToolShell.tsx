@@ -1,5 +1,6 @@
 // The frame around every free tool page: top bar, breadcrumb, title, the tool, "more tools", footer.
 import Link from "next/link";
+import BackButton from "@/components/site/BackButton";
 import type { ReactNode } from "react";
 import { SiteFooter, SiteNav } from "@/components/site/SiteChrome";
 import { TOOLS, toolBySlug } from "@/lib/tools/list";
@@ -13,7 +14,7 @@ export default function ToolShell({ slug, title, sub, badges = [], children }: P
     <div className="tl">
       <SiteNav active="tools" />
       <main className="tl-wrap">
-        <nav className="tl-crumb" aria-label="Breadcrumb"><Link href="/tools">Free tools</Link><span>/</span>{t.name}</nav>
+        <div className="back-row tl-crumb"><BackButton fallback="/tools" /><nav aria-label="Breadcrumb" style={{ display: "flex", gap: 8 }}><Link href="/tools">Free tools</Link><span>/</span>{t.name}</nav></div>
         <header className="tl-head">
           <span className="tl-emoji" style={{ background: t.color }} aria-hidden="true">{t.emoji}</span>
           <div>

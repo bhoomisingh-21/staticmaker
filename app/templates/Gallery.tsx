@@ -3,6 +3,7 @@
 // and a big preview with every size before you use one. Clicking "Use" opens it in /make with your product.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import BackButton from "@/components/site/BackButton";
 import AdFrame from "@/components/ad/AdFrame";
 import { SiteFooter, SiteNav } from "@/components/site/SiteChrome";
 import { DIMS, GROUPS, STAGES, demoData, renderAd, templateById, templates, type Group, type Lang, type Size, type Stage, type Template } from "@/lib/templates";
@@ -62,6 +63,7 @@ export default function Gallery() {
 
       <section className="tg-hero">
         <div className="tg-hero-copy">
+          <div className="tg-back"><BackButton /></div>
           <p className="tg-hand">the swipe file, ready to use</p>
           <h1>{templates.length} ad formats that <em>already sell.</em></h1>
           <p>UPI screens, WhatsApp chats, cricket scorecards, wedding-card invites, nutrition labels. Formats for every kind of Indian brand, from protein and ghee to jewellery and coaching plans, drawn in code so your words and prices are always right.</p>

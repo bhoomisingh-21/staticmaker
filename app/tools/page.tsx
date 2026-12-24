@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import BackButton from "@/components/site/BackButton";
 import { SiteFooter, SiteNav } from "@/components/site/SiteChrome";
 import { ToolCard } from "@/components/tools/ToolShell";
 import { TOOLS } from "@/lib/tools/list";
@@ -17,6 +18,7 @@ export default function ToolsHub() {
     <div className="tl">
       <SiteNav active="tools" />
       <main className="tl-wrap">
+        <div className="back-row" style={{ paddingTop: 22 }}><BackButton /></div>
         <section className="th-hero">
           <p className="tl-hand">free tools · made for Indian D2C</p>
           <h1>Free tools for <em>scroll-stopping</em> ads.</h1>
