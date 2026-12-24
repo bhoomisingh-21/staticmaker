@@ -1,22 +1,40 @@
-// Shared shell for the policy pages (Terms, Privacy, Refunds, Contact).
-// The words are a starting draft: replace every [bracket] and have a lawyer or CA review before launch.
+// Shared shell for the policy pages (Privacy, Terms, Cancellation & refunds, Contact).
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { SiteFooter, SiteNav } from "@/components/site/SiteChrome";
+import "@/app/site.css";
 import "./legal.css";
 
-export const CONTACT_EMAIL = "hello@yourdomain.com"; // ← your real support email
-export const BUSINESS = "[Your registered business name]"; // ← as on your PAN / GST
+export const OPERATOR = "burrow Private Limited";
+export const CONTACT_EMAIL = "tryburrow@gmail.com";
+export const CITY = "Mumbai, Maharashtra, India";
+export const UPDATED = "24 December 2026";
 
-export default function LegalPage({ title, updated, children }: { title: string; updated: string; children: ReactNode }) {
+export const Mail = () => <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>;
+
+type Props = { title: string; intro?: ReactNode; toc?: [string, string][]; children: ReactNode };
+
+export default function LegalPage({ title, intro, toc = [], children }: Props) {
   return (
-    <main className="lg">
-      <header className="lg-top"><Link href="/" className="lg-logo"><img src="/burrow-mark.svg" alt="" width={32} height={32} />burrow</Link><Link href="/make" className="lg-btn">Make an ad →</Link></header>
-      <article className="lg-body">
-        <h1>{title}</h1>
-        <p className="lg-up">Last updated {updated}</p>
-        {children}
-      </article>
-      <footer className="lg-foot"><Link href="/terms">Terms</Link><Link href="/privacy">Privacy</Link><Link href="/refund">Refunds</Link><Link href="/contact">Contact</Link><span>© {new Date().getFullYear()} burrow</span></footer>
-    </main>
+    <div className="lg">
+      <SiteNav />
+      <main className="lg-wrap">
+        <nav className="lg-side" aria-label="Policies">
+          <b>Policies</b>
+          <Link href="/privacy">Privacy policy</Link>
+          <Link href="/terms">Terms of use</Link>
+          <Link href="/refund">Cancellation &amp; refunds</Link>
+          <Link href="/contact">Contact us</Link>
+          {!!toc.length && <><b className="lg-on">On this page</b>{toc.map(([id, t]) => <a key={id} href={`#${id}`}>{t}</a>)}</>}
+        </nav>
+        <article className="lg-body">
+          <h1>{title}</h1>
+          <p className="lg-up">Last updated {UPDATED}</p>
+          {intro && <div className="lg-intro">{intro}</div>}
+          {children}
+        </article>
+      </main>
+      <SiteFooter />
+    </div>
   );
 }

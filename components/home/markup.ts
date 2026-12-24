@@ -2,6 +2,7 @@
 // Every ad image on this page is a real output of burrow's templates (public/images/home/*.jpg),
 // made for example brands (fizzi, strd, glowe, scoop'd).
 import { reviewsHtml } from "@/lib/content/reviews";
+import { TOOLS } from "@/lib/tools/list";
 
 const img = (id: string, alt: string, extra = "") => `<img src="/images/home/${id}.jpg" alt="${alt}" loading="lazy" width="480" height="600"${extra}>`;
 const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;");
@@ -280,12 +281,12 @@ ${reviewsHtml()}
       <div class="ft-brand">${LOGO}<p>Scroll-stopping Meta ads and product photos for Indian D2C brands. Made in India.</p></div>
       <nav aria-label="Product"><b>Product</b><a href="/make">Make an ad</a><a href="/make">Product photos</a><a href="/templates">Templates</a><a href="#pricing">Pricing</a></nav>
       <nav aria-label="Learn"><b>Learn</b><a href="#how">How it works</a><a href="#funnel">Funnel stages</a><a href="#designers">For designers</a><a href="#faq">FAQ</a></nav>
-      <nav aria-label="Free tools"><b>Free tools</b><a href="/tools/hook-generator">Hook generator</a><a href="/tools/creative-machine">Creative machine</a><a href="/tools/roas-calculator">Break-even ROAS</a><a href="/tools">All free tools</a></nav>
-      <nav aria-label="Company"><b>Company</b><a href="/contact">Contact</a><a href="/privacy">Privacy policy</a><a href="/terms">Terms</a><a href="/refund">Refunds</a></nav>
+      <nav aria-label="Free tools"><b>Free tools</b>${TOOLS.map((t) => `<a href="/tools/${t.slug}">${t.name}</a>`).join("")}<a href="/tools"><b class="ft-all">All free tools →</b></a></nav>
+      <nav aria-label="Company"><b>Company</b><a href="/contact">Contact us</a><a href="/privacy">Privacy policy</a><a href="/terms">Terms of use</a><a href="/refund">Cancellation &amp; refunds</a></nav>
     </div>
     <div class="word" id="word" aria-hidden="true">${"burrow".split("").map((c, i) => `<b style="--i:${i}">${c}</b>`).join("")}<b class="dot" style="--i:6">.</b></div>
     <div class="ground" aria-hidden="true"><div class="hopper"><div class="hop">${HOPPER}</div></div></div>
-    <div class="ft-bottom"><span>© 2026 burrow. All rights reserved.</span><span>Brands in the example ads are made up.</span></div>
+    <div class="ft-bottom"><span>© 2026 burrow Private Limited, Mumbai. All rights reserved.</span><span>Brands in the example ads are made up.</span></div>
   </div>
 </footer>
 </div>`;

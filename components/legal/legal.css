@@ -1,12 +1,28 @@
-.lg{min-height:100vh;background:#fff;color:#121214;font:16px/1.7 Inter,system-ui,sans-serif;display:flex;flex-direction:column}
+/* Policy pages: a side menu of policies, then a readable column. Tokens and fonts from app/site.css. */
+html:has(.lg),body:has(.lg){margin:0;background:#fff}
+.lg{min-height:100vh;background:#fff;color:var(--ink);font:16px/1.7 var(--body)}
 .lg a{color:inherit}
-.lg-top{display:flex;justify-content:space-between;align-items:center;padding:20px clamp(18px,4vw,48px);border-bottom:1px solid #EEE}
-.lg-logo{display:inline-flex;align-items:center;gap:8px;font-weight:800;font-size:20px;letter-spacing:-.03em;text-decoration:none}
-.lg-logo span{width:32px;height:32px;border-radius:9px;background:#121214;color:#fff;display:grid;place-items:center}
-.lg-btn{background:#121214;color:#fff!important;text-decoration:none;font-weight:700;font-size:14px;padding:10px 18px;border-radius:999px}
-.lg-body{width:100%;max-width:720px;margin:0 auto;padding:56px 20px 80px;flex:1}
-.lg-body h1{font-size:clamp(34px,5vw,52px);line-height:1;letter-spacing:-.04em;margin:0}
-.lg-body h2{font-size:21px;letter-spacing:-.02em;margin:36px 0 8px}
-.lg-body p,.lg-body li{color:#33333B}
-.lg-up{color:#7A7A85!important;font-size:14px;margin:10px 0 28px}
-.lg-foot{display:flex;flex-wrap:wrap;gap:18px;justify-content:center;padding:28px 20px;border-top:1px solid #EEE;font-size:14px;color:#5B5B66}
+.lg-wrap{max-width:1120px;margin:0 auto;padding:48px clamp(16px,4vw,40px) 80px;display:grid;grid-template-columns:230px minmax(0,1fr);gap:56px;align-items:start}
+.lg-side{position:sticky;top:84px;display:flex;flex-direction:column;gap:2px;font-size:14px}
+.lg-side b{font:800 15px var(--head);margin:0 0 6px}
+.lg-side b.lg-on{margin-top:22px;font:700 12px var(--body);letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+.lg-side a{text-decoration:none;color:var(--mute);padding:5px 10px;border-radius:10px;font-weight:500}
+.lg-side a:hover{background:var(--soft);color:var(--ink)}
+.lg-body{max-width:740px}
+.lg-body h1{font:800 clamp(34px,5vw,52px)/1 var(--head);letter-spacing:-.045em;margin:0}
+.lg-up{color:var(--mute);font-size:14px;margin:12px 0 26px}
+.lg-intro{background:#FFF6D6;border:2px solid var(--ink);border-radius:20px;padding:16px 20px;box-shadow:4px 4px 0 var(--ink);margin-bottom:12px}
+.lg-intro p{margin:0}
+.lg-intro p+p{margin-top:8px}
+.lg-body h2{font:800 22px/1.2 var(--head);letter-spacing:-.025em;margin:40px 0 10px;scroll-margin-top:90px}
+.lg-body h3{font:700 16px var(--body);margin:20px 0 6px}
+.lg-body p,.lg-body li{color:#3A332E}
+.lg-body ul{padding-left:22px;display:flex;flex-direction:column;gap:6px}
+.lg-body a{color:var(--orange);font-weight:600}
+.lg-table{width:100%;border-collapse:collapse;font-size:14px;margin:10px 0}
+.lg-table th,.lg-table td{border:1px solid var(--line);padding:9px 12px;text-align:left;vertical-align:top}
+.lg-table th{background:var(--soft);font-weight:700}
+.lg-card{border:2px solid var(--ink);border-radius:20px;padding:18px 20px;margin:14px 0;box-shadow:3px 3px 0 var(--ink)}
+.lg-card p{margin:0}
+.lg-card p+p{margin-top:6px}
+@media (max-width:860px){.lg-wrap{grid-template-columns:1fr;gap:20px;padding-top:28px}.lg-side{position:static;flex-direction:row;flex-wrap:wrap;gap:6px}.lg-side b,.lg-side b.lg-on,.lg-side b.lg-on~a{display:none}.lg-side a{border:1.5px solid var(--line);border-radius:999px;padding:5px 12px}}

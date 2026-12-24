@@ -940,10 +940,6 @@ export default function ChatMaker() {
             <div className="cm-hello">
               <img className="cm-bunny" src="/burrow-mark.svg" alt="" width={72} height={72} />
               <h1>What are we <em>selling</em> today?</h1>
-              <p>Paste your product link below, or upload a photo. I'll make Meta ads and product photos that look like your brand.</p>
-              <ul className="cm-can" aria-label="What I can make">
-                <li><b>📸</b>Product photos</li><li><b>🎨</b>AI ads</li><li><b>📐</b>{templates.length} ad formats</li>
-              </ul>
             </div>
           )}
           {s.msgs.map((m, i) => (

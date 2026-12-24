@@ -443,7 +443,10 @@ details[open] .plus { transform: rotate(45deg); background: var(--sun); }
 
 /* ───────── footer ───────── */
 .ft { padding: 80px 0 30px; border-top: 2px solid var(--ink); background: #fff; color: var(--ink); position: relative; overflow: hidden; }
-.ft-cols { display: grid; grid-template-columns: minmax(0, 1.4fr) repeat(4, minmax(0, 1fr)); gap: 30px; }
+.ft-cols { display: grid; grid-template-columns: minmax(0, 1.3fr) repeat(5, minmax(0, 1fr)); gap: 30px; }
+.ft nav[aria-label="Free tools"] { display: grid; grid-template-columns: 1fr 1fr; column-gap: 22px; row-gap: 10px; grid-column: span 2; align-content: start; }
+.ft nav[aria-label="Free tools"] > b { grid-column: 1 / -1; }
+.ft .ft-all { font: 700 15px var(--body); color: var(--orange); margin: 0; }
 .ft-brand p { color: var(--mute); max-width: 280px; margin: 14px 0 0; font-size: 15px; }
 .ft nav { display: flex; flex-direction: column; gap: 10px; font-size: 15px; }
 .ft nav b { font: 800 15px var(--head); margin-bottom: 4px; }
