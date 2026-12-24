@@ -1,6 +1,6 @@
 // TOFU formats from the "98 Static Ads" inspiration board: stop the scroll, name the feeling.
 import type { Template } from "./types";
-import { arrow, avatar, br, esc, fit, lines, logo, mix, on, pad, photo, product, search, square, tall } from "./kit";
+import { arrow, avatar, br, esc, fit, fitLine, lines, logo, mix, on, pad, photo, product, search, square, tall } from "./kit";
 import { F, T, botPad, hand, status, tint, topPad } from "./boardkit";
 
 export const boardTofu: Template[] = [
@@ -225,7 +225,7 @@ export const boardTofu: Template[] = [
     render(d, w, h) {
       const t = d.t, B = d.brand;
       return `<div class="ms${d.lang === "hi" ? " hi" : ""}" style="width:${w}px;height:${h}px;background:${B.ink};color:#fff;padding:${topPad(w, h, 60)}px 50px ${botPad(w, h, 60)}px;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden">
-        <div class="fd" style="font-size:250px;line-height:.8;transform:scaleY(1.9) skewX(-8deg);transform-origin:top left;color:${B.second};mix-blend-mode:screen;white-space:nowrap">${esc(t.headline)}</div>
+        <div class="fd" style="font-size:${fitLine(t.headline, w - 130, 250, 0.72)}px;line-height:.8;transform:scaleY(1.9) skewX(-8deg);transform-origin:top left;color:${B.second};mix-blend-mode:screen;white-space:nowrap">${esc(t.headline)}</div>
         <div style="display:grid;place-items:center">${product(d, { w: 460, h: 460, r: 30, bg: "#fff" })}</div>
         <div class="row" style="justify-content:space-between;font:700 40px var(--f-inter,Inter),sans-serif">${esc(t.sub)}${logo(d, 40, "#fff")}</div></div>`;
     },

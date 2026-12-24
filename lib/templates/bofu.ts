@@ -242,8 +242,8 @@ const wanted: Template = {
       <div style="position:absolute;inset:0;background:repeating-linear-gradient(90deg,rgba(0,0,0,.08) 0 2px,transparent 2px 120px)"></div>
       <div class="col" style="position:absolute;left:${(w - pw) / 2}px;top:${top}px;width:${pw}px;height:${ph}px;background:radial-gradient(circle at 50% 40%,#F1E2BE,#D9C08C);transform:rotate(1.5deg);box-shadow:0 30px 60px -30px rgba(0,0,0,.6);padding:${sq ? 40 : 60}px 60px;align-items:center;color:#3B2412;text-align:center;border:3px solid #B8975C">
         <div class="fs" style="font-size:${fitLine(t.title, pw - 120, sq ? 170 : 210, 0.66)}px;font-weight:700;line-height:.85;letter-spacing:.02em;white-space:nowrap">${esc(t.title)}</div>
-        <div style="border:10px solid #3B2412;margin-top:${sq ? 20 : 30}px">${product(d, { w: pw - 260, h: sq ? 360 : T ? 560 : 460, r: 0, fill: true, style: "filter:sepia(.45) contrast(1.05)" })}</div>
-        <div class="fs" style="font-size:${fit(t.reason, sq ? 48 : 56, 40, 36)}px;font-style:italic;margin-top:24px">${esc(t.reason)}</div>
+        <div style="border:10px solid #3B2412;margin-top:${sq ? 20 : 30}px">${product(d, { w: pw - 260, h: sq ? 320 : T ? 560 : 460, r: 0, fill: true, style: "filter:sepia(.45) contrast(1.05)" })}</div>
+        <div class="fs" style="font-size:${fit(t.reason, sq ? 42 : 56, 40, 32)}px;font-style:italic;margin-top:${sq ? 16 : 24}px">${esc(t.reason)}</div>
         <div class="fs" style="font-size:${sq ? 54 : 64}px;font-weight:700;letter-spacing:.1em;margin-top:auto;border-top:3px solid #3B2412;padding-top:16px;width:100%">${esc(t.rewardLabel)}</div>
         <div class="fd" style="font-size:${fit(t.reward, sq ? 120 : 140, 8, 70)}px;color:#A3261B">${esc(t.reward)}</div>
       </div>`);

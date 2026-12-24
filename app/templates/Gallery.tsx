@@ -6,14 +6,22 @@ import Link from "next/link";
 import AdFrame from "@/components/ad/AdFrame";
 import { SiteFooter, SiteNav } from "@/components/site/SiteChrome";
 import { DIMS, GROUPS, STAGES, demoData, renderAd, templateById, templates, type Group, type Lang, type Size, type Stage, type Template } from "@/lib/templates";
+import { DEMO_WORDS, type DemoCat } from "@/lib/templates/demos";
 
 const LOOK: Record<Stage, { emoji: string; short: string; line: string; color: string; tint: string }> = {
   tofu: { emoji: "👀", short: "Stop the scroll", line: "For strangers. Name the pain or the person in one glance.", color: "#FF5A1F", tint: "#FFE7DC" },
   mofu: { emoji: "🤔", short: "Build belief", line: "For the curious. Proof, comparisons, real words.", color: "#7C5CFF", tint: "#ECE6FF" },
   bofu: { emoji: "🛒", short: "Get the sale", line: "For the almost-buyers. A reason to buy today.", color: "#10A35A", tint: "#DDF5E7" },
 };
-const TOWER = [["whatsapp-chat", "receipt", "notes-app", "price-drop", "sticky-note"], ["search-autocomplete", "missing-poster", "stat-hero", "battery", "order-summary"]];
-const SUGGEST = ["chat", "receipt", "review", "poster", "offer"];
+const TOWER = [["upi-success", "nutrition-label", "whatsapp-chat", "wedding-card", "recipe-card", "diary-note", "receipt"], ["cricket-scorecard", "meal-plan", "imessage", "reddit-thread", "boarding-pass", "news-headline", "notes-app"]];
+// Search also finds templates by the kind of brand shown in their preview ("protein", "jewellery", "service")
+const KIND: Record<DemoCat, string> = {
+  skin: "skincare beauty serum", sneaker: "sneakers shoes fashion footwear", soda: "soda drinks beverage", froyo: "dessert ice cream food",
+  protein: "protein whey supplement fitness gym nutrition", plan: "service coaching meal plan nutrition diet course subscription", coffee: "coffee drinks beverage food",
+  jewel: "jewellery jewelry earrings fashion gifting", hair: "haircare hair oil beauty", pet: "pet dog cat food", ghee: "ghee food grocery kitchen",
+  candle: "candle home decor fragrance gifting", buds: "earbuds electronics gadgets tech audio",
+};
+const SUGGEST = ["protein", "service", "jewellery", "chat", "offer"];
 
 export default function Gallery() {
   const [stage, setStage] = useState<Stage | "all">("all");
@@ -25,7 +33,7 @@ export default function Gallery() {
 
   const match = useCallback((t: Template, s: Stage | "all" = stage, g: Group | "all" = group) =>
     (s === "all" || t.stage === s) && (g === "all" || t.group === g) &&
-    (!q.trim() || (t.name + " " + t.why + " " + GROUPS[t.group]).toLowerCase().includes(q.trim().toLowerCase())), [stage, group, q]);
+    (!q.trim() || (t.name + " " + t.why + " " + GROUPS[t.group] + " " + (KIND[DEMO_WORDS[t.id]?.[0] ?? "skin"] || "")).toLowerCase().includes(q.trim().toLowerCase())), [stage, group, q]);
   const list = useMemo(() => STAGES.flatMap((s) => templates.filter((t) => t.stage === s.id && match(t))), [match]);
   const nStage = (s: Stage | "all") => templates.filter((t) => match(t, s, group)).length;
   const nGroup = (g: Group | "all") => templates.filter((t) => match(t, stage, g)).length;
@@ -56,7 +64,7 @@ export default function Gallery() {
         <div className="tg-hero-copy">
           <p className="tg-hand">the swipe file, ready to use</p>
           <h1>{templates.length} ad formats that <em>already sell.</em></h1>
-          <p>Search bars, WhatsApp chats, receipts, “we overstocked” letters. Formats Indian D2C brands run on Meta, drawn in code so your words and prices are always right.</p>
+          <p>UPI screens, WhatsApp chats, cricket scorecards, wedding-card invites, nutrition labels. Formats for every kind of Indian brand, from protein and ghee to jewellery and coaching plans, drawn in code so your words and prices are always right.</p>
           <div className="tg-search">
             <span aria-hidden="true">🔍</span>
             <label className="sr" htmlFor="tg-q">Search formats</label>

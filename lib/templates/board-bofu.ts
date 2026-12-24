@@ -62,7 +62,7 @@ export const boardBofu: Template[] = [
       return `<div class="ms${d.lang === "hi" ? " hi" : ""}" style="width:${w}px;height:${h}px;background:#C69C6D linear-gradient(90deg,rgba(0,0,0,.05) 1px,transparent 1px);background-size:40px 40px;padding:${topPad(w, h, 60)}px 60px ${botPad(w, h, 60)}px;display:flex;flex-direction:column;justify-content:space-between;align-items:center;text-align:center">
         <div style="position:absolute;left:0;right:0;top:46%;height:70px;background:rgba(206,184,140,.8);transform:rotate(-2deg)"></div>
         <div class="fc" style="font-size:${fit(t.headline, 120, 14, 80)}px;font-weight:700;color:#2B1D14;letter-spacing:.06em;border:8px solid #2B1D14;padding:20px 30px">${esc(t.headline)}</div>
-        <div style="position:relative">${product(d, { w: 460, h: 460, r: 10, bg: "#fff", shadow: true, style: "transform:rotate(-3deg);border:14px solid #fff" })}</div>
+        <div style="position:relative">${product(d, { w: h <= w ? 330 : 460, h: h <= w ? 330 : 460, r: 10, bg: "#fff", shadow: true, style: "transform:rotate(-3deg);border:14px solid #fff" })}</div>
         <div class="fd" style="font-size:${fit(t.offer, 92, 20, 54)}px;color:#B3121B;background:#fff;padding:14px 30px;transform:rotate(-2deg)">${esc(t.offer)}</div>
         <div class="fc" style="font-size:38px;font-weight:700;color:#2B1D14">${esc(t.dates)}</div></div>`;
     },

@@ -8,11 +8,20 @@ import { bofu } from "./bofu";
 import { boardTofu } from "./board-tofu";
 import { boardMofu } from "./board-mofu";
 import { boardBofu } from "./board-bofu";
+import { moreTofu, moreMofu, moreBofu } from "./board-more";
+import { newTofu, newMofu, newBofu } from "./board-new";
 import { DEMO_PRODUCTS, DEMO_WORDS, type DemoCat } from "./demos";
 
 export * from "./types";
 // The original formats, then the ones added from the "98 Static Ads" inspiration board
-export const templates: Template[] = [...tofu, ...boardTofu, ...mofu, ...boardMofu, ...bofu, ...boardBofu];
+// Formats from board-more that repeat an idea already here are left out, so every format in the gallery is different
+const REPEATS = new Set(["lifestyle-quiet", "ugc-caption", "warning-headline", "price-compare", "benefit-checklist", "big-discount", "huge-price"]);
+const extra = (list: Template[]) => list.filter((t) => !REPEATS.has(t.id));
+export const templates: Template[] = [
+  ...tofu, ...boardTofu, ...extra(moreTofu), ...newTofu,
+  ...mofu, ...boardMofu, ...extra(moreMofu), ...newMofu,
+  ...bofu, ...boardBofu, ...extra(moreBofu), ...newBofu,
+];
 export const templateById = (id?: string | null) => templates.find((t) => t.id === id) || null;
 
 export const STAGES: { id: Stage; name: string; job: string; tip: string }[] = [

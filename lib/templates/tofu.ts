@@ -234,13 +234,13 @@ const battery: Template = {
       return `<div class="col" style="gap:18px;align-items:center;flex:1">
         <div style="font-size:34px;font-weight:700;color:#fff;opacity:.85;text-align:center">${esc(label)}</div>
         <div class="row" style="gap:0"><div style="width:${sq ? 360 : 400}px;height:${sq ? 170 : 190}px;border:10px solid #fff;border-radius:34px;padding:14px"><div style="height:100%;width:${p}%;background:${col};border-radius:16px"></div></div><div style="width:22px;height:70px;background:#fff;border-radius:0 12px 12px 0"></div></div>
-        <div class="fd" style="font-size:${sq ? 92 : 110}px;color:${col}">${p}%</div></div>`;
+        <div class="fd" style="font-size:${sq ? 92 : tall(w, h) ? 110 : 88}px;color:${col}">${p}%</div></div>`;
     };
     const stack = !sq;
     return root(d, w, h, `background:#141110;padding:${P.t}px ${P.x}px ${P.b}px;display:flex;flex-direction:column;gap:${sq ? 30 : 50}px`, `
       <div class="row" style="justify-content:space-between">${logo(d, 46, "#fff")}</div>
       <div class="fd" style="font-size:${fit(t.headline, sq ? 82 : 96, 26, 56)}px;color:#fff">${esc(t.headline)}</div>
-      <div style="display:flex;flex-direction:${stack ? "column" : "row"};gap:${stack ? 50 : 30}px;flex:1;justify-content:center">${bat(t.lowLabel, t.lowPct, "#FF4D3D")}${bat(t.highLabel, t.highPct, mix(B.primary, "#ffffff", 0.05) === "#141110" ? "#3DDC84" : B.primary)}</div>
+      <div style="display:flex;flex-direction:${stack ? "column" : "row"};gap:${stack ? (tall(w, h) ? 50 : 24) : 30}px;flex:1;min-height:0;justify-content:center">${bat(t.lowLabel, t.lowPct, "#FF4D3D")}${bat(t.highLabel, t.highPct, mix(B.primary, "#ffffff", 0.05) === "#141110" ? "#3DDC84" : B.primary)}</div>
       <div class="row" style="justify-content:center;gap:20px">${product(d, { w: sq ? 120 : 150, h: sq ? 120 : 150, r: 22 })}<b style="color:#fff;font-size:32px">${esc(d.product.name)}</b></div>`);
   },
 };
