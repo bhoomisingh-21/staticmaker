@@ -12,6 +12,7 @@ import { designCopyPrompt, designPrompt, fillPrompt, photoPrompt, planPrompt, ty
 import { dropImage, getImage, putImage } from "@/lib/client/imageStore";
 import { cleanPlan, directorPrompt, type DirectorPlan } from "@/lib/templates/director";
 import { fileToData, proxied, saveAs, shrink } from "@/lib/client/images";
+import { cutout } from "@/lib/client/cutout";
 import { puterJson, puterPhoto } from "@/lib/client/puter";
 import { SHOT_PRESETS, cleanShotPlan, isPhotoAsk, localShotPlan, shotImagePrompt, shotPlanPrompt, type ShotPlan } from "@/lib/photo/shots";
 import type { BrandKit, Product as KitProduct } from "@/lib/maker/brandParse";
@@ -40,6 +41,7 @@ type Session = {
   studio?: string; // set when this chat came from the old Studio (its id there)
   mode?: Mode; // product photos, AI draws the whole ad, or a code template does
   extras?: Record<string, Extras>; // product photo / logo added on top of a format, per format
+  keepBg?: boolean; // they asked for the original photo, with its background
 };
 type Mode = "photo" | "design" | "template";
 type Old = { id: string; title: string; updated: number; thumb?: string };
@@ -114,6 +116,9 @@ export default function ChatMaker() {
   const mixing = useRef(false);   // the next format they pick is mixed into the current one
   const wantLogo = useRef(false); // asked for their logo but we have none: the next upload is probably it
   const [, force] = useState(0);
+  const fitCache = useRef(new Map<string, Extras>()); // where the product photo fits, per size
+  const [cuts, setCuts] = useState<Record<string, string>>({});
+  const [cutAr, setCutAr] = useState<Record<string, number>>({}); // width ÷ height of each cut-out // product photo → the same photo with its plain background removed
 
   const up = useCallback((p: Partial<Session> | ((x: Session) => Partial<Session>)) => setS((x) => ({ ...x, ...(typeof p === "function" ? p(x) : p), at: Date.now() })), []);
   const say = useCallback((m: NewMsg) => { const id = m.id || uid(); setS((x) => ({ ...x, msgs: [...x.msgs.filter((y) => y.id !== id), { ...m, id } as Msg] })); return id; }, []);
@@ -176,14 +181,23 @@ export default function ChatMaker() {
   const tpl = templateById(s.tplId) || templates[0];
   const wordsFor = (x: Template, ss = s) => ss.words[x.id] || fillWords(x, ss.lang, ss.product, ss.brand);
   const t = wordsFor(tpl);
+  // Product photos on a plain studio background are cut out in the browser (no AI), so they sit right on the ad
+  useEffect(() => {
+    const src = s.product.image; if (!src || cuts[src]) return;
+    let live = true;
+    cutout(proxied(src)).then((c) => { if (!c || !live) return; const im = new Image(); im.onload = () => setCutAr((x) => ({ ...x, [src]: im.naturalWidth / Math.max(1, im.naturalHeight) })); im.src = c; setCuts((x) => ({ ...x, [src]: c })); });
+    return () => { live = false; };
+  }, [s.product.image]); // eslint-disable-line react-hooks/exhaustive-deps
+  const cutSrc = !s.keepBg ? cuts[s.product.image] : "";
   const base = useMemo(() => ({
     brand: { ...s.brand, logo: s.showLogo && s.brand.logo ? proxied(s.brand.logo) : undefined },
-    product: { ...s.product, image: proxied(s.product.image) },
+    product: cutSrc ? { ...s.product, image: cutSrc, cut: true } : { ...s.product, image: proxied(s.product.image) },
     photo: s.photo ? proxied(s.photo) : undefined,
-  }), [s.brand, s.showLogo, s.product, s.photo]);
-  const data: AdData = { ...base, t, lang: s.lang };
+  }), [s.brand, s.showLogo, s.product, s.photo, cutSrc]);
+  const zoom = s.extras?.[tpl.id]?.scale;
+  const data: AdData = { ...base, product: zoom ? { ...base.product, scale: zoom } : base.product, t, lang: s.lang };
   const ex = s.extras?.[tpl.id];
-  const html = useMemo(() => addExtras(renderAd(tpl, data, s.size), data, s.size, ex), [tpl, base, t, s.lang, s.size, ex]); // eslint-disable-line react-hooks/exhaustive-deps
+  const html = useMemo(() => { const raw = renderAd(tpl, data, s.size); return addExtras(raw, data, s.size, fitEx(raw, s.size, ex)); }, [tpl, base, t, s.lang, s.size, ex]); // eslint-disable-line react-hooks/exhaustive-deps // eslint-disable-line react-hooks/exhaustive-deps
   const hasProduct = !!(s.product.image || s.product.name);
 
   // ── actions ──
@@ -286,18 +300,30 @@ export default function ChatMaker() {
     const shownHtml = renderAd(tpl, data, s.size);
     const hasPhoto = !!s.product.image, hasLogo = !!s.brand.logo;
     const rules = readAsk(ask);
-    const covers = /\b(hid|hide|hides|hiding|hidden|cover|covers|covering|covered|overlap|overlaps|overlapping|block|blocks|blocking|on top of|cut|chhup|chup)/i.test(ask);
-    if (covers && s.extras?.[tpl.id]?.product && rules.product === undefined) rules.product = { ...s.extras[tpl.id]!.product!, x: undefined, y: undefined, k: undefined, band: undefined };
-    let ext: Extras = { ...(s.extras?.[tpl.id] || {}) };
     const notes: string[] = [];
+    let ext: Extras = { ...(s.extras?.[tpl.id] || {}) };
+    if (rules.cut !== undefined) {
+      const had = !!cuts[s.product.image];
+      up({ keepBg: !rules.cut });
+      if (rules.cut && !had) notes.push("I couldn't cut this photo out cleanly (its background isn't plain). Pick a photo on a plain white background from the thumbnails, or upload one with 📎.");
+      else notes.push(rules.cut ? "Removed the background: your product now sits right on the ad, no white box." : "Brought back the original photo with its background.");
+    }
+    if (rules.grow) {
+      const z = Math.round(Math.min(1.9, Math.max(0.6, (ext.scale || 1) * rules.grow)) * 100) / 100;
+      ext = { ...ext, scale: z };
+      notes.push(z === 1.9 ? "That's as big as it goes in this format." : rules.grow > 1 ? "Made your product bigger." : "Made your product smaller.");
+    }
+    const covers = /\b(hid|hide|hides|hiding|hidden|cover|covers|covering|covered|overlap|overlaps|overlapping|block|blocks|blocking|on top of|chhup|chup)/i.test(ask) && rules.cut === undefined;
+    if (covers && s.extras?.[tpl.id]?.product && rules.product === undefined) rules.product = { ...s.extras[tpl.id]!.product!, x: undefined, y: undefined, k: undefined, band: undefined };
     const said = /\b(top|bottom|left|right|upar|neeche)\b/i.test(ask); // they named a place: use it, else find the emptiest corner
     const placeProduct = (v: Extras["product"]) => {
       if (v === null) { ext.product = null; notes.push("Took the extra product photo off."); return; }
       if (!v) return;
       if (!hasPhoto) { notes.push("I don't have a product photo yet: tap 📎 to upload one."); return; }
       if (shows(shownHtml, base.product.image) && !ext.product && !covers && !/\b(another|second|extra|also|bigger|large)\b/i.test(ask)) { notes.push("Your product photo is already in this format. Say “add a second product photo” if you want one more."); return; }
-      if (!said) v = placeFree(shownHtml, v, ext);
-      ext.product = v; notes.push(v.band ? "This format has no empty space, so I made the ad a little smaller and gave your product photo its own strip at the bottom. Nothing is covered." : `Added your product photo where it doesn't cover any words.`);
+      v = { ...v, pinned: said, x: undefined, y: undefined, k: undefined, band: undefined };
+      const now = said ? v : placeFree(shownHtml, v, ext);
+      ext.product = v; notes.push(now.band ? "This format has no empty space, so I made the ad a little smaller and gave your product photo its own strip at the bottom. Nothing is covered." : `Added your product photo where it doesn't cover any words, in every size.`);
     };
     const placeLogo = (v: Extras["logo"]) => {
       if (v === null) { ext.logo = null; notes.push("Took the logo off."); return; }
@@ -311,7 +337,7 @@ export default function ChatMaker() {
     const bn = s.brand.name.replace(/[^\p{L}\p{N} ]/gu, "").trim();
     const rest = (bn ? ask.replace(new RegExp(bn, "gi"), " ") : ask).replace(/\b(please|pls|also|and|i need|i want|it|to|have|inside|in|the|my|own|real|a|an|use|add|include|put|show|place|with|on|at|of)\b/gi, " ")
       .replace(/\b(product|photo|image|pic|picture|logo|top|bottom|left|right|corner|bigger|smaller|big|small)\b/gi, " ").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-    const needsWriter = !covers && (rest.split(/\s+/).filter((w) => w.length > 2).length >= 2 || (rules.product === undefined && rules.logo === undefined));
+    const needsWriter = !covers && (rest.split(/\s+/).filter((w) => w.length > 2).length >= 2 || (rules.product === undefined && rules.logo === undefined && !rules.grow && rules.cut === undefined));
     let reply = "", words: Words = {}, lang: Lang | "" = "", size: Size | "" = "";
     if (needsWriter && info?.copy) {
       setBusy("copy");
@@ -326,8 +352,8 @@ export default function ChatMaker() {
         if (["en", "hl", "hi"].includes(j.lang) && j.lang !== s.lang) lang = j.lang;
         if (SIZES.includes(j.size) && j.size !== s.size) size = j.size;
         const ok = (c: unknown): Corner | undefined => (CORNERS.includes(c as Corner) ? (c as Corner) : undefined);
-        if (rules.product === undefined && j.product && typeof j.product.show === "boolean") rules.product = j.product.show ? { corner: ok(j.product.corner) || "bottom-right", size: ["s", "m", "l"].includes(j.product.size) ? j.product.size : "m" } : null;
-        if (rules.logo === undefined && j.logo && typeof j.logo.show === "boolean") rules.logo = j.logo.show ? { corner: ok(j.logo.corner) || "top-left" } : null;
+        if (rules.product === undefined && rules.cut === undefined && /\b(product|photo|image|pic)/i.test(ask) && j.product && typeof j.product.show === "boolean") rules.product = j.product.show ? { corner: ok(j.product.corner) || "bottom-right", size: ["s", "m", "l"].includes(j.product.size) ? j.product.size : "m" } : null;
+        if (rules.logo === undefined && /\blogo\b/i.test(ask) && j.logo && typeof j.logo.show === "boolean") rules.logo = j.logo.show ? { corner: ok(j.logo.corner) || "top-left" } : null;
       } catch (e) { unsay(th); notes.push((e as Error).message); }
       setBusy("");
     } else if (needsWriter && !info?.copy) notes.push("I can add photos and logos here, but rewriting words needs the copywriter switched on (Cloudflare or Gemini key). You can still change any line with ✏️ Edit words.");
@@ -336,15 +362,23 @@ export default function ChatMaker() {
     const nt = fillSlots({ ...cur, ...words }, s.product, s.brand);
     const nl = (lang || s.lang) as Lang, nz = (size || s.size) as Size;
     up((x) => ({ words: { ...x.words, [tpl.id]: nt }, edited: { ...x.edited, [tpl.id]: true }, extras: { ...(x.extras || {}), [tpl.id]: ext }, lang: nl, size: nz }));
-    const changed = Object.keys(words).length || lang || size || JSON.stringify(ext) !== JSON.stringify(s.extras?.[tpl.id] || {});
+    const changed = Object.keys(words).length || lang || size || rules.cut !== undefined || JSON.stringify(ext) !== JSON.stringify(s.extras?.[tpl.id] || {});
     const text = [reply, ...notes].filter(Boolean).join(" ") || (changed ? "Done." : "I wasn't sure what to change there. Try saying it another way, like “make the headline shorter”.");
     if (changed) say({ role: "bot", kind: "ad", tplId: tpl.id, t: nt, lang: nl, size: nz, photo: s.photo || undefined, ex: ext, text });
     else say({ role: "bot", kind: "text", text });
   }
   // Draws the ad off-screen and finds a spot for the product photo that covers NO words.
   // Tries the asked size, then smaller; with no free spot at all, the photo gets its own strip (band) instead.
-  function placeFree(adHtml: string, v: NonNullable<Extras["product"]>, ex: Extras): NonNullable<Extras["product"]> {
-    const [w, h] = DIMS[s.size];
+  // The product photo's spot is worked out for each size separately (a free spot at 1:1 isn't free at 9:16)
+  function fitEx(adHtml: string, size: Size, e?: Extras): Extras | undefined {
+    if (!e?.product || e.product.pinned || typeof document === "undefined") return e;
+    const key = size + "|" + e.product.size + "|" + (e.logo?.corner || "") + "|" + (cutSrc ? cutAr[s.product.image] || 1 : 0) + "|" + adHtml;
+    let hit = fitCache.current.get(key);
+    if (!hit) { hit = { ...e, product: placeFree(adHtml, e.product, e, size) }; if (fitCache.current.size > 60) fitCache.current.clear(); fitCache.current.set(key, hit); }
+    return hit;
+  }
+  function placeFree(adHtml: string, v: NonNullable<Extras["product"]>, ex: Extras, size: Size = s.size): NonNullable<Extras["product"]> {
+    const [w, h] = DIMS[size];
     const host = document.createElement("div");
     host.style.cssText = `position:fixed;left:-40000px;top:0;width:${w}px;height:${h}px;pointer-events:none`;
     host.innerHTML = adHtml; document.body.appendChild(host);
@@ -362,24 +396,27 @@ export default function ChatMaker() {
       }
       host.querySelectorAll("img").forEach((im) => { const r = im.getBoundingClientRect(); if (r.width > 40) pics.push(r); });
     } finally { host.remove(); }
-    const overlap = (a: { x: number; y: number; k: number }, r: { left: number; top: number; width: number; height: number }, p: number) => {
-      const x = r.left - R.left, y = r.top - R.top;
-      return Math.max(0, Math.min(a.x + a.k + p, x + r.width) - Math.max(a.x - p, x)) * Math.max(0, Math.min(a.y + a.k + p, y + r.height) - Math.max(a.y - p, y));
+    const overlap = (a: { x: number; y: number; k: number; kh?: number }, r: { left: number; top: number; width: number; height: number }, p: number) => {
+      const x = r.left - R.left, y = r.top - R.top, ah = a.kh ?? a.k;
+      return Math.max(0, Math.min(a.x + a.k + p, x + r.width) - Math.max(a.x - p, x)) * Math.max(0, Math.min(a.y + ah + p, y + r.height) - Math.max(a.y - p, y));
     };
     const tallAd = h > w * 1.5, top = tallAd ? 250 : 30, bottom = tallAd ? 340 : 30;
     const logo = ex.logo ? { left: R.left + (ex.logo.corner.endsWith("left") ? 30 : w - 380), top: R.top + (ex.logo.corner.startsWith("top") ? top : h - bottom - 110), width: 350, height: 110 } : null;
+    // A cut-out has no box, so it can go big; its spot takes the product's real shape (wide, tall or square)
+    const ar = cutSrc ? Math.min(2.4, Math.max(0.42, cutAr[s.product.image] || 1)) : 1;
     const want = { s: 0.22, m: 0.3, l: 0.4 }[v.size];
-    const sizes = [want, 0.26, 0.22, 0.18, 0.15].filter((x, i, a) => x <= want && a.indexOf(x) === i);
+    const sizes = (cutSrc && v.size !== "s" ? [0.5, 0.44, 0.38, want, 0.26, 0.22, 0.18, 0.15] : [want, 0.26, 0.22, 0.18, 0.15]).filter((x, i, a) => (cutSrc || x <= want) && a.indexOf(x) === i);
     for (const f of sizes) {
-      const k = Math.round(f * w); let best: { x: number; y: number; cost: number } | null = null;
-      for (let y = top; y + k <= h - bottom; y += 18) for (let x = 30; x + k <= w - 30; x += 18) {
-        const a = { x, y, k };
+      const side = f * w, kw = Math.round(Math.min(w - 60, side * Math.sqrt(ar))), kh = Math.round(side / Math.sqrt(ar));
+      const k = kw; let best: { x: number; y: number; cost: number } | null = null;
+      for (let y = top; y + kh <= h - bottom; y += 18) for (let x = 30; x + kw <= w - 30; x += 18) {
+        const a = { x, y, k: kw, kh };
         if (words.some((r) => overlap(a, r, 16) > 0)) continue;   // never on top of a word
         if (logo && overlap(a, logo, 10) > 0) continue;
-        const cost = pics.reduce((c, r) => c + overlap(a, r, 0), 0) / (k * k) * 3 + Math.min(x, w - x - k, y, h - y - k) / w + (y < h * 0.3 ? 0.2 : 0); // and not up in the headline area // fewest pictures covered, close to an edge
+        const cost = pics.reduce((c, r) => c + overlap(a, r, 0), 0) / (kw * kh) * 3 + Math.min(x, w - x - k, y, h - y - k) / w + (y < h * 0.3 ? 0.2 : 0); // and not up in the headline area // fewest pictures covered, close to an edge
         if (!best || cost < best.cost) best = { x, y, cost };
       }
-      if (best) return { ...v, x: best.x, y: best.y, k, corner: `${best.y < h / 2 ? "top" : "bottom"}-${best.x < w / 2 ? "left" : "right"}` as Corner, band: undefined };
+      if (best) return { ...v, x: best.x, y: best.y, k, kh, corner: `${best.y < h / 2 ? "top" : "bottom"}-${best.x < w / 2 ? "left" : "right"}` as Corner, band: undefined };
     }
     return { ...v, x: undefined, y: undefined, k: undefined, band: { bg: bg || s.brand.paper } };
   }
@@ -467,7 +504,8 @@ export default function ChatMaker() {
     const host = document.createElement("div");
     host.style.cssText = "position:fixed;left:-30000px;top:0;pointer-events:none";
     const dd = { ...base, photo: ph ? proxied(ph) : undefined, t: words, lang };
-    host.innerHTML = addExtras(renderAd(tt, dd, size), dd, size, ext);
+    const raw = renderAd(tt, dd, size);
+    host.innerHTML = addExtras(raw, dd, size, fitEx(raw, size, ext));
     rootRef.current!.appendChild(host);
     try {
       const node = host.firstElementChild as HTMLElement;
@@ -1007,7 +1045,8 @@ export default function ChatMaker() {
       const sz = m.size || "4:5";
       const [ow, oh] = DIMS[sz];
       const d2 = { ...base, photo: m.photo ? proxied(m.photo) : base.photo, t: m.t, lang: m.lang };
-      const h2 = addExtras(renderAd(x, d2, sz), d2, sz, m.ex);
+      const r2 = renderAd(x, d2, sz);
+      const h2 = addExtras(r2, d2, sz, fitEx(r2, sz, m.ex));
       const width = Math.round(Math.min(liveW * 0.8, 380, (vh * 0.5) * (ow / oh)));
       return (
         <div className="cm-ver">

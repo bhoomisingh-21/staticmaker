@@ -55,12 +55,19 @@ export function product(d: AdData, o: { w: number | string; h: number | string; 
   const blend = !o.fill && isLight(bg) ? "mix-blend-mode:multiply;" : "";
   const box = `width:${W};height:${H};border-radius:${o.r ?? 28}px;background:${bg};overflow:hidden;flex:none;${o.shadow ? "box-shadow:0 30px 60px -30px rgba(0,0,0,.45);" : ""}${o.style || ""}`;
   if (!d.product.image) return `<div style="${box};display:grid;place-items:center">${bottle(d.brand.primary)}</div>`;
-  return `<div style="${box}"><img src="${esc(d.product.image)}" alt="" style="width:100%;height:100%;object-fit:${o.fill ? "cover" : "contain"};${blend}"></div>`;
+  if (d.product.cut) { // cut-out product: no white box, it sits right on the ad with a soft shadow
+    const free = `width:${W};height:${H};flex:none;${(o.style || "").replace(/border[^;]*;?|background[^;]*;?|box-shadow[^;]*;?/g, "")}`;
+    const zoom = d.product.scale && d.product.scale !== 1 ? `transform:scale(${d.product.scale});` : "";
+    return `<div style="${free}"><img src="${esc(d.product.image)}" alt="" style="width:100%;height:100%;object-fit:contain;${zoom}filter:drop-shadow(0 ${o.shadow ? 34 : 22}px ${o.shadow ? 30 : 22}px rgba(0,0,0,.28))"></div>`;
+  }
+  const zoom = d.product.scale && d.product.scale !== 1 ? `transform:scale(${Math.min(1.25, d.product.scale)});transform-origin:center;position:relative;z-index:2;` : ""; // a boxed photo grows less: the box would cover words
+  return `<div style="${box};${zoom}"><img src="${esc(d.product.image)}" alt="" style="width:100%;height:100%;object-fit:${o.fill ? "cover" : "contain"};${blend}"></div>`;
 }
 
 // Lifestyle photo if there is one, else the product photo cropped to fill
 export function photo(d: AdData, style: string) {
   const src = d.photo || d.product.image;
+  if (!d.photo && d.product.cut) return `<div style="${style};background:radial-gradient(circle at 50% 45%, ${mix(d.brand.second, "#ffffff", 0.55)}, ${mix(d.brand.second, d.brand.primary, 0.25)});display:grid;place-items:center"><img src="${esc(src)}" alt="" style="width:78%;height:78%;object-fit:contain;filter:drop-shadow(0 30px 30px rgba(0,0,0,.3))"></div>`;
   if (!src) return `<div style="${style};background:${mix(d.brand.primary, "#ffffff", 0.6)};display:grid;place-items:center">${bottle(d.brand.primary)}</div>`;
   return `<img src="${esc(src)}" alt="" style="object-fit:cover;${style}">`;
 }

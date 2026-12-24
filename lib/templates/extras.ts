@@ -7,8 +7,9 @@ export type Corner = "top-left" | "top-right" | "bottom-left" | "bottom-right";
 export type Extras = {
   // x/y/k: an exact free spot found by measuring the words (pixels in the 1080-wide ad);
   // band: no free spot, so the ad is shrunk a little and the photo gets its own strip at the bottom
-  product?: { corner: Corner; size: "s" | "m" | "l"; x?: number; y?: number; k?: number; band?: { bg: string } } | null;
+  product?: { corner: Corner; size: "s" | "m" | "l"; pinned?: boolean; x?: number; y?: number; k?: number; kh?: number; band?: { bg: string } } | null; // pinned: they named the corner
   logo?: { corner: Corner } | null;
+  scale?: number; // "make the product bigger": the format's own product photo, scaled (1 = as designed)
 };
 export const CORNERS: Corner[] = ["top-left", "top-right", "bottom-left", "bottom-right"];
 const DIM: Record<Size, [number, number]> = { "1:1": [1080, 1080], "4:5": [1080, 1350], "9:16": [1080, 1920] };
@@ -36,14 +37,16 @@ export function addExtras(html: string, d: AdData, size: Size, ex?: Extras | nul
     return `<div style="position:relative;width:${w}px;height:${h}px;overflow:hidden;background:${bg}">
       <div style="position:absolute;left:${(w - sw) / 2}px;top:0;width:${w}px;height:${h}px;transform:scale(${f});transform-origin:top left;border-radius:0 0 24px 24px;overflow:hidden">${html}</div>
       <div style="position:absolute;left:0;right:0;bottom:${safe}px;height:${bandH - safe}px;display:flex;align-items:center;justify-content:center;gap:28px;padding:0 50px">
-        <div style="width:${ph}px;height:${ph}px;background:#fff;border-radius:22px;padding:10px;box-shadow:0 14px 30px -16px rgba(0,0,0,.4);flex:none"><img src="${esc(d.product.image)}" alt="" style="width:100%;height:100%;object-fit:contain;mix-blend-mode:multiply"></div>
+        <div style="width:${ph}px;height:${ph}px;flex:none;${d.product.cut ? "" : "background:#fff;border-radius:22px;padding:10px;box-shadow:0 14px 30px -16px rgba(0,0,0,.4)"}"><img src="${esc(d.product.image)}" alt="" style="width:100%;height:100%;object-fit:contain;${d.product.cut ? "filter:drop-shadow(0 16px 16px rgba(0,0,0,.3))" : "mix-blend-mode:multiply"}"></div>
         <div style="font:800 ${Math.round(ph * 0.2)}px/1.15 var(--f-inter,Inter),Inter,sans-serif;color:${ink};max-width:${w - ph - 180}px">${esc(d.product.name)}${price ? `<div style="font-size:${Math.round(ph * 0.24)}px;margin-top:8px">${price}</div>` : ""}</div></div>${logo}</div>`;
   }
   if (P && d.product.image) {
-    const k = P.k || { s: 0.22, m: 0.3, l: 0.4 }[P.size] * w;
+    const k = P.k || { s: 0.22, m: 0.3, l: 0.4 }[P.size] * w, kh = P.kh || k;
     const tilt = P.corner.endsWith("left") ? -3 : 3;
     const where = P.x !== undefined && P.y !== undefined ? `left:${P.x}px;top:${P.y}px` : at(P.corner, w, h);
-    over += `<div style="position:absolute;${where};width:${k}px;height:${k}px;background:#fff;border-radius:${Math.round(k * 0.1)}px;padding:${Math.round(k * 0.05)}px;box-shadow:0 24px 50px -18px rgba(0,0,0,.45);transform:rotate(${tilt}deg);z-index:50"><img src="${esc(d.product.image)}" alt="" style="width:100%;height:100%;object-fit:contain;mix-blend-mode:multiply"></div>`;
+    over += d.product.cut
+      ? `<div style="position:absolute;${where};width:${k}px;height:${kh}px;z-index:50"><img src="${esc(d.product.image)}" alt="" style="width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 22px 22px rgba(0,0,0,.3))"></div>`
+      : `<div style="position:absolute;${where};width:${k}px;height:${k}px;background:#fff;border-radius:${Math.round(k * 0.1)}px;padding:${Math.round(k * 0.05)}px;box-shadow:0 24px 50px -18px rgba(0,0,0,.45);transform:rotate(${tilt}deg);z-index:50"><img src="${esc(d.product.image)}" alt="" style="width:100%;height:100%;object-fit:contain;mix-blend-mode:multiply"></div>`;
   }
   if (ex.logo) {
     const inner = d.brand.logo
@@ -55,8 +58,8 @@ export function addExtras(html: string, d: AdData, size: Size, ex?: Extras | nul
 }
 
 // Rule-based reading of the common asks, so they work the same every time (even with no AI)
-export function readAsk(text: string): { product?: Extras["product"] | "keep"; logo?: Extras["logo"] | "keep" } {
-  const low = text.toLowerCase();
+export function readAsk(text: string): { product?: Extras["product"] | "keep"; logo?: Extras["logo"] | "keep"; cut?: boolean; grow?: number } {
+  const low = text.toLowerCase().replace(/[’']/g, "");
   const corner = (fallback: Corner): Corner => {
     const top = /\b(top|upar|above|header)\b/.test(low), bottom = /\b(bottom|neeche|below|footer)\b/.test(low);
     const left = /\b(left|baaye|baayein)\b/.test(low), right = /\b(right|daaye|daayein)\b/.test(low);
@@ -65,11 +68,21 @@ export function readAsk(text: string): { product?: Extras["product"] | "keep"; l
     return `${v}-${hz}` as Corner;
   };
   const out: ReturnType<typeof readAsk> = {};
-  const prod = /\b(product|item|bottle|jar|pack)\s*(photo|image|pic|picture|shot|img)\b|\b(show|add|include|put|use|place)\b[^.]{0,30}\b(product|my product)\b|\bproduct (in|inside|on) (it|the ad)\b/.test(low);
-  const noProd = /\b(remove|hide|without|no|delete)\b[^.]{0,20}\bproduct\b/.test(low);
+  // "don't include the white bg", "remove the background", "only the product": cut the product out
+  const bgWord = /\b(white|grey|gray|plain)?\s*(bg|background|backdrop|box)\b/;
+  if ((/\b(remove|no|without|dont|do not|hata|hatao|cut|transparent|only the)\b/.test(low) && bgWord.test(low)) || /\bcut ?out\b/.test(low)) out.cut = true;
+  if (/\b(keep|bring back|original|restore)\b[^.]{0,30}\b(bg|background|photo|image)\b/.test(low)) out.cut = false;
+  if (out.cut !== undefined) return out; // a background ask is never a request to add another photo
+  // "make the product bigger / smaller" (the one already in the format)
+  const bigger = /\b(product|it|photo|image|item)s?\b[^.]{0,24}\b(bigger|larger|big|large|zoom|huge)\b|\b(bigger|larger|enlarge|zoom in on)\b[^.]{0,16}\bproduct/.test(low);
+  const smaller = /\b(product|it|photo|image|item)s?\b[^.]{0,24}\b(smaller|small|tiny|less big)\b|\b(smaller|shrink)\b[^.]{0,16}\bproduct/.test(low);
+  if ((bigger || smaller) && !/\b(add|include|put|place|show)\b/.test(low)) { out.grow = bigger ? 1.3 : 1 / 1.3; return out; }
+  const neg = (w: string) => new RegExp(`\\b(remove|hide|without|no|delete|dont|do not|not)\\b[^.]{0,20}\\b${w}`).test(low);
+  const prod = /\b(product|item|bottle|jar|pack)\s*(photo|image|pic|picture|shot|img)\b|\b(show|add|include|put|place)\b[^.]{0,16}\b(product|my product)\b|\bproduct (in|inside|on) (it|the ad)\b/.test(low);
+  const noProd = neg("product (photo|image|pic)") || /\b(remove|delete|hide)\b[^.]{0,20}\b(extra|second|other) (product|photo)/.test(low);
   if (noProd) out.product = null;
-  else if (prod) out.product = { corner: corner("bottom-right"), size: /\b(big|bigger|large|larger|huge)\b/.test(low) ? "l" : /\b(small|smaller|tiny)\b/.test(low) ? "s" : "m" };
-  const noLogo = /\b(remove|hide|without|no|delete)\b[^.]{0,20}\blogo\b/.test(low);
+  else if (prod) out.product = { corner: corner("bottom-right"), pinned: /\b(top|bottom|left|right|upar|neeche)\b/.test(low), size: /\b(big|bigger|large|larger|huge)\b/.test(low) ? "l" : /\b(small|smaller|tiny)\b/.test(low) ? "s" : "m" };
+  const noLogo = neg("logo");
   if (noLogo) out.logo = null;
   else if (/\blogo\b/.test(low)) out.logo = { corner: corner("top-left") };
   return out;

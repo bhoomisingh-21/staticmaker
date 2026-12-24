@@ -26,6 +26,8 @@ export type Brand = {
 export type Product = {
   name: string;
   image: string;      // product photo the browser can draw (already proxied or a data: URL)
+  cut?: boolean;      // the image is a cut-out (transparent background): draw it with no box behind it
+  scale?: number;     // drawn bigger/smaller than the format designed it (asked for in chat)
   price?: number | null;
   was?: number | null; // MRP / compare-at price, only if higher than price
 };
