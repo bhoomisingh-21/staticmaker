@@ -132,7 +132,7 @@ export default function Gallery() {
                 </button>
                 <div className="tg-name">
                   <span><b>{t.name}</b><small>{GROUPS[t.group]}</small></span>
-                  <Link href={`/make?t=${t.id}`} className="tg-use">Use</Link>
+                  <Link href={`/make?t=${t.id}`} className="tg-use">Use this</Link>
                 </div>
               </article>
             ))}
@@ -184,7 +184,7 @@ function Preview({ id, lang, list, onClose, onGo }: { id: string; lang: Lang; li
           <p>{t.why}</p>
           <h3>Best for</h3>
           <p>{STAGES.find((s) => s.id === t.stage)?.tip}</p>
-          <Link className="tg-btn" href={`/make?t=${t.id}`}>Use this format →</Link>
+          <Link className="tg-btn" href={`/make?t=${t.id}`}>Make this with my product →</Link>
           <p className="tg-fine">Opens in burrow with your product, price and brand colours.</p>
           {list.length > 1 && <div className="tg-nav2"><button onClick={() => onGo(prev.id)}>← {prev.name}</button><button onClick={() => onGo(next.id)}>{next.name} →</button></div>}
         </div>

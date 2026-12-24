@@ -26,6 +26,7 @@ export function fillPrompt(tpl: Template, i: FillIn): string {
 
 TEMPLATE: "${tpl.name}" (${tpl.stage.toUpperCase()}). Why it works: ${tpl.why}
 Keep the format's device intact (e.g. a search autocomplete must read like real searches; a chat must read like real friends texting; a letter must sound like a person).
+REPLICATE the example: same idea, same structure, same rhythm and joke, line for line. Only change what it is about, so it fits THIS product and the problem it solves for its buyer. Never leave words about the example's product (a different product) in your answer.
 BRAND: ${i.brand.name}${i.brand.site ? ` (${i.brand.site})` : ""}${i.brand.tone?.length ? ` · tone: ${i.brand.tone.join(", ")}` : ""}${i.brand.voiceLine ? ` · how they write: "${i.brand.voiceLine}"` : ""}
 PRODUCT: ${p.name}${price}${p.about ? ` · about: ${p.about}` : ""}
 ${i.idea ? `THE USER'S IDEA (follow it): ${i.idea}\n` : ""}LANGUAGE: ${LANG[i.lang]}

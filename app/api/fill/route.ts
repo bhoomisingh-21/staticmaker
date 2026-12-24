@@ -1,7 +1,7 @@
-// POST /api/fill → a template's words rewritten for the user's product (Gemini text; a free key works).
-// Without GEMINI_API_KEY it answers 501 and the editor uses Puter's free chat in the browser instead.
+// POST /api/fill → a template's words rewritten for the user's product: Cloudflare Workers AI text, else Gemini.
+// With neither key it answers 501 and the editor uses Puter's free chat in the browser instead.
 import { NextResponse } from "next/server";
-import { geminiJsonStrict, hasGemini } from "@/lib/ai/text";
+import { copyJsonStrict, hasCopywriter } from "@/lib/ai/text";
 import { templateById } from "@/lib/templates";
 import { fillPrompt } from "@/lib/templates/prompts";
 import { guard } from "@/lib/maker/serverInputs";
@@ -11,7 +11,7 @@ export const maxDuration = 60;
 
 export async function POST(req: Request) {
   const no = guard(req); if (no) return NextResponse.json({ error: no }, { status: 403 });
-  if (!hasGemini()) return NextResponse.json({ error: "no-key" }, { status: 501 });
+  if (!hasCopywriter()) return NextResponse.json({ error: "no-key" }, { status: 501 });
   const b = await req.json().catch(() => ({}));
   const tpl = templateById(b.template);
   if (!tpl) return NextResponse.json({ error: "Unknown template." }, { status: 400 });
@@ -25,7 +25,7 @@ export async function POST(req: Request) {
     idea: String(b.idea || "").slice(0, 400),
   });
   let out: Record<string, string>;
-  try { out = await geminiJsonStrict<Record<string, string>>(prompt, schema); }
+  try { out = await copyJsonStrict<Record<string, string>>(prompt, schema); }
   catch (e) { return NextResponse.json({ error: (e as Error).message }, { status: 502 }); }
   const t = Object.fromEntries(tpl.fields.map((f) => [f.key, String(out[f.key] ?? "").slice(0, 600)]));
   return NextResponse.json({ t });

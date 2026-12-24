@@ -10,6 +10,7 @@ import { boardMofu } from "./board-mofu";
 import { boardBofu } from "./board-bofu";
 import { moreTofu, moreMofu, moreBofu } from "./board-more";
 import { newTofu, newMofu, newBofu } from "./board-new";
+import { extraTofu, extraMofu, extraBofu } from "./board-extra";
 import { DEMO_PRODUCTS, DEMO_WORDS, type DemoCat } from "./demos";
 
 export * from "./types";
@@ -18,9 +19,9 @@ export * from "./types";
 const REPEATS = new Set(["lifestyle-quiet", "ugc-caption", "warning-headline", "price-compare", "benefit-checklist", "big-discount", "huge-price"]);
 const extra = (list: Template[]) => list.filter((t) => !REPEATS.has(t.id));
 export const templates: Template[] = [
-  ...tofu, ...boardTofu, ...extra(moreTofu), ...newTofu,
-  ...mofu, ...boardMofu, ...extra(moreMofu), ...newMofu,
-  ...bofu, ...boardBofu, ...extra(moreBofu), ...newBofu,
+  ...tofu, ...boardTofu, ...extra(moreTofu), ...newTofu, ...extraTofu,
+  ...mofu, ...boardMofu, ...extra(moreMofu), ...newMofu, ...extraMofu,
+  ...bofu, ...boardBofu, ...extra(moreBofu), ...newBofu, ...extraBofu,
 ];
 export const templateById = (id?: string | null) => templates.find((t) => t.id === id) || null;
 
@@ -54,12 +55,16 @@ export const demoPhoto = "/images/hero-studio.jpg";
 // Sample words with {product} {brand} {price} {was} {off} {site} filled in
 export function fillWords(tpl: Template, lang: Lang, p: Product, b: Brand): Record<string, string> {
   const base = (lang === "en" ? tpl.sample.en : tpl.sample.hl) || tpl.sample.en;
+  return fillSlots(base, p, b);
+}
+// {product} {brand} {price} {was} {off} {site} → the real values (also used on AI-written words)
+export function fillSlots(words: Record<string, string>, p: Product, b: Brand): Record<string, string> {
   const site = b.site || b.name.toLowerCase().replace(/[^a-z0-9]+/g, "") + ".in";
   const pct = off(p.price, p.was);
-  const sub = (s: string) => s
-    .replace(/\{product\}/g, p.name || "our product").replace(/\{brand\}/g, b.name || "us").replace(/\{site\}/g, site)
-    .replace(/\{price\}/g, rupee(p.price) || "₹499").replace(/\{was\}/g, rupee(p.was) || "₹799").replace(/\{off\}/g, String(pct || 30));
-  return Object.fromEntries(Object.entries(base).map(([k, v]) => [k, sub(v)]));
+  const sub = (s: string) => String(s ?? "")
+    .replace(/\{product\}/gi, p.name || "our product").replace(/\{brand\}/gi, b.name || "us").replace(/\{site\}/gi, site)
+    .replace(/\{price\}/gi, rupee(p.price) || "₹499").replace(/\{was\}/gi, rupee(p.was) || "₹799").replace(/\{off\}/gi, String(pct || 30));
+  return Object.fromEntries(Object.entries(words).map(([k, v]) => [k, sub(v)]));
 }
 
 export function renderAd(tpl: Template, d: AdData, size: Size): string {

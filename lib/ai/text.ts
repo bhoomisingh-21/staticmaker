@@ -53,3 +53,46 @@ export async function geminiJsonParts<T>(parts: object[], schema: object): Promi
   const j = await r.json();
   try { return JSON.parse(j.candidates[0].content.parts[0].text) as T; } catch { return null; }
 }
+
+// ── Cloudflare Workers AI text (the same account as the free FLUX photos) ──
+// Writes template words for the person's product. Uses CLOUDFLARE_ACCOUNT_ID + CLOUDFLARE_API_TOKEN.
+const CF_TEXT = process.env.CLOUDFLARE_TEXT_MODEL || "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
+export const hasCloudflareText = () => !!(process.env.CLOUDFLARE_ACCOUNT_ID && process.env.CLOUDFLARE_API_TOKEN);
+export const hasCopywriter = () => hasCloudflareText() || hasGemini();
+
+// Gemini's schema uses "STRING"/"OBJECT"; JSON Schema wants lowercase
+const lowSchema = (s: unknown): unknown => Array.isArray(s) ? s.map(lowSchema) : s && typeof s === "object"
+  ? Object.fromEntries(Object.entries(s as Record<string, unknown>).map(([k, v]) => [k, k === "type" && typeof v === "string" ? v.toLowerCase() : lowSchema(v)]))
+  : s;
+const firstJson = (txt: string) => { const a = txt.indexOf("{"), b = txt.lastIndexOf("}"); return a >= 0 && b > a ? JSON.parse(txt.slice(a, b + 1)) : null; };
+
+export async function cloudflareJsonStrict<T>(prompt: string, schema: object, temperature = 0.8): Promise<T> {
+  const acc = process.env.CLOUDFLARE_ACCOUNT_ID, tok = process.env.CLOUDFLARE_API_TOKEN;
+  if (!acc || !tok) throw new Error("no-key");
+  const url = `${process.env.CLOUDFLARE_API_BASE || "https://api.cloudflare.com"}/client/v4/accounts/${acc}/ai/run/${CF_TEXT}`;
+  const body = (json: boolean) => JSON.stringify({
+    messages: [{ role: "system", content: "You are a sharp Indian D2C ad copywriter. Reply with one JSON object only, no other text." }, { role: "user", content: prompt }],
+    max_tokens: 1400, temperature,
+    ...(json ? { response_format: { type: "json_schema", json_schema: lowSchema(schema) } } : {}),
+  });
+  let last = "";
+  for (const json of [true, false]) { // some models reject response_format: retry with plain text and read the JSON out of it
+    const r = await fetch(url, { method: "POST", headers: { Authorization: "Bearer " + tok, "Content-Type": "application/json" }, body: body(json) }).catch(() => null);
+    if (!r) { last = "network"; continue; }
+    if (r.status === 401 || r.status === 403) throw new Error("Cloudflare refused the key. Check CLOUDFLARE_API_TOKEN has Workers AI access.");
+    if (!r.ok) { last = String(r.status); continue; }
+    const j = await r.json().catch(() => null);
+    const res = j?.result?.response;
+    try { const out = typeof res === "string" ? firstJson(res) : res; if (out && typeof out === "object") return out as T; } catch { /* try again */ }
+    last = "empty";
+  }
+  throw new Error(last === "429" ? "Too many ads at once. Try again in a minute." : "The copywriter didn't answer. Try again in a moment.");
+}
+
+// Cloudflare first (what the person asked for), Gemini if Cloudflare isn't set up or fails
+export async function copyJsonStrict<T>(prompt: string, schema: object, temperature = 0.8): Promise<T> {
+  let err: Error | null = null;
+  if (hasCloudflareText()) { try { return await cloudflareJsonStrict<T>(prompt, schema, temperature); } catch (e) { err = e as Error; } }
+  if (hasGemini()) return geminiJsonStrict<T>(prompt, schema, temperature);
+  throw err || new Error("no-key");
+}

@@ -136,6 +136,10 @@ export const DEMO_WORDS: Record<string, [DemoCat, W?]> = {
   "three-reasons": ["candle", { title: "3 reasons people switch to {product}", reasons: "Clean soy wax, no black soot\nA real sandalwood and mogra scent, not a perfume spray\nBurns for 40 hours, so it lasts the month" }],
   "bin-it": ["candle", { title: "my home, after 3 weeks", bin: "room spray that smells like a mall\nsooty paraffin candles\nincense that gives me a headache", keep: "just {product}" }],
 
+  // ── the newest formats ──
+  "mascot-poster": ["protein"], horoscope: ["coffee"], iceberg: ["ghee"], "flavour-lineup": ["candle"], "one-star-twist": ["coffee"],
+  "whats-in-the-box": ["protein"], "lab-report": ["ghee", { lab: "Independent food testing lab, Ahmedabad" }], "faq-objections": ["hair"], "pincode-check": ["sneaker", { perks: "Cash on delivery available\nFree size exchange\n19,000+ pincodes across India" }], "coupon-cutout": ["candle"],
+
   // ── earbuds ──
   "youtube-review": ["buds"], "upi-success": ["buds"], "spin-wheel": ["buds"], "warehouse-sale": ["buds"], "lock-screen": ["buds"], "price-drop": ["buds"],
   "boarding-pass": ["buds", { from: "NSY | Noisy commute", to: "QT | Quiet", flight: "ANC 40DB", date: "Every metro ride", note: "Your ticket: {product} · {price}" }],
