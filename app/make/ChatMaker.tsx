@@ -7,6 +7,7 @@ import Link from "next/link";
 import { getFontEmbedCSS, toPng } from "html-to-image";
 import AdFrame from "@/components/ad/AdFrame";
 import { DIMS, STAGES, fillSlots, fillWords, renderAd, templateById, templates, type AdData, type Brand, type Lang, type Product, type Size, type Stage, type Template } from "@/lib/templates";
+import { addExtras, readAsk, shows, CORNERS, type Corner, type Extras } from "@/lib/templates/extras";
 import { designCopyPrompt, designPrompt, fillPrompt, photoPrompt, planPrompt, type DesignCopy, type Plan } from "@/lib/templates/prompts";
 import { dropImage, getImage, putImage } from "@/lib/client/imageStore";
 import { cleanPlan, directorPrompt, type DirectorPlan } from "@/lib/templates/director";
@@ -26,7 +27,7 @@ type Msg =
   | { id: string; role: "bot"; kind: "product"; text: string }
   | { id: string; role: "bot"; kind: "kit"; text: string; items: KitProduct[] }
   | { id: string; role: "bot"; kind: "picker"; text: string; stage: Stage | "all"; only?: string[] }
-  | { id: string; role: "bot"; kind: "ad"; text: string; tplId: string; t: Words; lang: Lang; photo?: string; size?: Size }
+  | { id: string; role: "bot"; kind: "ad"; text: string; tplId: string; t: Words; lang: Lang; photo?: string; size?: Size; ex?: Extras }
   | { id: string; role: "bot"; kind: "images"; text: string; imgs: { src: string; label: string }[] } // AI ads from the old Studio
   | { id: string; role: "bot"; kind: "design"; text: string; img: string; aspect: Size; copy: DesignCopy; ask: string; engine: string } // a whole ad drawn by AI
   | { id: string; role: "bot"; kind: "shot"; text: string; img: string; aspect: Size; brief: string; ask: string; engine: string }; // a product photo (no words)
@@ -38,6 +39,7 @@ type Session = {
   photo: string; msgs: Msg[];
   studio?: string; // set when this chat came from the old Studio (its id there)
   mode?: Mode; // product photos, AI draws the whole ad, or a code template does
+  extras?: Record<string, Extras>; // product photo / logo added on top of a format, per format
 };
 type Mode = "photo" | "design" | "template";
 type Old = { id: string; title: string; updated: number; thumb?: string };
@@ -52,14 +54,9 @@ const KEY = "ms-history-v1";
 const USE_HL = "Use headline: ";
 const COPY_REF = "📋 Copy this ad's layout", AS_PRODUCT = "📦 It's my product photo", AS_BG = "🖼️ Use it as the background";
 const ANGLES = ["the problem it solves, with a bold question headline", "a gift or occasion angle, warm and emotional", "the offer and urgency, price-first"];
-// After the first ad in a chosen format: ways to make it better, without changing the format
-const BETTER = ["😂 Funnier", "💎 More premium", "🔥 More urgent", "💛 Warmer", "🇮🇳 In Hinglish", "🔀 Mix with another format", "✍️ My own angle", "📸 Nicer product photo"];
-const TONES: Record<string, string> = {
-  "😂 Funnier": "Make it funnier and more playful, like a meme a friend would share. Keep it about the product.",
-  "💎 More premium": "Make it feel premium and calm: fewer words, confident, no exclamation marks, no discount talk unless it's in the example.",
-  "🔥 More urgent": "Make it more urgent: a reason to buy today, using only the real price and MRP given.",
-  "💛 Warmer": "Make it warmer and more personal, like the founder talking to one customer.",
-};
+const AS_LOGO = "🏷️ It's my logo";
+// Format names that already have quotes (“We messed up” letter) don't get a second pair
+const qn = (n?: string) => { const x = n || "this format"; return /^[“"‘']/.test(x) ? x : `“${x}”`; };
 const GOALS = ["Christmas sale, quirky headline", "Introduce it to new people", "Show why it's better than others", "Push the discount, last few days", "✨ Surprise me", "🗂️ Show me formats", "📸 Product photos (no words)"];
 // Mouse wheel scrolls sideways in the chip and format rows (their scrollbars are hidden)
 const sideways = (e: { currentTarget: HTMLElement; deltaY: number; deltaX: number }) => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) e.currentTarget.scrollLeft += e.deltaY; };
@@ -115,6 +112,7 @@ export default function ChatMaker() {
   const chosen = useRef(templateById(q.get("t"))?.id || ""); // the format they picked in the gallery
   const needName = useRef(false); // uploaded a photo for a chosen format: ask its name before writing
   const mixing = useRef(false);   // the next format they pick is mixed into the current one
+  const wantLogo = useRef(false); // asked for their logo but we have none: the next upload is probably it
   const [, force] = useState(0);
 
   const up = useCallback((p: Partial<Session> | ((x: Session) => Partial<Session>)) => setS((x) => ({ ...x, ...(typeof p === "function" ? p(x) : p), at: Date.now() })), []);
@@ -143,7 +141,7 @@ export default function ChatMaker() {
     if (auto.current) return; auto.current = true;
     const site = q.get("site") || q.get("url");
     if (site) send(site);
-    else if (chosen.current) say({ role: "bot", kind: "text", text: `You picked **“${templateById(chosen.current)?.name}”**. Paste your product link, or tap 📎 to upload a product photo. I\'ll put your product into this exact format and rewrite every line for it.` });
+    else if (chosen.current) say({ role: "bot", kind: "text", text: `You picked **${qn(templateById(chosen.current)?.name)}**. Paste your product link, or tap 📎 to upload a product photo. I\'ll put your product into this exact format and rewrite every line for it.` });
     // From the free hook generator: keep their hook ready in the box
     const hook = (q.get("hook") || "").slice(0, 200);
     if (hook) { setInput(`Use this hook: “${hook}”`); say({ role: "bot", kind: "text", text: `Nice hook. Paste your product link first, then send the hook and I'll build ads around it.` }); }
@@ -184,7 +182,8 @@ export default function ChatMaker() {
     photo: s.photo ? proxied(s.photo) : undefined,
   }), [s.brand, s.showLogo, s.product, s.photo]);
   const data: AdData = { ...base, t, lang: s.lang };
-  const html = useMemo(() => renderAd(tpl, data, s.size), [tpl, base, t, s.lang, s.size]); // eslint-disable-line react-hooks/exhaustive-deps
+  const ex = s.extras?.[tpl.id];
+  const html = useMemo(() => addExtras(renderAd(tpl, data, s.size), data, s.size, ex), [tpl, base, t, s.lang, s.size, ex]); // eslint-disable-line react-hooks/exhaustive-deps
   const hasProduct = !!(s.product.image || s.product.name);
 
   // ── actions ──
@@ -235,12 +234,12 @@ export default function ChatMaker() {
     const x = templateById(id); if (!x) return;
     if (mixing.current && x.id !== tpl.id) { // keep this layout, borrow the other format's angle
       mixing.current = false;
-      say({ role: "user", text: `Mix in “${x.name}”` });
-      writeCopy(`Keep this exact layout, but mix in the angle of the “${x.name}” format: ${x.why}`, s.lang, { tpl });
+      say({ role: "user", text: `Mix in ${qn(x.name)}` });
+      writeCopy(`Keep this exact layout, but mix in the angle of the ${qn(x.name)} format: ${x.why}`, s.lang, { tpl });
       return;
     }
     mixing.current = false;
-    if (echo) say({ role: "user", text: `Let's try “${x.name}”` });
+    if (echo) say({ role: "user", text: `Let's try ${qn(x.name)}` });
     up({ tplId: id });
     // The template's example words are about a sample product: rewrite them for theirs
     if ((s.product.name || s.product.image) && !s.edited[id] && info?.copy) { writeCopy("", s.lang, { tpl: x }); return; }
@@ -253,7 +252,7 @@ export default function ChatMaker() {
     if (!(pr.image || pr.name)) { say({ role: "bot", kind: "text", text: "First tell me which product: paste its link, or tap 📎 to upload a photo." }); return; }
     const cur = s.words[tp.id] && !o.product ? s.words[tp.id] : fillWords(tp, lang, pr, br);
     setBusy("copy");
-    const th = say({ role: "bot", kind: "thinking", text: o.first ? `Writing your first ad as a “${tp.name}”…` : idea ? `Rewriting it: “${idea}”…` : "Writing it for your product…" });
+    const th = say({ role: "bot", kind: "thinking", text: o.first ? `Writing your first ad as a ${qn(tp.name)}…` : idea ? `Rewriting it: “${idea}”…` : "Writing it for your product…" });
     const payload = { template: tp.id, product: { name: pr.name || "our product", price: pr.price, was: pr.was, about: ab }, brand: { name: br.name, site: br.site, ...s.tone }, lang, current: cur, idea };
     try {
       let out: Words | null = null;
@@ -272,7 +271,7 @@ export default function ChatMaker() {
       up((x) => ({ tplId: tp.id, words: { ...x.words, [tp.id]: nt }, edited: { ...x.edited, [tp.id]: true } }));
       const brackets = /\[/.test(Object.values(nt).join(" "));
       say({ role: "bot", kind: "ad", tplId: tp.id, t: nt, lang, photo: s.photo || undefined, text: o.first ? firstLine(tp) + (brackets ? " Fill anything in [brackets] with your real details." : "") : brackets ? "Written for your product. Replace anything in [brackets] with your real details with ✏️ Edit words." : "Written for your product. Edit any line with ✏️ Edit words, or just tell me what to change." });
-      if (o.first && chosen.current) say({ role: "bot", kind: "text", text: "Want it even better? Change the tone, mix in a second format, or tell me your own angle:", chips: BETTER });
+      if (o.first) say({ role: "bot", kind: "text", text: "Want to change anything? Just type it below, in your own words. For example: **“add my product photo”**, **“use my logo at the top”**, **“make the headline funnier”** or **“make it about Diwali gifting”**." });
     } catch (e) {
       unsay(th);
       if (o.first) say({ role: "bot", kind: "ad", tplId: tp.id, t: cur, lang, text: firstLine(tp) });
@@ -280,7 +279,102 @@ export default function ChatMaker() {
     }
     setBusy("");
   }
-  const firstLine = (tp: Template) => chosen.current === tp.id ? `Here's your product in the “${tp.name}” format, every line written for it.` : `Here's a first ad, as a “${tp.name}”. Tell me what to change, or tap “Another format” to try a different look.`;
+  // One change to the ad on screen, in their words. Photo and logo asks are read by rules (always the same result);
+  // everything else (words, tone, angle, language) goes to the copywriter, which returns only what changes.
+  async function editAd(ask: string) {
+    const cur = { ...t };
+    const shownHtml = renderAd(tpl, data, s.size);
+    const hasPhoto = !!s.product.image, hasLogo = !!s.brand.logo;
+    const rules = readAsk(ask);
+    let ext: Extras = { ...(s.extras?.[tpl.id] || {}) };
+    const notes: string[] = [];
+    const said = /\b(top|bottom|left|right|upar|neeche)\b/i.test(ask); // they named a place: use it, else find the emptiest corner
+    const placeProduct = (v: Extras["product"]) => {
+      if (v === null) { ext.product = null; notes.push("Took the extra product photo off."); return; }
+      if (!v) return;
+      if (!hasPhoto) { notes.push("I don't have a product photo yet: tap 📎 to upload one."); return; }
+      if (shows(shownHtml, base.product.image) && !ext.product && !/\b(another|second|extra|also|bigger|large)\b/i.test(ask)) { notes.push("Your product photo is already in this format. Say “add a second product photo” if you want one more."); return; }
+      if (!said) v = { ...v, corner: emptiest(shownHtml, ext.logo?.corner) };
+      ext.product = v; notes.push(`Added your product photo (${v.corner.replace("-", " ")}).`);
+    };
+    const placeLogo = (v: Extras["logo"]) => {
+      if (v === null) { ext.logo = null; notes.push("Took the logo off."); return; }
+      if (!v) return;
+      if (hasLogo && s.showLogo && shows(shownHtml, base.brand.logo) && !ext.logo) { notes.push("Your logo is already in this format."); return; }
+      if (!hasLogo) { wantLogo.current = true; notes.push(`I couldn't find your logo on ${s.brand.site || "your site"}. Tap 📎 and upload it, and I'll put it on.`); return; }
+      if (!said) v = { ...v, corner: emptiest(shownHtml, ext.product?.corner, true) };
+      ext.logo = v; notes.push(`Added your ${s.brand.name} logo (${v.corner.replace("-", " ")}).`);
+    };
+    // Is there more to it than the photo/logo bit? ("add my logo and make it funnier")
+    const bn = s.brand.name.replace(/[^\p{L}\p{N} ]/gu, "").trim();
+    const rest = (bn ? ask.replace(new RegExp(bn, "gi"), " ") : ask).replace(/\b(please|pls|also|and|i need|i want|it|to|have|inside|in|the|my|own|real|a|an|use|add|include|put|show|place|with|on|at|of)\b/gi, " ")
+      .replace(/\b(product|photo|image|pic|picture|logo|top|bottom|left|right|corner|bigger|smaller|big|small)\b/gi, " ").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+    const needsWriter = rest.split(/\s+/).filter((w) => w.length > 2).length >= 2 || (rules.product === undefined && rules.logo === undefined);
+    let reply = "", words: Words = {}, lang: Lang | "" = "", size: Size | "" = "";
+    if (needsWriter && info?.copy) {
+      setBusy("copy");
+      const th = say({ role: "bot", kind: "thinking", text: `Changing it: “${ask.slice(0, 80)}”…` });
+      try {
+        const r = await fetch("/api/edit", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
+          template: tpl.id, ask, current: cur, lang: s.lang, product: { name: s.product.name, price: s.product.price, was: s.product.was, about: s.about }, brand: { name: s.brand.name },
+          hasPhoto, photoShown: shows(shownHtml, base.product.image) || !!ext.product, hasLogo, logoShown: !!ext.logo || shows(shownHtml, base.brand.logo) }) });
+        const j = await r.json(); unsay(th);
+        if (!r.ok) throw new Error(j.error || "Couldn't change it this time.");
+        reply = j.reply || ""; words = j.words || {};
+        if (["en", "hl", "hi"].includes(j.lang) && j.lang !== s.lang) lang = j.lang;
+        if (SIZES.includes(j.size) && j.size !== s.size) size = j.size;
+        const ok = (c: unknown): Corner | undefined => (CORNERS.includes(c as Corner) ? (c as Corner) : undefined);
+        if (rules.product === undefined && j.product && typeof j.product.show === "boolean") rules.product = j.product.show ? { corner: ok(j.product.corner) || "bottom-right", size: ["s", "m", "l"].includes(j.product.size) ? j.product.size : "m" } : null;
+        if (rules.logo === undefined && j.logo && typeof j.logo.show === "boolean") rules.logo = j.logo.show ? { corner: ok(j.logo.corner) || "top-left" } : null;
+      } catch (e) { unsay(th); notes.push((e as Error).message); }
+      setBusy("");
+    } else if (needsWriter && !info?.copy) notes.push("I can add photos and logos here, but rewriting words needs the copywriter switched on (Cloudflare or Gemini key). You can still change any line with ✏️ Edit words.");
+    if (rules.product !== undefined && rules.product !== "keep") placeProduct(rules.product);
+    if (rules.logo !== undefined && rules.logo !== "keep") placeLogo(rules.logo);
+    const nt = fillSlots({ ...cur, ...words }, s.product, s.brand);
+    const nl = (lang || s.lang) as Lang, nz = (size || s.size) as Size;
+    up((x) => ({ words: { ...x.words, [tpl.id]: nt }, edited: { ...x.edited, [tpl.id]: true }, extras: { ...(x.extras || {}), [tpl.id]: ext }, lang: nl, size: nz }));
+    const changed = Object.keys(words).length || lang || size || JSON.stringify(ext) !== JSON.stringify(s.extras?.[tpl.id] || {});
+    const text = [reply, ...notes].filter(Boolean).join(" ") || (changed ? "Done." : "I wasn't sure what to change there. Try saying it another way, like “make the headline shorter”.");
+    if (changed) say({ role: "bot", kind: "ad", tplId: tpl.id, t: nt, lang: nl, size: nz, photo: s.photo || undefined, ex: ext, text });
+    else say({ role: "bot", kind: "text", text });
+  }
+  // Draws the ad off-screen and measures how much text and picture sits in each corner: the emptiest one wins
+  function emptiest(adHtml: string, taken?: Corner, top = false): Corner {
+    const [w, h] = DIMS[s.size];
+    const host = document.createElement("div");
+    host.style.cssText = `position:fixed;left:-40000px;top:0;width:${w}px;height:${h}px;pointer-events:none`;
+    host.innerHTML = adHtml; document.body.appendChild(host);
+    const R = host.getBoundingClientRect(), box = 0.34;
+    const score: Record<Corner, number> = { "top-left": 0, "top-right": 0, "bottom-left": 0, "bottom-right": 0 };
+    try {
+      host.querySelectorAll("*").forEach((el) => {
+        const text = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim());
+        if (!text && el.tagName !== "IMG" && el.tagName !== "svg") return;
+        const r = el.getBoundingClientRect(); if (!r.width || !r.height) return;
+        for (const c of CORNERS) {
+          const [v, hz] = c.split("-");
+          const x0 = R.left + (hz === "left" ? 0 : w * (1 - box)), y0 = R.top + (v === "top" ? 0 : h * (1 - box));
+          const ox = Math.max(0, Math.min(r.right, x0 + w * box) - Math.max(r.left, x0)), oy = Math.max(0, Math.min(r.bottom, y0 + h * box) - Math.max(r.top, y0));
+          score[c] += ox * oy * (text ? 3 : 1); // covering words is worse than covering a picture
+        }
+      });
+    } finally { host.remove(); }
+    const order = (top ? ["top-left", "top-right", "bottom-left", "bottom-right"] : ["bottom-right", "bottom-left", "top-right", "top-left"]) as Corner[];
+    return order.filter((c) => c !== taken).sort((a, b) => score[a] - score[b] || order.indexOf(a) - order.indexOf(b))[0];
+  }
+  function useLogo() {
+    const img = upload.current; if (!img) return;
+    upload.current = ""; wantLogo.current = false;
+    say({ role: "user", text: "It's my logo" });
+    const cur = s.extras?.[tpl.id] || {};
+    const withLogo = { ...data, brand: { ...data.brand, logo: proxied(img) } };
+    const own = shows(renderAd(tpl, withLogo, s.size), proxied(img)); // the format has its own logo spot: it fills in by itself
+    const ext: Extras = own ? { ...cur, logo: null } : { ...cur, logo: cur.logo || { corner: emptiest(renderAd(tpl, data, s.size), cur.product?.corner, true) } };
+    up((x) => ({ brand: { ...x.brand, logo: img }, showLogo: true, extras: { ...(x.extras || {}), [tpl.id]: ext } }));
+    say({ role: "bot", kind: "ad", tplId: tpl.id, t, lang: s.lang, size: s.size, photo: s.photo || undefined, ex: ext, text: "Your logo is on. Say “move the logo to the bottom right” to move it, or “remove the logo” to take it off." });
+  }
+  const firstLine = (tp: Template) => chosen.current === tp.id ? `Here's your product in the ${qn(tp.name)} format, every line written for it.` : `Here's a first ad, as a ${qn(tp.name)}. Tell me what to change, or tap “Another format” to try a different look.`;
   // A product just arrived: if they came from a format, make that format right away; otherwise ask what the ad is for
   function afterProduct(pr: Product, br: Brand, about = "", lang?: Lang) {
     const tp = templateById(chosen.current);
@@ -324,11 +418,12 @@ export default function ChatMaker() {
   }
   // ── export ──
   const fontCss = useRef<string | null>(null);
-  async function exportSize(size: Size, tt: Template = tpl, words: Words = t, lang: Lang = s.lang, ph = s.photo): Promise<string> {
+  async function exportSize(size: Size, tt: Template = tpl, words: Words = t, lang: Lang = s.lang, ph = s.photo, ext: Extras | undefined = s.extras?.[tt.id]): Promise<string> {
     const [w, h] = DIMS[size];
     const host = document.createElement("div");
     host.style.cssText = "position:fixed;left:-30000px;top:0;pointer-events:none";
-    host.innerHTML = renderAd(tt, { ...base, photo: ph ? proxied(ph) : undefined, t: words, lang }, size);
+    const dd = { ...base, photo: ph ? proxied(ph) : undefined, t: words, lang };
+    host.innerHTML = addExtras(renderAd(tt, dd, size), dd, size, ext);
     rootRef.current!.appendChild(host);
     try {
       const node = host.firstElementChild as HTMLElement;
@@ -342,7 +437,7 @@ export default function ChatMaker() {
     setBusy("export");
     try {
       const tt = (m && templateById(m.tplId)) || tpl;
-      for (const z of all ? SIZES : [s.size]) saveAs(await exportSize(z, tt, m?.t || t, m?.lang || s.lang, m ? m.photo || "" : s.photo), `${s.brand.name}-${tt.id}-${z.replace(":", "x")}.png`);
+      for (const z of all ? SIZES : [s.size]) saveAs(await exportSize(z, tt, m?.t || t, m?.lang || s.lang, m ? m.photo || "" : s.photo, m ? m.ex : s.extras?.[tt.id]), `${s.brand.name}-${tt.id}-${z.replace(":", "x")}.png`);
     } catch (e) { say({ role: "bot", kind: "text", tone: "bad", text: "Couldn't export: " + (e as Error).message }); }
     setBusy("");
   }
@@ -354,7 +449,7 @@ export default function ChatMaker() {
     if (hasProduct && s.msgs.some((m) => m.role === "bot" && (m.kind === "ad" || m.kind === "design" || m.kind === "shot"))) {
       upload.current = d;
       say({ role: "user", text: "Here's an image", img: d });
-      say({ role: "bot", kind: "text", text: "What should I do with this image?", chips: [COPY_REF, AS_PRODUCT, AS_BG] });
+      say({ role: "bot", kind: "text", text: "What should I do with this image?", chips: wantLogo.current ? [AS_LOGO, AS_PRODUCT, AS_BG] : [AS_PRODUCT, AS_LOGO, AS_BG, COPY_REF] });
       return;
     }
     say({ role: "user", text: "Here's my product photo", img: d });
@@ -387,7 +482,7 @@ export default function ChatMaker() {
     if (!hasProduct) { say({ role: "bot", kind: "text", text: "Paste your product's link first (like yourbrand.in/products/name), or tap 📎 to upload a photo. Then I'll put it in a proven ad format." }); return; }
     const short = text.split(/\s+/).length <= 4; // "story size", "in hinglish", "whatsapp"
     // Product photos: "listing image, studio lighting, minimal props" works from any mode
-    if (mode === "photo" || (isPhotoAsk(low) && !/\b(ad|ads|headline|banner|static|sale|offer|discount|% ?off|caption|text on|words on)\b/.test(low))) {
+    if (mode === "photo" || (mode !== "template" && isPhotoAsk(low) && !/\b(ad|ads|headline|banner|static|sale|offer|discount|% ?off|caption|text on|words on)\b/.test(low))) {
       if (mode !== "photo") { up({ mode: "photo" }); say({ role: "bot", kind: "text", text: "📸 That's a product photo, so I've switched to Product photo mode." }); }
       if (lastShot && /^(download|save|export)\b/.test(low)) { saveImg(lastShot.img, `${s.brand.name}-photo-${lastShot.aspect.replace(":", "x")}.png`); return; }
       if (/^(undo|go back|back|previous( one| version)?)$/.test(low)) { shotBack(); return; }
@@ -411,11 +506,12 @@ export default function ChatMaker() {
       if (/^(in )?(hindi|हिंदी)$/.test(low)) { setLang("hi", true); return; }
       if (/^(in )?english$/.test(low)) { setLang("en", true); return; }
       if (/^(tofu|mofu|bofu)$/.test(low)) { const st = low as Stage; say({ role: "bot", kind: "picker", stage: st, text: `${st.toUpperCase()}: ${STAGES.find((x) => x.id === st)!.job}` }); return; }
-      if (match) { pickTemplate(match.id, false); return; }
+      const inAd = mode === "template" && s.msgs.some((m) => m.role === "bot" && m.kind === "ad");
+      if (match && (!inAd || low === match.name.toLowerCase())) { pickTemplate(match.id, false); return; } // mid-edit, "make the headline funnier" is an edit, not a format
     }
     if (/^(undo|go back|back|previous( one| version)?)$/.test(low)) { undoVersion(-1); return; }
     if (mode === "design") { direct(text); return; }
-    if (chosen.current && s.msgs.some((m) => m.role === "bot" && m.kind === "ad")) { writeCopy(text); return; } // their own angle, same format
+    if (mode === "template" && s.msgs.some((m) => m.role === "bot" && m.kind === "ad")) { editAd(text); return; } // any change, same format
     runPlan(text);
   }
   // ── AI design: the whole ad drawn by an image model, words included ──
@@ -697,11 +793,7 @@ export default function ChatMaker() {
     say({ role: "bot", kind: "text", text: "What should this ad do? Say it in your own words, like **“Christmas sale, quirky headline, square”**. Or tap one:", chips: GOALS });
   }
   function chip(c: string) {
-    if (TONES[c]) { say({ role: "user", text: c }); writeCopy(TONES[c]); return; }
-    if (c === "🇮🇳 In Hinglish") { say({ role: "user", text: "In Hinglish" }); setLang("hl", true); return; }
-    if (c === "🔀 Mix with another format") { say({ role: "user", text: "Mix with another format" }); mixing.current = true; say({ role: "bot", kind: "picker", stage: "all", text: `Pick a second format. I'll keep the “${tpl.name}” layout and mix in that format's angle:` }); return; }
-    if (c === "✍️ My own angle") { say({ role: "user", text: "My own angle" }); say({ role: "bot", kind: "text", text: "Type it in your own words, like **“for working moms who have no time”** or **“make it about Diwali gifting”**. I'll rewrite this same format around it." }); return; }
-    if (c === "📸 Nicer product photo") { say({ role: "user", text: "Nicer product photo" }); setPanel("photo"); say({ role: "bot", kind: "text", text: "Pick a scene under the ad and tap 📸 Make 1 photo. The format stays the same, only the photo changes." }); return; }
+    if (c === AS_LOGO) { useLogo(); return; }
     if (c === "📸 Product photos (no words)") { say({ role: "user", text: "Product photos" }); setMode("photo"); return; }
     const pre = SHOT_PRESETS.find((p) => p.label === c);
     if (pre) { say({ role: "user", text: pre.ask }); if (mode !== "photo") up({ mode: "photo" }); shoot(pre.ask, { fresh: true }); return; }
@@ -870,7 +962,8 @@ export default function ChatMaker() {
       // Earlier versions stay in the chat at a good size, like images in ChatGPT
       const sz = m.size || "4:5";
       const [ow, oh] = DIMS[sz];
-      const h2 = renderAd(x, { ...base, photo: m.photo ? proxied(m.photo) : base.photo, t: m.t, lang: m.lang }, sz);
+      const d2 = { ...base, photo: m.photo ? proxied(m.photo) : base.photo, t: m.t, lang: m.lang };
+      const h2 = addExtras(renderAd(x, d2, sz), d2, sz, m.ex);
       const width = Math.round(Math.min(liveW * 0.8, 380, (vh * 0.5) * (ow / oh)));
       return (
         <div className="cm-ver">
