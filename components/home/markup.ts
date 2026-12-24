@@ -3,6 +3,7 @@
 // made for example brands (fizzi, strd, glowe, scoop'd).
 import { reviewsHtml } from "@/lib/content/reviews";
 import { TOOLS } from "@/lib/tools/list";
+import { BUNNY_SVG } from "@/lib/content/bunny";
 
 const img = (id: string, alt: string, extra = "") => `<img src="/images/home/${id}.jpg" alt="${alt}" loading="lazy" width="480" height="600"${extra}>`;
 const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;");
@@ -19,7 +20,7 @@ const gad = (i: number) => `<div class="gad" style="--a:${GAD_HUES[i % 9][0]};--
 
 /* ── intro: a bunny digs its burrow and ads fly out like dirt; the wordmark rises from the ground; the burrow opens into the site ── */
 const DIG = ["sticky-note", "price-drop", "whatsapp-chat", "missing-poster", "stat-hero", "receipt", "billboard", "notes-app", "wanted-poster", "tweet-review", "ig-comments", "battery"];
-const BUNNY = `<svg class="i-bunny" viewBox="0 0 120 150" aria-hidden="true"><g class="ears"><g transform="rotate(-10 42 46)"><ellipse cx="42" cy="46" rx="13" ry="40" fill="#fff"/><ellipse cx="42" cy="50" rx="6" ry="29" fill="#FFB3CF"/></g><g transform="rotate(10 78 46)"><ellipse cx="78" cy="46" rx="13" ry="40" fill="#fff"/><ellipse cx="78" cy="50" rx="6" ry="29" fill="#FFB3CF"/></g></g><ellipse cx="60" cy="112" rx="42" ry="36" fill="#fff"/><g class="eyes"><circle cx="45" cy="106" r="5.5" fill="#17110D"/><circle cx="75" cy="106" r="5.5" fill="#17110D"/><circle cx="47" cy="104" r="1.8" fill="#fff"/><circle cx="77" cy="104" r="1.8" fill="#fff"/></g><path d="M55 116 h10 l-5 6z" fill="#FF7FA8"/><circle cx="36" cy="120" r="6" fill="#FFD0E0"/><circle cx="84" cy="120" r="6" fill="#FFD0E0"/><path d="M28 116 h-14 M28 122 l-13 4 M92 116 h14 M92 122 l13 4" stroke="#bbb" stroke-width="1.6" stroke-linecap="round"/></svg>`;
+const BUNNY = BUNNY_SVG.replace('class="bunny-real"', 'class="i-bunny bunny-real"');
 const fling = (i: number, n: number) => {
   const t = i / (n - 1); // spread from far left to a little right of the hole
   return `--x:${(-78 + t * 100).toFixed(1)}vw;--py:${(-30 - ((i * 37) % 22)).toFixed(1)}vh;--r:${(i % 2 ? 1 : -1) * (60 + ((i * 47) % 200))}deg;--d:${(0.75 + i * 0.13).toFixed(2)}s`;
@@ -79,13 +80,13 @@ ${INTRO}
 <section class="hero" data-bg="#FFFFFF" data-fg="#17110D">
   <div class="wrap hero-grid">
     <div class="hero-copy">
-      <p class="pill r"><span>new</span> Studio product photos are here 📸</p>
+      <p class="pill r"><span>new</span> Studio product photos from one phone pic 📸</p>
       <h1>
         <span class="hl on" data-l="en"><span class="ln"><span class="w">Ads</span> <span class="w">so</span> <span class="w">good,</span></span><span class="ln"><span class="w scrib">thumbs<svg viewBox="0 0 300 24" preserveAspectRatio="none" aria-hidden="true"><path d="M4 16 C60 6 120 22 180 12 S270 8 296 14"/></svg></span> <span class="w">forget</span></span><span class="ln"><span class="w">to</span> <span class="w mark">scroll.</span></span></span>
         <span class="hl" data-l="hl"><span class="ln"><span class="w">Itne</span> <span class="w">ache</span> <span class="w">ads,</span></span><span class="ln"><span class="w scrib">thumb<svg viewBox="0 0 300 24" preserveAspectRatio="none" aria-hidden="true"><path d="M4 16 C60 6 120 22 180 12 S270 8 296 14"/></svg></span> <span class="w">scroll</span></span><span class="ln"><span class="w">karna</span> <span class="w mark">bhool</span> <span class="w">jaaye.</span></span></span>
         <span class="hl hi" data-l="hi"><span class="ln"><span class="w">ऐसे</span> <span class="w">ऐड,</span> <span class="w">कि</span></span><span class="ln"><span class="w scrib">अंगूठा<svg viewBox="0 0 300 24" preserveAspectRatio="none" aria-hidden="true"><path d="M4 16 C60 6 120 22 180 12 S270 8 296 14"/></svg></span> <span class="w">स्क्रॉल</span></span><span class="ln"><span class="w">करना</span> <span class="w mark">भूल</span> <span class="w">जाए।</span></span></span>
       </h1>
-      <p class="sub r">Paste your product link. burrow cooks up <b>Meta ads</b> and <b>studio product photos</b> that look like <u>you</u>, not like AI.</p>
+      <p class="sub r">Paste your product link. In minutes, burrow turns it into <b>Meta ads</b> and <b>studio product photos</b> that look like <u>your brand</u>, not like every other AI ad.</p>
       <form class="start r" id="start" autocomplete="off">
         <label class="sr" for="site">Your website or product link</label>
         <input id="site" name="site" type="text" inputmode="url" placeholder="yourbrand.com" required>
@@ -108,8 +109,8 @@ ${INTRO}
     </div>
   </div>
   <div class="tickers" aria-hidden="true">
-    <div class="tk tk1"><div class="tk-in">${Array(2).fill("<span>TOFU</span><span>MOFU</span><span>BOFU</span><span>Hinglish bhi</span><span>COD-ready</span><span>No AI slop</span><span>Made in India</span>").join("")}</div></div>
-    <div class="tk tk2"><div class="tk-in">${Array(2).fill("<span>Your brand</span><span>Your products</span><span>Your vibe</span><span>Your rules</span><span>Not a template</span><span>Every size</span>").join("")}</div></div>
+    <div class="tk tk1"><div class="tk-in">${Array(2).fill("<span>Built for Indian D2C</span><span>Shopify link to live ad</span><span>COD-ready offers</span><span>₹ prices, always right</span><span>Hinglish bhi, हिंदी bhi</span><span>Diwali to EOSS, sorted</span><span>No designer on payroll</span>").join("")}</div></div>
+    <div class="tk tk2"><div class="tk-in">${Array(2).fill("<span>TOFU · MOFU · BOFU</span><span>1:1 · 4:5 · 9:16</span><span>Your real product, never redrawn</span><span>No AI slop</span><span>Made in Mumbai</span>").join("")}</div></div>
   </div>
 </section>
 
@@ -121,7 +122,7 @@ ${INTRO}
       <h2>Spot the AI ad.</h2>
       <p class="trick">Trick question. It's all of them.</p>
       <ul class="tells"><li><s>Same pastel gradient</s></li><li><s>Same floating bottle</s></li><li><s>Same “elevate your routine ✨”</s></li></ul>
-      <p class="lede">Thumbs have learned to skip all of it. burrow makes ads that look like things people actually stop for: notes, chats, receipts, posters.</p>
+      <p class="lede">Your buyers have seen this ad a thousand times, and their thumbs skip it on sight. burrow makes ads that look like things people actually stop for: a WhatsApp chat, a receipt, a note from a friend.</p>
     </div>
     <div class="spot-stage r" id="spot">
       <div class="spot">
@@ -130,7 +131,7 @@ ${INTRO}
         : `<div class="tile" style="--i:${i}">${gad(i)}</div>`).join("")}
       </div>
       <svg class="spot-circle" viewBox="0 0 200 240" preserveAspectRatio="none" aria-hidden="true"><path d="M108 8 C40 4 6 50 8 122 C10 196 58 234 112 230 C170 226 196 178 192 112 C188 48 150 10 92 14"/></svg>
-      <p class="spot-note" aria-hidden="true">this one stops thumbs 👆</p>
+      <p class="spot-note" aria-hidden="true">this one stops the thumb 👆</p>
     </div>
   </div>
 </section>
@@ -138,16 +139,16 @@ ${INTRO}
 <!-- HOW: link in, ads out. Pinned on desktop; the background changes with each step -->
 <section class="how" id="how" data-bg="#EAF6FF" data-fg="#17110D">
   <div class="how-pin"><div class="wrap">
-    <div class="head r"><p class="eyebrow">how it works</p><h2>Link in. <em>Ads out.</em></h2><p class="lede">No designer. No brief. No “one small change” at 11pm.</p></div>
+    <div class="head r"><p class="eyebrow">how it works</p><h2>Link in. <em>Ads out.</em></h2><p class="lede">No designer, no brief, no “bas ek chhota sa change” at 11pm.</p></div>
     <div class="machine r" id="machine">
       <div class="m-step">
         <div class="m-url"><span>🔗</span><b id="m-type"></b><i class="caret"></i></div>
-        <p><b>01</b> Paste a link</p>
+        <p><b>01</b> Paste your product link</p>
       </div>
       <div class="m-arrow" aria-hidden="true"><svg viewBox="0 0 120 30"><path d="M2 15 H108 M96 5 L110 15 L96 25"/></svg></div>
       <div class="m-step">
         <div class="m-box"><img src="/burrow-mark.svg" alt="" width="46" height="46"><span class="m-chips"><i>📸 Photo</i><i>📐 Template</i><i>✨ AI ad</i></span><span class="m-bar"><i></i></span></div>
-        <p><b>02</b> Pick what you need</p>
+        <p><b>02</b> Pick photos, formats or AI ads</p>
       </div>
       <div class="m-arrow" aria-hidden="true"><svg viewBox="0 0 120 30"><path d="M2 15 H108 M96 5 L110 15 L96 25"/></svg></div>
       <div class="m-step">
@@ -162,11 +163,11 @@ ${INTRO}
 <!-- FUNNEL: sticky stack of stages -->
 <section class="sec" id="funnel" data-bg="#FFFFFF" data-fg="#17110D">
   <div class="wrap">
-    <div class="head r"><p class="eyebrow">one product, whole funnel</p><h2>One soda. <em>Three moods.</em></h2><p class="lede">Strangers, maybe-buyers and almost-buyers need different ads. burrow writes one for each.</p></div>
+    <div class="head r"><p class="eyebrow">one product, whole funnel</p><h2>One soda. <em>Three moods.</em></h2><p class="lede">A stranger, someone with three tabs open, and someone with you in their cart need three different ads. burrow makes all three.</p></div>
     <div class="stack">
-      <article class="sc" style="--i:0;--c:#FFC2E2;--heat:20%"><div class="sc-copy"><div class="sc-top"><span class="sc-big">TOFU</span><span class="sc-who">🥶 never heard of you</span></div><h3>Make strangers stop.</h3><p>A scroll-stopper that feels like content, not an ad.</p><div class="sc-hooks"><b>hooks burrow writes</b><span>“Is there a soda that…”</span><span>“POV: it’s 4pm again”</span></div><div class="sc-meter"><span>buying intent</span><i><b></b></i></div></div><div class="sc-ads">${img("search-autocomplete", "TOFU ad")}${img("meme-caption", "TOFU ad")}</div></article>
-      <article class="sc" style="--i:1;--c:#FFE07A;--heat:58%"><div class="sc-copy"><div class="sc-top"><span class="sc-big">MOFU</span><span class="sc-who">🤔 comparing options</span></div><h3>Make them believe.</h3><p>Proof, side-by-sides and reasons to trust you over the usual stuff.</p><div class="sc-hooks"><b>hooks burrow writes</b><span>“Us vs. the usual”</span><span>“3 reasons people switch”</span></div><div class="sc-meter"><span>buying intent</span><i><b></b></i></div></div><div class="sc-ads">${img("us-vs-them", "MOFU ad")}${img("hype-vs-real", "MOFU ad")}</div></article>
-      <article class="sc" style="--i:2;--c:#E6FF8A;--heat:92%"><div class="sc-copy"><div class="sc-top"><span class="sc-big">BOFU</span><span class="sc-who">🔥 one tap away</span></div><h3>Make them buy.</h3><p>Offers, urgency and a friendly nudge to finish the order.</p><div class="sc-hooks"><b>hooks burrow writes</b><span>“Your cart misses you”</span><span>“Free delivery ends tonight”</span></div><div class="sc-meter"><span>buying intent</span><i><b></b></i></div></div><div class="sc-ads">${img("order-summary", "BOFU ad")}${img("final-call", "BOFU ad")}</div></article>
+      <article class="sc" style="--i:0;--c:#FFC2E2;--heat:20%"><div class="sc-copy"><div class="sc-top"><span class="sc-big">TOFU</span><span class="sc-who">🥶 never heard of you</span></div><h3>Make strangers stop.</h3><p>For people who've never heard of you. An ad that feels like a post from a friend, not a brand.</p><div class="sc-hooks"><b>hooks burrow writes</b><span>“Is there a soda that…”</span><span>“POV: it’s 4pm again”</span></div><div class="sc-meter"><span>buying intent</span><i><b></b></i></div></div><div class="sc-ads">${img("search-autocomplete", "TOFU ad")}${img("meme-caption", "TOFU ad")}</div></article>
+      <article class="sc" style="--i:1;--c:#FFE07A;--heat:58%"><div class="sc-copy"><div class="sc-top"><span class="sc-big">MOFU</span><span class="sc-who">🤔 comparing options</span></div><h3>Make them believe.</h3><p>For people comparing you with three other tabs. Proof, side-by-sides and real reviews.</p><div class="sc-hooks"><b>hooks burrow writes</b><span>“Us vs. the usual”</span><span>“3 reasons people switch”</span></div><div class="sc-meter"><span>buying intent</span><i><b></b></i></div></div><div class="sc-ads">${img("us-vs-them", "MOFU ad")}${img("hype-vs-real", "MOFU ad")}</div></article>
+      <article class="sc" style="--i:2;--c:#E6FF8A;--heat:92%"><div class="sc-copy"><div class="sc-top"><span class="sc-big">BOFU</span><span class="sc-who">🔥 one tap away</span></div><h3>Make them buy.</h3><p>For people with you in their cart. COD, free delivery and a reason to order today.</p><div class="sc-hooks"><b>hooks burrow writes</b><span>“Your cart misses you”</span><span>“Free delivery ends tonight”</span></div><div class="sc-meter"><span>buying intent</span><i><b></b></i></div></div><div class="sc-ads">${img("order-summary", "BOFU ad")}${img("final-call", "BOFU ad")}</div></article>
     </div>
   </div>
 </section>
@@ -174,7 +175,7 @@ ${INTRO}
 <!-- GALLERY: hot off the stove -->
 <section class="sec gallery" id="work" data-bg="#17110D" data-fg="#FFFFFF">
   <div class="wrap kitchen-row">
-    <div class="head r"><p class="eyebrow">fresh out of the burrow</p><h2>Hot ads, <em>served daily.</em></h2><p class="lede">Real ads from real templates, each made from one product link. Hover to pause.</p></div>
+    <div class="head r"><p class="eyebrow">fresh out of the burrow</p><h2>Hot ads, <em>served daily.</em></h2><p class="lede">Every one made from a single product link, for brands that don't exist (yet). Hover to pause.</p></div>
     <div class="kitchen r" aria-hidden="true">
       <div class="pops">${img("battery", "", ' class="popad p1"')}${img("wanted-poster", "", ' class="popad p2"')}${img("tweet-review", "", ' class="popad p3"')}</div>
       <svg class="pot" viewBox="0 0 220 120"><path class="steam s1" d="M70 10 q-10 -14 0 -28 q10 -14 0 -28"/><path class="steam s2" d="M110 6 q-10 -14 0 -28 q10 -14 0 -28"/><path class="steam s3" d="M150 10 q-10 -14 0 -28 q10 -14 0 -28"/><rect x="18" y="34" width="184" height="16" rx="8"/><path d="M28 48h164l-10 60a12 12 0 0 1-12 10H50a12 12 0 0 1-12-10z"/><rect x="4" y="52" width="26" height="10" rx="5"/><rect x="190" y="52" width="26" height="10" rx="5"/><text x="110" y="92" text-anchor="middle">burrow</text></svg>
@@ -214,7 +215,7 @@ ${INTRO}
     <div class="r">
       <p class="eyebrow">for designers</p>
       <h2>We do the boring 90%. <em>You do the genius 10%.</em></h2>
-      <p class="lede">Every burrow ad is built from real, separate pieces. Your product photo is never redrawn and every word stays editable, so you polish instead of starting from zero.</p>
+      <p class="lede">Every burrow ad is built from real layers. Your product photo is never redrawn and every word stays editable, so you start at 90% done, not at a blank canvas.</p>
       <div class="layers-panel" aria-hidden="true">
         <p class="lp-h"><span>Layers</span><span>cherry-pop · 4:5</span></p>
         <ul>
@@ -256,7 +257,7 @@ ${reviewsHtml()}
 <!-- FAQ -->
 <section class="sec" id="faq" data-bg="#FFFFFF" data-fg="#17110D">
   <div class="wrap faq-wrap">
-    <div class="r"><p class="eyebrow">questions</p><h2>Sawaal? <em>Jawaab.</em></h2><p class="lede">Something else? <a href="/contact">Write to us</a>. A real human replies.</p></div>
+    <div class="r"><p class="eyebrow">questions</p><h2>Sawaal? <em>Jawaab.</em></h2><p class="lede">Something else? <a href="/contact">Write to us</a>. A real human from Mumbai replies.</p></div>
     <div class="faq">${FAQ.map(([q, a], i) => `<details class="r"${i === 0 ? " open" : ""}><summary><span class="qn">0${i + 1}</span><span class="qt">${esc(q)}</span><span class="plus" aria-hidden="true"></span></summary><p>${esc(a)}</p></details>`).join("")}</div>
   </div>
 </section>
@@ -269,7 +270,7 @@ ${reviewsHtml()}
   </div>
   <div class="wrap cta-in r">
     <h2>Chalo, kuch ads <em>banate hain.</em></h2>
-    <p>Paste a link. Your first ads are ready in about a minute.</p>
+    <p>Your next winning ad is one product link away. The first 10 are on us.</p>
     <a class="btn big" href="/make">Make my first ad →</a>
   </div>
 </section>
@@ -278,7 +279,7 @@ ${reviewsHtml()}
 <footer class="ft">
   <div class="wrap">
     <div class="ft-cols">
-      <div class="ft-brand">${LOGO}<p>Scroll-stopping Meta ads and product photos for Indian D2C brands. Made in India.</p></div>
+      <div class="ft-brand">${LOGO}<p>Scroll-stopping Meta ads and product photos for Indian D2C brands. Made in Mumbai.</p></div>
       <nav aria-label="Product"><b>Product</b><a href="/make">Make an ad</a><a href="/make">Product photos</a><a href="/templates">Templates</a><a href="#pricing">Pricing</a></nav>
       <nav aria-label="Learn"><b>Learn</b><a href="#how">How it works</a><a href="#funnel">Funnel stages</a><a href="#designers">For designers</a><a href="#faq">FAQ</a></nav>
       <nav aria-label="Free tools"><b>Free tools</b>${TOOLS.map((t) => `<a href="/tools/${t.slug}">${t.name}</a>`).join("")}<a href="/tools"><b class="ft-all">All free tools →</b></a></nav>

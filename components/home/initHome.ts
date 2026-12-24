@@ -2,8 +2,8 @@
 // the pinned "link in, ads out" machine, the spice dial, count-up prices and the footer wordmark.
 const MASALA: Record<string, string> = {
   safe: "Formats that already work in your category. Clean, clear, trusted.",
-  spicy: "Ads that look like real posts: sticky notes, chats, comments. People stop because it doesn't feel like an ad.",
-  full: "Rule-breaking ideas people screenshot and send to friends. For brands that like a little drama.",
+  spicy: "Ads that look like real posts: sticky notes, chats, comments. They stop thumbs because they don't look like ads.",
+  full: "Rule-breaking ideas people screenshot and forward to the family group. For brands that like a little drama.",
 };
 const MASALA_BG: Record<string, string> = { safe: "#EAF8EE", spicy: "#FFE2C4", full: "#FFC9C2" };
 const HOW_BG = ["#EAF6FF", "#EAF6FF", "#FFF3CC", "#FFE3F0"]; // by step: none yet, 1, 2, 3
