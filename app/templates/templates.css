@@ -15,7 +15,7 @@ html:has(.tg),body:has(.tg){margin:0;background:#fff}
 .tg-seg.sm button{padding:5px 11px}
 
 /* hero: words + search on the left, two columns of live ads scrolling on the right */
-.tg-hero{max-width:1320px;margin:0 auto;padding:0 clamp(16px,4vw,40px);display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:40px;align-items:center;height:520px}
+.tg-hero{max-width:1320px;margin:0 auto;padding:0 clamp(16px,4vw,40px);display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:40px;align-items:center;min-height:520px;padding-top:8px;padding-bottom:28px}
 .tg-hero h1{font-size:clamp(40px,5.4vw,72px);font-weight:800;letter-spacing:-.05em}
 .tg-hero h1 em{font:italic 400 1.08em var(--serif);color:var(--orange);letter-spacing:-.01em}
 .tg-hero-copy>p:not(.tg-hand){font-size:18px;color:var(--mute);margin:18px 0 26px;max-width:560px}
@@ -24,7 +24,7 @@ html:has(.tg),body:has(.tg){margin:0;background:#fff}
 .tg-try{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:14px;font-size:14px;color:var(--mute)}
 .tg-try button{border:1.5px solid var(--line);background:#fff;border-radius:999px;padding:4px 11px;font-weight:600;font-size:13px;cursor:pointer}
 .tg-try button:hover{border-color:var(--ink)}
-.tg-tower{height:100%;display:flex;gap:16px;justify-content:center;overflow:hidden;-webkit-mask:linear-gradient(transparent,#000 14%,#000 86%,transparent);mask:linear-gradient(transparent,#000 14%,#000 86%,transparent)}
+.tg-tower{height:540px;display:flex;gap:16px;justify-content:center;overflow:hidden;-webkit-mask:linear-gradient(transparent,#000 14%,#000 86%,transparent);mask:linear-gradient(transparent,#000 14%,#000 86%,transparent)}
 .tg-col{width:180px}
 .tg-col-in{display:flex;flex-direction:column;gap:16px;animation:tgUp 40s linear infinite}
 .tg-col.c1 .tg-col-in{animation-direction:reverse;animation-duration:46s}
@@ -123,4 +123,4 @@ html:has(.tg),body:has(.tg){margin:0;background:#fff}
   .tg-end{margin:30px 16px 50px}
 }
 @media (prefers-reduced-motion:reduce){.tg *{animation:none!important}}
-.tg-back{margin-bottom:14px}
+.tg-back{max-width:1320px;margin:0 auto;padding:18px clamp(16px,4vw,40px) 0}

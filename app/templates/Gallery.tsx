@@ -61,9 +61,9 @@ export default function Gallery() {
     <div className="tg">
       <SiteNav active="templates" />
 
+      <div className="tg-back"><BackButton /></div>
       <section className="tg-hero">
         <div className="tg-hero-copy">
-          <div className="tg-back"><BackButton /></div>
           <p className="tg-hand">the swipe file, ready to use</p>
           <h1>{templates.length} ad formats that <em>already sell.</em></h1>
           <p>UPI screens, WhatsApp chats, cricket scorecards, wedding-card invites, nutrition labels. Formats for every kind of Indian brand, from protein and ghee to jewellery and coaching plans, drawn in code so your words and prices are always right.</p>
