@@ -5,7 +5,9 @@ import { esc, isLight, pad, tall } from "./kit";
 
 export type Corner = "top-left" | "top-right" | "bottom-left" | "bottom-right";
 export type Extras = {
-  product?: { corner: Corner; size: "s" | "m" | "l" } | null;
+  // x/y/k: an exact free spot found by measuring the words (pixels in the 1080-wide ad);
+  // band: no free spot, so the ad is shrunk a little and the photo gets its own strip at the bottom
+  product?: { corner: Corner; size: "s" | "m" | "l"; x?: number; y?: number; k?: number; band?: { bg: string } } | null;
   logo?: { corner: Corner } | null;
 };
 export const CORNERS: Corner[] = ["top-left", "top-right", "bottom-left", "bottom-right"];
@@ -24,10 +26,24 @@ export function addExtras(html: string, d: AdData, size: Size, ex?: Extras | nul
   if (!ex || (!ex.product && !ex.logo)) return html;
   const [w, h] = DIM[size];
   let over = "";
-  if (ex.product && d.product.image) {
-    const k = { s: 0.22, m: 0.3, l: 0.4 }[ex.product.size] * w;
-    const tilt = ex.product.corner.endsWith("left") ? -4 : 4;
-    over += `<div style="position:absolute;${at(ex.product.corner, w, h)};width:${k}px;height:${k}px;background:#fff;border-radius:${Math.round(k * 0.1)}px;padding:${Math.round(k * 0.05)}px;box-shadow:0 24px 50px -18px rgba(0,0,0,.45);transform:rotate(${tilt}deg);z-index:50"><img src="${esc(d.product.image)}" alt="" style="width:100%;height:100%;object-fit:contain;mix-blend-mode:multiply"></div>`;
+  const P = ex.product;
+  if (P?.band && d.product.image) { // shrink the ad, give the photo a strip of its own: nothing can be covered
+    const bandH = Math.round(h * (tall(w, h) ? 0.2 : 0.24)), f = (h - bandH) / h, sw = w * f;
+    const bg = P.band.bg || d.brand.paper, ink = isLight(bg) ? "#141414" : "#FFFFFF";
+    const safe = tall(w, h) ? Math.round(pad(w, h).b * 0.6) : 0, ph = bandH - 40 - safe;
+    const price = d.product.price ? "₹" + Math.round(d.product.price).toLocaleString("en-IN") : "";
+    const logo = ex.logo ? addExtras("", d, size, { logo: ex.logo }).replace(/^<div[^>]*>|<\/div>$/g, "") : "";
+    return `<div style="position:relative;width:${w}px;height:${h}px;overflow:hidden;background:${bg}">
+      <div style="position:absolute;left:${(w - sw) / 2}px;top:0;width:${w}px;height:${h}px;transform:scale(${f});transform-origin:top left;border-radius:0 0 24px 24px;overflow:hidden">${html}</div>
+      <div style="position:absolute;left:0;right:0;bottom:${safe}px;height:${bandH - safe}px;display:flex;align-items:center;justify-content:center;gap:28px;padding:0 50px">
+        <div style="width:${ph}px;height:${ph}px;background:#fff;border-radius:22px;padding:10px;box-shadow:0 14px 30px -16px rgba(0,0,0,.4);flex:none"><img src="${esc(d.product.image)}" alt="" style="width:100%;height:100%;object-fit:contain;mix-blend-mode:multiply"></div>
+        <div style="font:800 ${Math.round(ph * 0.2)}px/1.15 var(--f-inter,Inter),Inter,sans-serif;color:${ink};max-width:${w - ph - 180}px">${esc(d.product.name)}${price ? `<div style="font-size:${Math.round(ph * 0.24)}px;margin-top:8px">${price}</div>` : ""}</div></div>${logo}</div>`;
+  }
+  if (P && d.product.image) {
+    const k = P.k || { s: 0.22, m: 0.3, l: 0.4 }[P.size] * w;
+    const tilt = P.corner.endsWith("left") ? -3 : 3;
+    const where = P.x !== undefined && P.y !== undefined ? `left:${P.x}px;top:${P.y}px` : at(P.corner, w, h);
+    over += `<div style="position:absolute;${where};width:${k}px;height:${k}px;background:#fff;border-radius:${Math.round(k * 0.1)}px;padding:${Math.round(k * 0.05)}px;box-shadow:0 24px 50px -18px rgba(0,0,0,.45);transform:rotate(${tilt}deg);z-index:50"><img src="${esc(d.product.image)}" alt="" style="width:100%;height:100%;object-fit:contain;mix-blend-mode:multiply"></div>`;
   }
   if (ex.logo) {
     const inner = d.brand.logo

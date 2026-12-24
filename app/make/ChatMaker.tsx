@@ -286,6 +286,8 @@ export default function ChatMaker() {
     const shownHtml = renderAd(tpl, data, s.size);
     const hasPhoto = !!s.product.image, hasLogo = !!s.brand.logo;
     const rules = readAsk(ask);
+    const covers = /\b(hid|hide|hides|hiding|hidden|cover|covers|covering|covered|overlap|overlaps|overlapping|block|blocks|blocking|on top of|cut|chhup|chup)/i.test(ask);
+    if (covers && s.extras?.[tpl.id]?.product && rules.product === undefined) rules.product = { ...s.extras[tpl.id]!.product!, x: undefined, y: undefined, k: undefined, band: undefined };
     let ext: Extras = { ...(s.extras?.[tpl.id] || {}) };
     const notes: string[] = [];
     const said = /\b(top|bottom|left|right|upar|neeche)\b/i.test(ask); // they named a place: use it, else find the emptiest corner
@@ -293,9 +295,9 @@ export default function ChatMaker() {
       if (v === null) { ext.product = null; notes.push("Took the extra product photo off."); return; }
       if (!v) return;
       if (!hasPhoto) { notes.push("I don't have a product photo yet: tap 📎 to upload one."); return; }
-      if (shows(shownHtml, base.product.image) && !ext.product && !/\b(another|second|extra|also|bigger|large)\b/i.test(ask)) { notes.push("Your product photo is already in this format. Say “add a second product photo” if you want one more."); return; }
-      if (!said) v = { ...v, corner: emptiest(shownHtml, ext.logo?.corner) };
-      ext.product = v; notes.push(`Added your product photo (${v.corner.replace("-", " ")}).`);
+      if (shows(shownHtml, base.product.image) && !ext.product && !covers && !/\b(another|second|extra|also|bigger|large)\b/i.test(ask)) { notes.push("Your product photo is already in this format. Say “add a second product photo” if you want one more."); return; }
+      if (!said) v = placeFree(shownHtml, v, ext);
+      ext.product = v; notes.push(v.band ? "This format has no empty space, so I made the ad a little smaller and gave your product photo its own strip at the bottom. Nothing is covered." : `Added your product photo where it doesn't cover any words.`);
     };
     const placeLogo = (v: Extras["logo"]) => {
       if (v === null) { ext.logo = null; notes.push("Took the logo off."); return; }
@@ -309,7 +311,7 @@ export default function ChatMaker() {
     const bn = s.brand.name.replace(/[^\p{L}\p{N} ]/gu, "").trim();
     const rest = (bn ? ask.replace(new RegExp(bn, "gi"), " ") : ask).replace(/\b(please|pls|also|and|i need|i want|it|to|have|inside|in|the|my|own|real|a|an|use|add|include|put|show|place|with|on|at|of)\b/gi, " ")
       .replace(/\b(product|photo|image|pic|picture|logo|top|bottom|left|right|corner|bigger|smaller|big|small)\b/gi, " ").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-    const needsWriter = rest.split(/\s+/).filter((w) => w.length > 2).length >= 2 || (rules.product === undefined && rules.logo === undefined);
+    const needsWriter = !covers && (rest.split(/\s+/).filter((w) => w.length > 2).length >= 2 || (rules.product === undefined && rules.logo === undefined));
     let reply = "", words: Words = {}, lang: Lang | "" = "", size: Size | "" = "";
     if (needsWriter && info?.copy) {
       setBusy("copy");
@@ -338,6 +340,48 @@ export default function ChatMaker() {
     const text = [reply, ...notes].filter(Boolean).join(" ") || (changed ? "Done." : "I wasn't sure what to change there. Try saying it another way, like “make the headline shorter”.");
     if (changed) say({ role: "bot", kind: "ad", tplId: tpl.id, t: nt, lang: nl, size: nz, photo: s.photo || undefined, ex: ext, text });
     else say({ role: "bot", kind: "text", text });
+  }
+  // Draws the ad off-screen and finds a spot for the product photo that covers NO words.
+  // Tries the asked size, then smaller; with no free spot at all, the photo gets its own strip (band) instead.
+  function placeFree(adHtml: string, v: NonNullable<Extras["product"]>, ex: Extras): NonNullable<Extras["product"]> {
+    const [w, h] = DIMS[s.size];
+    const host = document.createElement("div");
+    host.style.cssText = `position:fixed;left:-40000px;top:0;width:${w}px;height:${h}px;pointer-events:none`;
+    host.innerHTML = adHtml; document.body.appendChild(host);
+    const R = host.getBoundingClientRect();
+    const words: DOMRect[] = [], pics: DOMRect[] = [];
+    let bg = "";
+    try {
+      const root = host.firstElementChild as HTMLElement | null;
+      if (root) { const c = getComputedStyle(root).backgroundColor; bg = c && !/rgba\(0, 0, 0, 0\)|transparent/.test(c) ? c : ""; }
+      const walk = document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
+      for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+        if (!n.textContent?.trim()) continue;
+        const rg = document.createRange(); rg.selectNodeContents(n);
+        for (const r of rg.getClientRects()) if (r.width && r.height) words.push(r);
+      }
+      host.querySelectorAll("img").forEach((im) => { const r = im.getBoundingClientRect(); if (r.width > 40) pics.push(r); });
+    } finally { host.remove(); }
+    const overlap = (a: { x: number; y: number; k: number }, r: { left: number; top: number; width: number; height: number }, p: number) => {
+      const x = r.left - R.left, y = r.top - R.top;
+      return Math.max(0, Math.min(a.x + a.k + p, x + r.width) - Math.max(a.x - p, x)) * Math.max(0, Math.min(a.y + a.k + p, y + r.height) - Math.max(a.y - p, y));
+    };
+    const tallAd = h > w * 1.5, top = tallAd ? 250 : 30, bottom = tallAd ? 340 : 30;
+    const logo = ex.logo ? { left: R.left + (ex.logo.corner.endsWith("left") ? 30 : w - 380), top: R.top + (ex.logo.corner.startsWith("top") ? top : h - bottom - 110), width: 350, height: 110 } : null;
+    const want = { s: 0.22, m: 0.3, l: 0.4 }[v.size];
+    const sizes = [want, 0.26, 0.22, 0.18, 0.15].filter((x, i, a) => x <= want && a.indexOf(x) === i);
+    for (const f of sizes) {
+      const k = Math.round(f * w); let best: { x: number; y: number; cost: number } | null = null;
+      for (let y = top; y + k <= h - bottom; y += 18) for (let x = 30; x + k <= w - 30; x += 18) {
+        const a = { x, y, k };
+        if (words.some((r) => overlap(a, r, 16) > 0)) continue;   // never on top of a word
+        if (logo && overlap(a, logo, 10) > 0) continue;
+        const cost = pics.reduce((c, r) => c + overlap(a, r, 0), 0) / (k * k) * 3 + Math.min(x, w - x - k, y, h - y - k) / w + (y < h * 0.3 ? 0.2 : 0); // and not up in the headline area // fewest pictures covered, close to an edge
+        if (!best || cost < best.cost) best = { x, y, cost };
+      }
+      if (best) return { ...v, x: best.x, y: best.y, k, corner: `${best.y < h / 2 ? "top" : "bottom"}-${best.x < w / 2 ? "left" : "right"}` as Corner, band: undefined };
+    }
+    return { ...v, x: undefined, y: undefined, k: undefined, band: { bg: bg || s.brand.paper } };
   }
   // Draws the ad off-screen and measures how much text and picture sits in each corner: the emptiest one wins
   function emptiest(adHtml: string, taken?: Corner, top = false): Corner {
