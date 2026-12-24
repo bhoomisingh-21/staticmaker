@@ -1,12 +1,12 @@
 // POST /api/tools/creative-machine → product (+ optional photo) and a mood → 3 full ad angles.
 import type { NextRequest } from "next/server";
-import { geminiResearch } from "@/lib/ai/research";
+import { researchOrWrite } from "@/lib/ai/research";
 import { LANG, RULES, clip, imagePart, list, pick, runTool } from "@/lib/tools/common";
 import { CM_MOODS, type CmAngle, type CmResult } from "@/lib/tools/types";
 import { templates } from "@/lib/templates";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 const FORMATS = templates.map((t) => `${t.id} (${t.stage}): ${t.name}`).join("\n");
 
@@ -40,7 +40,7 @@ ${RULES}
 
 Reply with ONLY this JSON:
 {"understood":"one line on what the product is","gap":"","competitors":[{"name":"","angle":""}],"angles":[{"name":"","insight":"","stage":"tofu","hooks":[""],"primaryShort":"","primaryLong":"","headlines":[""],"description":"","cta":"","visual":"","format":""}]}`;
-    const r = await geminiResearch<{ understood?: string; gap?: string; competitors?: { name?: string; angle?: string }[]; angles?: Partial<CmAngle>[] }>(prompt, 0.95, photo ? [photo] : []);
+    const r = await researchOrWrite<{ understood?: string; gap?: string; competitors?: { name?: string; angle?: string }[]; angles?: Partial<CmAngle>[] }>(prompt, 0.95, photo ? [photo] : []);
     const angles: CmAngle[] = (r.data.angles || []).slice(0, 3).map((a) => {
       const t = templates.find((x) => x.id === a?.format);
       return {
@@ -54,7 +54,7 @@ Reply with ONLY this JSON:
     const out: CmResult = {
       understood: clip(r.data.understood, 200), gap: clip(r.data.gap, 260),
       competitors: (r.data.competitors || []).map((c) => ({ name: clip(c?.name, 40), angle: clip(c?.angle, 140) })).filter((c) => c.name).slice(0, 4),
-      angles, sources: r.sources, searches: r.searches,
+      angles, sources: r.sources, searches: r.searches, offline: r.offline,
     };
     return out;
   });

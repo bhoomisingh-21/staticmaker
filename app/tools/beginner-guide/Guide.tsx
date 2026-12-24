@@ -86,7 +86,7 @@ export default function Guide() {
                 <h2>☑️ Launch checklist <small>{Object.values(done).filter(Boolean).length}/{g.checklist.length}</small></h2>
                 <ul>{g.checklist.map((x, i) => <li key={x}><label><input type="checkbox" checked={!!done[i]} onChange={(e) => setDone((d) => ({ ...d, [i]: e.target.checked }))} /><span>{x}</span></label></li>)}</ul>
               </section>
-              <Sources sources={g.sources} searches={g.searches} />
+              <Sources sources={g.sources} searches={g.searches} offline={g.offline} />
             </div>
           </div>
         )}

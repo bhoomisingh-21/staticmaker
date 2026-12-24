@@ -150,6 +150,7 @@ export default function HookGenerator() {
               ))}
             </ul>
 
+            {res.offline && <p className="tl-fine hg-src">Google search was busy, so these were written from general knowledge, not live research. Run it again later for researched hooks.</p>}
             {!!res.sources.length && (
               <details className="tl-panel hg-src">
                 <summary>Sources it read ({res.sources.length})</summary>

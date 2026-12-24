@@ -8,7 +8,7 @@ export const metadata: Metadata = { title: "Target audience generator for Indian
 
 export default function Page() {
   return (
-    <ToolShell slug="audience-generator" title={<>Who <em>actually</em> buys this?</>} sub="It reads reviews, Reddit and competitor ads for products like yours, then shows you 3 buyer segments: their pains, their words, and what to target on Meta." badges={["Researched from real reviews", "3 segments", "Meta interest ideas"]}>
+    <ToolShell slug="audience-generator" title={<>Who <em>actually</em> buys this?</>} sub="It reads reviews, Reddit and competitor ads for products like yours, then shows you 4 buyer segments: their pains, their words, a Meta setup for each and the ad format that suits them." badges={["Researched from real reviews", "3 segments", "Meta interest ideas"]}>
       <AudienceGen />
     </ToolShell>
   );

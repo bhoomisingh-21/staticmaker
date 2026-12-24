@@ -7,7 +7,7 @@ import type { AudienceResult, Segment } from "@/lib/tools/types";
 
 const WHERE = [{ id: "own site", label: "My website" }, { id: "Amazon / Flipkart", label: "Marketplaces" }, { id: "website and marketplaces", label: "Both" }];
 const SIZE: Record<string, string> = { niche: "Niche · small but keen", medium: "Medium", broad: "Broad · lots of people" };
-const TINTS = ["#FFC2E2", "#CFEFFF", "#E6FF8A"];
+const TINTS = ["#FFC2E2", "#CFEFFF", "#E6FF8A", "#FFE07A"];
 
 export default function AudienceGen() {
   const [product, setProduct] = useState("");
@@ -37,23 +37,23 @@ export default function AudienceGen() {
           <div className="tl-panel hg-empty">
             <p className="tl-hand">what you get</p>
             <ol className="hg-how">
-              <li><b>3 buyer segments,</b> each with who they are and how big the group is.</li>
+              <li><b>4 different buyer segments,</b> including one most brands miss, with why each one exists.</li>
               <li><b>Their pains, moments and objections,</b> plus the exact words they use in reviews.</li>
-              <li><b>Meta interests to test,</b> the angle that wins them and a ready hook.</li>
+              <li><b>A Meta setup for each:</b> age, gender, places and interests, plus the angle, a hook and the ad format that suits them.</li>
             </ol>
           </div>
         )}
         {t.res && (
           <>
             <div className="au-tabs" role="tablist">
-              {t.res.segments.map((s, i) => <button key={s.name} role="tab" aria-selected={tab === i} className={tab === i ? "on" : ""} style={{ ["--c" as string]: TINTS[i % 3] }} onClick={() => setTab(i)}><i>{s.emoji}</i><span><b>{s.name}</b><small>{SIZE[s.size]}</small></span></button>)}
+              {t.res.segments.map((s, i) => <button key={s.name} role="tab" aria-selected={tab === i} className={tab === i ? "on" : ""} style={{ ["--c" as string]: TINTS[i % 4] }} onClick={() => setTab(i)}><i>{s.emoji}</i><span><b>{s.name}</b><small>{SIZE[s.size]}</small></span></button>)}
             </div>
-            {t.res.segments[tab] && <Seg1 s={t.res.segments[tab]} tint={TINTS[tab % 3]} />}
+            {t.res.segments[tab] && <Seg1 s={t.res.segments[tab]} tint={TINTS[tab % 4]} />}
             <div className="au-foot">
               {!!t.res.avoid.length && <div className="tl-panel"><h3>🚫 Don't waste money on</h3><ul className="au-ul">{t.res.avoid.map((x) => <li key={x}>{x}</li>)}</ul></div>}
               {!!t.res.competitors.length && <div className="tl-panel"><h3>👀 Who competitors target</h3><ul className="au-ul">{t.res.competitors.map((c) => <li key={c.name}><b>{c.name}:</b> {c.targets}</li>)}</ul></div>}
             </div>
-            <Sources sources={t.res.sources} searches={t.res.searches} />
+            <Sources sources={t.res.sources} searches={t.res.searches} offline={t.res.offline} />
           </>
         )}
       </section>
@@ -67,8 +67,9 @@ function Seg1({ s, tint }: { s: Segment; tint: string }) {
     <article className="tl-panel au-seg">
       <header className="au-head" style={{ background: tint }}>
         <span className="au-emoji">{s.emoji}</span>
-        <div><h3>{s.name}</h3><p>{s.who}</p></div>
+        <div><h3>{s.name}</h3><p>{s.who}</p>{s.why && <p className="au-why">🔎 {s.why}</p>}</div>
       </header>
+      {s.setup && (s.setup.age || s.setup.places) && <div className="au-setup"><b>Meta setup to start with</b><span>👥 {s.setup.age || "18-65+"}</span><span>⚧ {s.setup.gender || "All"}</span><span>📍 {s.setup.places || "All India"}</span></div>}
       <div className="au-grid">
         {box("😣 Pains", s.pains)}
         {box("🌈 What they want", s.desires)}
@@ -81,7 +82,7 @@ function Seg1({ s, tint }: { s: Segment; tint: string }) {
         {!!s.interests.length && <div className="au-box"><h4>🎯 Meta interests to test</h4><div className="au-chips">{s.interests.map((x) => <span key={x}>{x}</span>)}</div><small>Check each one exists in Ads Manager. With a new account, broad targeting often beats interests.</small></div>}
       </div>
       <div className="hg-gap"><b>The angle that wins them</b><p>{s.angle}</p></div>
-      {s.hook && <div className="au-hook"><span>“{s.hook}”</span><Copy text={s.hook} /><Link href={`/make?hook=${encodeURIComponent(s.hook)}`}>Make an ad →</Link></div>}
+      {s.hook && <div className="au-hook"><span>“{s.hook}”</span><Copy text={s.hook} /><Link href={s.format ? `/make?t=${s.format}` : `/make?hook=${encodeURIComponent(s.hook)}`}>{s.formatName ? `Make it as a “${s.formatName.replace(/[“”"]/g, "")}” →` : "Make an ad →"}</Link></div>}
     </article>
   );
 }

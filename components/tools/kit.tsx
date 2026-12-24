@@ -51,7 +51,8 @@ export function Gate({ slug }: { slug: string }) {
   );
 }
 
-export function Sources({ sources, searches = [] }: { sources: { title: string; url: string }[]; searches?: string[] }) {
+export function Sources({ sources, searches = [], offline }: { sources: { title: string; url: string }[]; searches?: string[]; offline?: boolean }) {
+  if (offline) return <p className="tl-fine hg-src">Google search was busy, so this one was written from general knowledge, not live research. Run it again later for researched results.</p>;
   if (!sources.length) return null;
   return (
     <details className="tl-panel hg-src">

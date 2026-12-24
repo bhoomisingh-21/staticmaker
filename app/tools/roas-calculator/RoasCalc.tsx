@@ -8,8 +8,8 @@ import { useMemo, useState } from "react";
 const inr = (n: number) => (n < 0 ? "−" : "") + "₹" + Math.abs(Math.round(n)).toLocaleString("en-IN");
 const x2 = (n: number) => (Math.round(n * 100) / 100).toFixed(2);
 
-type F = { price: number; cogs: number; pack: number; ship: number; gw: number; cod: number; codFee: number; rto: number; rtoCost: number; other: number; margin: number; creatives: number; days: number; roas: number };
-const START: F = { price: 999, cogs: 250, pack: 30, ship: 70, gw: 2, cod: 60, codFee: 35, rto: 25, rtoCost: 70, other: 0, margin: 15, creatives: 5, days: 7, roas: 2.5 };
+type F = { price: number; cogs: number; pack: number; ship: number; gw: number; cod: number; codFee: number; rto: number; rtoCost: number; other: number; margin: number; creatives: number; days: number; roas: number; budget: number };
+const START: F = { price: 999, cogs: 250, pack: 30, ship: 70, gw: 2, cod: 60, codFee: 35, rto: 25, rtoCost: 70, other: 0, margin: 15, creatives: 5, days: 7, roas: 2.5, budget: 30000 };
 
 function calc(f: F) {
   const c = f.cod / 100, r = f.rto / 100, rtoRate = c * r, delivered = 1 - rtoRate;
@@ -25,7 +25,13 @@ function calc(f: F) {
   const learnWeek = 50 * (targetCpa > 0 ? targetCpa : profit); // 50 purchases at the CPA you aim for
   const testLow = f.creatives * 2 * Math.max(profit, 1), testHigh = f.creatives * 3 * Math.max(profit, 1);
   const per1k = (1000 * f.roas / f.price) * profit - 1000;
-  return { delivered, product, shipPack, rtoLoss, fees, profit, revenue, targetCpa, beRoas, tRoas, learnWeek, testLow, testHigh, per1k };
+  // Your budget at the ROAS you expect (ROAS = order value ÷ ad spend, as Ads Manager shows it)
+  const sales = f.budget * f.roas;                        // order value the ads bring
+  const orders = f.price > 0 ? sales / f.price : 0;        // orders placed
+  const cac = orders > 0 ? f.budget / orders : 0;          // cost to get one order = price ÷ ROAS
+  const net = orders * profit - f.budget;                  // what you keep after product, shipping, RTO, fees AND ads
+  const beOrders = profit > 0 ? f.budget / profit : Infinity; // orders this budget must bring to break even
+  return { delivered, product, shipPack, rtoLoss, fees, profit, revenue, targetCpa, beRoas, tRoas, learnWeek, testLow, testHigh, per1k, sales, orders, cac, net, beOrders };
 }
 
 function Num({ label, k, f, set, pre = "₹", suf = "", step = 1, help }: { label: string; k: keyof F; f: F; set: (k: keyof F, v: number) => void; pre?: string; suf?: string; step?: number; help?: string }) {
@@ -74,7 +80,13 @@ export default function RoasCalc() {
             <Num label="Return shipping per RTO" k="rtoCost" f={f} set={set} />
           </div>
         </section>
-        <section className="tl-panel"><h2>3. Your goal & test plan</h2>
+        <section className="tl-panel"><h2>3. Your ad budget</h2>
+          <div className="rc-grid">
+            <Num label="Ad spend budget" k="budget" f={f} set={set} help="what you'll spend on Meta ads, e.g. this month" />
+            <Num label="ROAS you expect" k="roas" f={f} set={set} pre="" suf="x" step={0.1} help="from Ads Manager, or a guess (2–3x is common)" />
+          </div>
+        </section>
+        <section className="tl-panel"><h2>4. Your goal & test plan</h2>
           <div className="rc-grid">
             <Num label="Profit you want to keep" k="margin" f={f} set={set} pre="" suf="%" help="of delivered sales" />
             <Num label="Creatives you'll test" k="creatives" f={f} set={set} pre="" />
@@ -92,6 +104,7 @@ export default function RoasCalc() {
               <p className="tl-hand">your break-even ROAS</p>
               <div className="rc-big">{x2(r.beRoas)}<small>x</small></div>
               <p>Below this ROAS in Ads Manager you lose money. Above it, you profit.</p>
+              <p className="tl-fine">How: you keep {inr(r.profit)} per order after product, shipping, COD fees and returns. {inr(f.price)} ÷ {inr(r.profit)} = {x2(r.beRoas)}x. So every ₹1 of ads must bring ₹{x2(r.beRoas)} of orders.</p>
               <div className="rc-kpis">
                 <div><b>{inr(r.profit)}</b><span>Break-even CPA<br />(max cost per order)</span></div>
                 <div><b>{Number.isFinite(r.tRoas) ? x2(r.tRoas) + "x" : "—"}</b><span>ROAS to keep {f.margin}% profit</span></div>
@@ -118,16 +131,24 @@ export default function RoasCalc() {
           </section>
         )}
 
-        {!losing && (
-          <section className="tl-panel rc-check">
-            <h3>Check your current ROAS</h3>
-            <div className="rc-slide">
-              <input type="range" min={0.5} max={8} step={0.1} value={f.roas} onChange={(e) => set("roas", +e.target.value)} aria-label="Your current ROAS" />
-              <b>{x2(f.roas)}x</b>
-            </div>
-            <p className={r.per1k >= 0 ? "rc-good" : "rc-bad"}>{r.per1k >= 0 ? "You make" : "You lose"} <b>{inr(Math.abs(r.per1k))}</b> for every ₹1,000 you spend on ads.</p>
-          </section>
-        )}
+        <section className="tl-panel rc-check">
+          <h3>What {inr(f.budget)} of ads gets you at {x2(f.roas)}x ROAS</h3>
+          <div className="rc-slide">
+            <input type="range" min={0.5} max={8} step={0.1} value={f.roas} onChange={(e) => set("roas", +e.target.value)} aria-label="ROAS you expect" />
+            <b>{x2(f.roas)}x</b>
+          </div>
+          <div className="rc-kpis">
+            <div><b>{Math.round(r.orders).toLocaleString("en-IN")}</b><span>Orders<br /><small>{inr(f.budget)} × {x2(f.roas)} ÷ {inr(f.price)}</small></span></div>
+            <div><b>{inr(r.cac)}</b><span>CAC (cost per order)<br /><small>{inr(f.budget)} ÷ {Math.round(r.orders)} orders</small></span></div>
+            <div><b>{inr(r.sales)}</b><span>Order value<br /><small>{inr(f.budget)} × {x2(f.roas)}</small></span></div>
+          </div>
+          <p className={r.net >= 0 ? "rc-good" : "rc-bad"}>{r.net >= 0 ? "You keep" : "You lose"} <b>{inr(Math.abs(r.net))}</b> after ads, product, shipping, COD fees and returns.</p>
+          <p className="tl-fine">
+            {losing ? "Every order loses money before ads, so more budget only loses more." : r.cac <= r.profit
+              ? `Your CAC (${inr(r.cac)}) is below the ${inr(r.profit)} you keep per order, so each order makes ${inr(r.profit - r.cac)}.`
+              : `Your CAC (${inr(r.cac)}) is above the ${inr(r.profit)} you keep per order. This budget needs ${Math.ceil(r.beOrders)} orders (ROAS ${x2(r.beRoas)}x) just to break even.`}
+          </p>
+        </section>
       </div>
     </div>
   );

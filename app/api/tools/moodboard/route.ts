@@ -1,54 +1,45 @@
-// POST /api/tools/moodboard → reads an uploaded ad and builds a mood board for the user's product.
-import type { NextRequest } from "next/server";
-import { geminiJsonStrict } from "@/lib/ai/text";
-import { clip, imagePart, list, runTool } from "@/lib/tools/common";
-import { BOARD_FONTS, type Board } from "@/lib/tools/types";
+// POST /api/tools/moodboard → ONE photoshoot moodboard (a 3×3 grid image) of the person's real product,
+// in one of the 6 directions. Uses the server image engine (Cloudflare FLUX.2 klein, Nano Banana or GPT Image).
+// Two boards are free without signing in; signed-in people get a fair hourly limit.
+import { NextResponse, type NextRequest } from "next/server";
+import { engines, generate, type Engine } from "@/lib/ai/imageEngines";
+import { resolveImage } from "@/lib/maker/serverInputs";
+import { COOKIE, readSession, sign } from "@/lib/auth/session";
+import { DIRECTIONS, boardPrompt } from "@/lib/tools/moodboards";
+import { clip } from "@/lib/tools/common";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 60;
-
-const S = { type: "STRING" }, A = { type: "ARRAY", items: S };
-const SCHEMA = {
-  type: "OBJECT",
-  properties: {
-    read: S, mood: A, palette: { type: "ARRAY", items: { type: "OBJECT", properties: { hex: S, name: S, role: S }, required: ["hex", "name", "role"] } },
-    headFont: S, headWhy: S, bodyFont: S, bodyWhy: S, sample: S, lighting: S, composition: S, background: S, props: A, textures: A,
-    shots: { type: "ARRAY", items: { type: "OBJECT", properties: { title: S, idea: S }, required: ["title", "idea"] } },
-    dos: A, donts: A, prompt: S,
-  },
-  required: ["read", "mood", "palette", "headFont", "bodyFont", "sample", "lighting", "composition", "background", "props", "textures", "shots", "dos", "donts", "prompt"],
-};
+export const maxDuration = 120;
+const FREE_BOARDS = 2, MB = "bt_mb";
+const hits = new Map<string, number[]>();
+const tooMany = (k: string, max: number, ms: number) => { const now = Date.now(), l = (hits.get(k) || []).filter((t) => now - t < ms); l.push(now); hits.set(k, l); if (hits.size > 5000) hits.clear(); return l.length > max; };
 
 export async function POST(req: NextRequest) {
-  return runTool(req, "moodboard", async (b) => {
-    const ref = imagePart(b.image);
-    if (!ref) throw new Error("Upload the ad you like first (JPG, PNG or WebP).");
-    const product = clip(b.product, 300), vibe = clip(b.vibe, 120);
-    const prompt = `You are an art director for Indian D2C brands. The attached image is an ad the user likes. Study its visual language closely: colours, type, light, composition, props, textures, mood.
-Then build a MOOD BOARD to make ads with the same feel for THEIR product: ${product || "their product (not given; keep it general)"}${vibe ? `. Extra vibe they want: ${vibe}` : ""}.
-Adapt, don't copy: keep the feel, change what doesn't fit their product.
-
-- read: 2 sentences on what makes the reference ad work visually
-- mood: 5 mood words
-- palette: 6 colours as hex (#RRGGBB) with a short name and role (background, accent, text, product pop...)
-- headFont and bodyFont: pick ONLY from this list: ${BOARD_FONTS.join(", ")}. headWhy/bodyWhy: why, one line each. sample: a 4 to 7 word sample headline for their product in this style
-- lighting, composition, background: one or two specific sentences each
-- props: 6 props that fit their product; textures: 4 textures or surfaces
-- shots: 6 shot ideas for their product (title 2 to 4 words, idea one sentence)
-- dos: 4 rules to keep; donts: 4 things to avoid
-- prompt: one detailed prompt (60 to 90 words) to generate a product photo in this style for their product, no text in the image`;
-    const d = await geminiJsonStrict<Partial<Board>>(prompt, SCHEMA, 0.9, [ref]);
-    const font = (f: unknown, dflt: string) => BOARD_FONTS.find((x) => x.toLowerCase() === String(f || "").toLowerCase()) || dflt;
-    const out: Board = {
-      read: clip(d.read, 400), mood: list(d.mood, 5, 30),
-      palette: (d.palette || []).map((p) => ({ hex: /^#[0-9a-f]{6}$/i.test(String(p?.hex)) ? String(p.hex).toUpperCase() : "", name: clip(p?.name, 30), role: clip(p?.role, 40) })).filter((p) => p.hex).slice(0, 6),
-      headFont: font(d.headFont, "Bricolage Grotesque"), headWhy: clip(d.headWhy, 160), bodyFont: font(d.bodyFont, "Inter"), bodyWhy: clip(d.bodyWhy, 160), sample: clip(d.sample, 60),
-      lighting: clip(d.lighting, 300), composition: clip(d.composition, 300), background: clip(d.background, 300),
-      props: list(d.props, 6, 50), textures: list(d.textures, 4, 50),
-      shots: (d.shots || []).map((s) => ({ title: clip(s?.title, 40), idea: clip(s?.idea, 200) })).filter((s) => s.title).slice(0, 6),
-      dos: list(d.dos, 4), donts: list(d.donts, 4), prompt: clip(d.prompt, 900),
-    };
-    if (out.palette.length < 3) throw new Error("The board didn't come back. Please try again.");
-    return out;
-  });
+  const list = engines();
+  if (!list.length) return NextResponse.json({ error: "no-engine" }, { status: 501 }); // the page then uses the free browser engine
+  const user = await readSession(req.cookies.get(COOKIE)?.value);
+  const ip = (req.headers.get("x-forwarded-for") || "").split(",")[0].trim() || "local";
+  let used = 0;
+  if (user) {
+    if (tooMany(`mb:${user.email || user.phone}`, 24, 3600e3)) return NextResponse.json({ error: "You've made a lot of boards this hour. Try again a bit later." }, { status: 429 });
+  } else {
+    const c = req.cookies.get(MB)?.value || "", [n, sig] = c.split(".");
+    used = sig && sig === (await sign(MB + n)) ? Number(n) || 0 : 0;
+    if (used >= FREE_BOARDS || tooMany(`mbip:${ip}`, 4, 86400e3)) return NextResponse.json({ error: "signin", next: "/tools/moodboard" }, { status: 401 });
+  }
+  const b = await req.json().catch(() => ({}));
+  const dir = DIRECTIONS.find((d) => d.id === b.direction);
+  const look = clip(b.custom, 300) || dir?.look;
+  if (!look) return NextResponse.json({ error: "Pick a direction." }, { status: 400 });
+  const product = await resolveImage(b.image);
+  if (!product) return NextResponse.json({ error: "Add your product photo or link first." }, { status: 400 });
+  const engine: Engine = list.includes(b.engine) ? b.engine : list[0];
+  try {
+    const out = await generate(engine, boardPrompt(clip(b.product, 120), look), [product], "1:1");
+    const res = NextResponse.json({ image: `data:${out.mime};base64,${out.b64}`, engine: out.engine });
+    if (!user) res.cookies.set(MB, `${used + 1}.${await sign(MB + (used + 1))}`, { httpOnly: true, sameSite: "lax", path: "/", maxAge: 60 * 60 * 24 * 365 });
+    return res;
+  } catch (e) {
+    return NextResponse.json({ error: String((e as Error).message || e).slice(0, 240) }, { status: 502 });
+  }
 }

@@ -1,12 +1,12 @@
 // POST /api/tools/beginner-guide → a first-month Meta ads plan for one niche, budget and price, researched live.
 import type { NextRequest } from "next/server";
-import { geminiResearch } from "@/lib/ai/research";
+import { researchOrWrite } from "@/lib/ai/research";
 import { RULES, clip, list, pick, runTool } from "@/lib/tools/common";
 import type { GuideResult, GuideWeek } from "@/lib/tools/types";
 import { templates } from "@/lib/templates";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 const FORMATS = templates.map((t) => `${t.id}: ${t.name}`).join("; ");
 const inr = (n: number) => "₹" + Math.round(n).toLocaleString("en-IN");
@@ -40,7 +40,7 @@ ${RULES}
 
 Reply with ONLY this JSON:
 {"summary":"","works":[""],"watchOuts":[""],"setup":{"objective":"","structure":"","split":"","audience":"","placements":""},"weeks":[{"title":"","goal":"","budget":"","actions":[""],"watch":[""]}],"creatives":[{"format":"","angle":"","why":""}],"kill":[""],"scale":[""],"mistakes":[""],"compliance":[""],"checklist":[""]}`;
-    const r = await geminiResearch<Partial<{ summary: string; works: string[]; watchOuts: string[]; setup: Partial<GuideResult["setup"]>; weeks: Partial<GuideWeek>[]; creatives: { format?: string; angle?: string; why?: string }[]; kill: string[]; scale: string[]; mistakes: string[]; compliance: string[]; checklist: string[] }>>(prompt, 0.6);
+    const r = await researchOrWrite<Partial<{ summary: string; works: string[]; watchOuts: string[]; setup: Partial<GuideResult["setup"]>; weeks: Partial<GuideWeek>[]; creatives: { format?: string; angle?: string; why?: string }[]; kill: string[]; scale: string[]; mistakes: string[]; compliance: string[]; checklist: string[] }>>(prompt, 0.6);
     const d = r.data, st = d.setup || {};
     const out: GuideResult = {
       summary: clip(d.summary, 400), works: list(d.works, 4, 200), watchOuts: list(d.watchOuts, 3, 200),
@@ -48,7 +48,7 @@ Reply with ONLY this JSON:
       weeks: (d.weeks || []).slice(0, 4).map((w) => ({ title: clip(w?.title, 60), goal: clip(w?.goal, 200), budget: clip(w?.budget, 60), actions: list(w?.actions, 4, 200), watch: list(w?.watch, 2, 160) })).filter((w) => w.title),
       creatives: (d.creatives || []).slice(0, 5).map((c) => { const t = templates.find((x) => x.id === c?.format); return { format: t?.name || clip(c?.format, 60), template: t?.id || "", angle: clip(c?.angle, 160), why: clip(c?.why, 200) }; }).filter((c) => c.angle),
       kill: list(d.kill, 3, 200), scale: list(d.scale, 3, 200), mistakes: list(d.mistakes, 4, 200), compliance: list(d.compliance, 4, 200), checklist: list(d.checklist, 8, 140),
-      sources: r.sources, searches: r.searches,
+      sources: r.sources, searches: r.searches, offline: r.offline,
     };
     if (!out.weeks.length) throw new Error("The research didn't come back. Please try again.");
     return out;

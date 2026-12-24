@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Copy, Gate, LANGS, Seg, Sources, Steps, downloadPng, useToolRun } from "@/components/tools/kit";
-import { AV_BRANCHES, type AvatarResult } from "@/lib/tools/types";
+import { AV_BRANCHES, type AvatarOne, type AvatarResult } from "@/lib/tools/types";
+
+const TINTS = ["#FFE07A", "#CFEFFF", "#FFC2E2", "#D6F5E3"];
 
 export default function AvatarMap() {
   const [product, setProduct] = useState("");
@@ -11,13 +13,14 @@ export default function AvatarMap() {
   const [price, setPrice] = useState("");
   const [lang, setLang] = useState("en");
   const [saving, setSaving] = useState(false);
-  const steps = ["Searching Google for products like yours", "Reading reviews and Reddit threads", "Building your customer's day", "Mapping fears, goals and objections", "Collecting the words they use", "Writing hooks for every branch"];
+  const [pick, setPick] = useState(0);
+  const steps = ["Searching Google for products like yours", "Reading reviews and Reddit threads", "Finding 4 different kinds of buyers", "Building each customer's day", "Mapping fears, goals and objections", "Collecting the words they use", "Writing hooks for every branch"];
   const t = useToolRun<AvatarResult>("avatar-map", steps);
   const map = useRef<HTMLDivElement>(null);
 
   return (
     <div className="av-page">
-      <form className="tl-panel av-form" onSubmit={(e) => { e.preventDefault(); if (product.trim().length >= 3) t.run({ product, audience, price, lang }); }}>
+      <form className="tl-panel av-form" onSubmit={(e) => { e.preventDefault(); setPick(0); if (product.trim().length >= 3) t.run({ product, audience, price, lang }); }}>
         <label className="tl-f"><span>What are you selling?</span><input value={product} maxLength={400} onChange={(e) => setProduct(e.target.value)} placeholder="e.g. Ergonomic office chair for long WFH days" /></label>
         <label className="tl-f"><span>Who do you think buys it? <small>optional</small></span><input value={audience} onChange={(e) => setAudience(e.target.value)} placeholder="e.g. software engineers, 25–35" /></label>
         <label className="tl-f"><span>Price <small>optional</small></span><input value={price} onChange={(e) => setPrice(e.target.value)} placeholder="e.g. ₹12,999" /></label>
@@ -32,9 +35,13 @@ export default function AvatarMap() {
         {!t.busy && !t.res && !t.needSignin && !t.err && <Preview />}
         {t.res && (
           <>
-            <div className="mb-bar"><p className="tl-hand">tap a branch for hooks</p><button className="tl-btn" disabled={saving} onClick={async () => { setSaving(true); try { await downloadPng(map.current, "burrow-customer-map.png"); } finally { setSaving(false); } }}>{saving ? "Saving…" : "⬇ Download map"}</button></div>
-            <MindMap r={t.res} innerRef={map} />
-            <Sources sources={t.res.sources} searches={t.res.searches} />
+            <div className="au-tabs av-tabs" role="tablist">
+              {t.res.avatars.map((x, i) => <button key={i} role="tab" aria-selected={pick === i} className={pick === i ? "on" : ""} style={{ ["--c" as string]: TINTS[i % 4] }} onClick={() => setPick(i)}><i>{x.avatar.emoji}</i><span><b>{x.kind}</b><small>{x.avatar.name}, {x.avatar.age}</small></span></button>)}
+            </div>
+            {t.res.avatars[pick]?.why && <p className="av-why">🔎 {t.res.avatars[pick].why}</p>}
+            <div className="mb-bar"><p className="tl-hand">tap a branch for hooks</p><button className="tl-btn" disabled={saving} onClick={async () => { setSaving(true); try { await downloadPng(map.current, `burrow-customer-${pick + 1}.png`); } finally { setSaving(false); } }}>{saving ? "Saving…" : "⬇ Download this map"}</button></div>
+            {t.res.avatars[pick] && <MindMap key={pick} r={t.res.avatars[pick]} innerRef={map} />}
+            <Sources sources={t.res.sources} searches={t.res.searches} offline={t.res.offline} />
           </>
         )}
       </section>
@@ -42,7 +49,7 @@ export default function AvatarMap() {
   );
 }
 
-function MindMap({ r, innerRef }: { r: AvatarResult; innerRef: React.RefObject<HTMLDivElement | null> }) {
+function MindMap({ r, innerRef }: { r: AvatarOne; innerRef: React.RefObject<HTMLDivElement | null> }) {
   const [open, setOpen] = useState<string | null>(null);
   const [lines, setLines] = useState<string[]>([]);
   const center = useRef<HTMLDivElement>(null);
@@ -97,7 +104,7 @@ function Preview() {
         <span className="c">🙂</span>
         {AV_BRANCHES.map((b, i) => <span key={b.id} className={"g" + i} style={{ background: b.color }}>{b.emoji} {b.title}</span>)}
       </div>
-      <p>One customer, built from real reviews: their day, what they want, what scares them, why they'd say no, where they scroll, the words they use, what makes them buy and who they trust. Every branch comes with ad hooks.</p>
+      <p>Four different kinds of buyers for your product (not just the one you thought of), each built from real reviews: their day, what they want, what scares them, why they'd say no, where they scroll, the words they use, what makes them buy and who they trust. Every branch comes with ad hooks.</p>
     </div>
   );
 }

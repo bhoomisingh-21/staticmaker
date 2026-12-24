@@ -27,4 +27,4 @@ export type HookResearch = {
   gap: string;
   facts: { fact: string; source: string }[];
 };
-export type HookResult = { research: HookResearch; hooks: Hook[]; sources: { title: string; url: string }[]; searches: string[] };
+export type HookResult = { research: HookResearch; hooks: Hook[]; sources: { title: string; url: string }[]; searches: string[]; offline?: boolean };

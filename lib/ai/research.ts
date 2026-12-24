@@ -54,3 +54,26 @@ export async function geminiResearch<T>(prompt: string, temperature = 0.8, image
   }
   throw new Error(last === "429" ? "Lots of people are using this right now. Try again in a minute." : "The research didn't come back. Please try again.");
 }
+
+// Research when possible, write from knowledge when not. Google Search on a free Gemini key runs out quickly
+// (and fails now and then); instead of showing an error, the tool still answers without search, from
+// Cloudflare Workers AI or plain Gemini, and the page says it wasn't researched this time.
+export type Answer<T> = Researched<T> & { offline?: boolean };
+export async function researchOrWrite<T>(prompt: string, temperature = 0.8, images: { mime: string; b64: string }[] = []): Promise<Answer<T>> {
+  let why: Error | null = null;
+  if (process.env.GEMINI_API_KEY) {
+    try { return await researchOnce<T>(prompt, temperature, images); } catch (e) { why = e as Error; }
+  }
+  const { copyJsonStrict, hasCopywriter } = await import("./text");
+  if (!hasCopywriter() || images.length) throw why || new Error("The free AI tools need GEMINI_API_KEY (or Cloudflare keys) in Vercel.");
+  const plain = prompt.replace(/Use Google Search[^\n]*\n?/gi, "")
+    + "\n\nNOTE: web search is not available right now. Answer from what you know about this kind of product in India. Don't name specific sources, reviews or numbers you can't be sure of.";
+  const data = await copyJsonStrict<T>(plain, { type: "OBJECT" }, temperature);
+  return { data, sources: [], searches: [], offline: true };
+}
+// One grounded try that only retries a little, so the fallback kicks in fast
+async function researchOnce<T>(prompt: string, temperature: number, images: { mime: string; b64: string }[]) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, rej) => { timer = setTimeout(() => rej(new Error("slow")), 70_000); }); // leave time for the backup
+  try { return await Promise.race([geminiResearch<T>(prompt, temperature, images), late]); } finally { clearTimeout(timer); }
+}

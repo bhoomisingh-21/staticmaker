@@ -2,11 +2,11 @@
 // One free run without signing in; after that, sign in (see lib/tools/gate.ts).
 import { NextResponse, type NextRequest } from "next/server";
 import { gate, markFreeRun } from "@/lib/tools/gate";
-import { geminiResearch } from "@/lib/ai/research";
+import { researchOrWrite } from "@/lib/ai/research";
 import { MOODS, STYLES, type Hook, type HookInput, type HookResearch, type HookResult } from "@/lib/tools/hooks";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 const clip = (s: unknown, n: number) => String(s ?? "").replace(/\s+/g, " ").trim().slice(0, n);
 const LANG: Record<string, string> = { en: "English", hl: "Hinglish (Hindi words in Latin letters, mixed with English, the way people text in India)", hi: "Hindi in Devanagari script" };
@@ -55,7 +55,7 @@ export async function POST(req: NextRequest) {
   if (input.product.length < 3) return NextResponse.json({ error: "Tell us what you sell first." }, { status: 400 });
 
   try {
-    const r = await geminiResearch<{ research?: Partial<HookResearch>; hooks?: Partial<Hook>[] }>(prompt(input));
+    const r = await researchOrWrite<{ research?: Partial<HookResearch>; hooks?: Partial<Hook>[] }>(prompt(input));
     const rs = r.data.research || {};
     const facts = (rs.facts || []).map((f) => ({ fact: clip(f?.fact, 240), source: clip(f?.source, 80) })).filter((f) => f.fact).slice(0, 3);
     const hooks: Hook[] = (r.data.hooks || []).map((h) => ({
@@ -72,7 +72,7 @@ export async function POST(req: NextRequest) {
         cliches: (rs.cliches || []).map((w) => clip(w, 60)).filter(Boolean).slice(0, 5),
         gap: clip(rs.gap, 260), facts,
       },
-      hooks, sources: r.sources, searches: r.searches,
+      hooks, sources: r.sources, searches: r.searches, offline: r.offline,
     };
     const res = NextResponse.json(out);
     return g.anon ? markFreeRun(res) : res;
