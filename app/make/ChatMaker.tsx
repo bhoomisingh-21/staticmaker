@@ -884,7 +884,7 @@ export default function ChatMaker() {
 
   const anyAd = s.msgs.some((m) => m.role === "bot" && (m.kind === "ad" || m.kind === "design"));
   const suggestions = !hasProduct
-    ? ["glowe.in/products/barrier-serum", "Upload a photo instead"]
+    ? ["Try an example: glowe.in/products/barrier-serum", "📎 Upload a photo", "🗂️ Browse formats"]
     : mode === "photo" ? (lastShot ? ["Warmer light", "Add a marble surface", "Make the product bigger", "Pure white background", "Story size", "Download", ...SHOT_PRESETS.map((p) => p.label)] : SHOT_PRESETS.map((p) => p.label))
     : !anyAd ? []
     : mode === "design" ? ["Make the product bigger", "Center everything", "Show % OFF instead of price", "Make the headline funnier", "More contrast", "Story size", "Download"]
@@ -930,6 +930,7 @@ export default function ChatMaker() {
           <nav className="cm-nav" aria-label="Main">
             <Link className="on" href="/make">Make</Link>
             <Link href="/templates">Templates</Link>
+            <Link href="/tools">Free tools</Link>
           </nav>
           <button className="cm-icon only-phone" onClick={startNew} aria-label="New ad">＋</button>
         </header>
@@ -937,19 +938,17 @@ export default function ChatMaker() {
         <div className="cm-thread" ref={threadRef}>
           {!s.msgs.length && (
             <div className="cm-hello">
-              <div className="cm-orb" aria-hidden="true"><span /><span /><span /></div>
+              <img className="cm-bunny" src="/burrow-mark.svg" alt="" width={72} height={72} />
               <h1>What are we <em>selling</em> today?</h1>
-              <p>Paste a product link. I'll pull the photo, price and your brand colours, then drop it into ad formats that actually work on Meta.</p>
-              <div className="cm-starters">
-                <button onClick={() => fileRef.current?.click()}><b>📎 Upload a photo</b><span>No website? Start from your product photo.</span></button>
-                <Link href="/templates"><b>🗂️ Browse {templates.length} formats</b><span>Search bars, WhatsApp chats, receipts, letters…</span></Link>
-                <button onClick={() => setInput("https://")}><b>🔗 Paste a product link</b><span>Shopify stores work best.</span></button>
-              </div>
+              <p>Paste your product link below, or upload a photo. I'll make Meta ads and product photos that look like your brand.</p>
+              <ul className="cm-can" aria-label="What I can make">
+                <li><b>📸</b>Product photos</li><li><b>🎨</b>AI ads</li><li><b>📐</b>{templates.length} ad formats</li>
+              </ul>
             </div>
           )}
           {s.msgs.map((m, i) => (
             <div key={m.id} className={"cm-msg " + m.role} style={{ animationDelay: `${Math.min(i, 2) * 40}ms` }}>
-              {m.role === "bot" && <span className="cm-av" aria-hidden="true">m</span>}
+              {m.role === "bot" && <img className="cm-av" src="/burrow-mark.svg" alt="" width={30} height={30} />}
               <div className="cm-body">
                 {m.role === "user" ? (<>{m.img && <img className="cm-uimg" src={m.img} alt="" />}<p className="cm-bubble">{m.text}</p></>) : (<>
                   {m.kind === "thinking" ? <p className="cm-think"><span className="cm-dots"><i /><i /><i /></span>{m.text}</p> : <p className={"cm-text" + (m.kind === "text" && m.tone ? " " + m.tone : "")}>{md(m.text)}</p>}
@@ -969,7 +968,7 @@ export default function ChatMaker() {
         </div>
 
         <div className="cm-dock">
-          <div className="cm-sugg" onWheel={sideways}>{suggestions.map((x) => <button key={x} onClick={() => (x === "Upload a photo instead" ? fileRef.current?.click() : chip(x))} disabled={!!busy}>{x}</button>)}</div>
+          <div className="cm-sugg" onWheel={sideways}>{suggestions.map((x) => <button key={x} onClick={() => (x === "📎 Upload a photo" ? fileRef.current?.click() : x === "🗂️ Browse formats" ? (location.href = "/templates") : chip(x.replace(/^Try an example: /, "")))} disabled={!!busy}>{x}</button>)}</div>
           <form className="cm-composer" onSubmit={(e) => { e.preventDefault(); send(input); }}>
             <button type="button" className="cm-attach" onClick={() => fileRef.current?.click()} aria-label="Upload a product photo">📎</button>
             <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ""; }} />

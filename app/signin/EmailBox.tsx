@@ -28,6 +28,7 @@ export default function EmailBox({ next, ready }: { next: string; ready: boolean
         </span>
       </label>
       <button className="si-go" type="submit" disabled={!email.trim()}>Continue</button>
+      <p className="si-help">Use your Gmail. We'll open Google to confirm it's you.</p>
       {err && <p className="si-msg" role="alert">{err}</p>}
     </form>
   );

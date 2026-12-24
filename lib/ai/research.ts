@@ -19,7 +19,7 @@ type Gem = {
 };
 
 // Throws an Error with a message a person can act on
-export async function geminiResearch<T>(prompt: string, temperature = 0.8): Promise<Researched<T>> {
+export async function geminiResearch<T>(prompt: string, temperature = 0.8, images: { mime: string; b64: string }[] = []): Promise<Researched<T>> {
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new Error("The free AI tools need GEMINI_API_KEY in Vercel (aistudio.google.com/apikey).");
   let last = "";
@@ -28,7 +28,7 @@ export async function geminiResearch<T>(prompt: string, temperature = 0.8): Prom
       const r = await fetch(`${process.env.GEMINI_API_BASE || "https://generativelanguage.googleapis.com"}/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-        body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], tools: [{ google_search: {} }], generationConfig: { temperature } }),
+        body: JSON.stringify({ contents: [{ role: "user", parts: [...images.map((im) => ({ inline_data: { mime_type: im.mime, data: im.b64 } })), { text: prompt }] }], tools: [{ google_search: {} }], generationConfig: { temperature } }),
       }).catch(() => null);
       if (!r) { last = "network"; break; }
       if (r.ok) {

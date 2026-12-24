@@ -8,7 +8,7 @@ import "./tools.css";
 
 export const metadata: Metadata = {
   title: "Free ad tools for D2C brands · burrow",
-  description: "Free tools for Indian D2C brands: a research-based ad hook generator, a break-even ROAS and ad budget calculator, and more.",
+  description: "Free tools for Indian D2C brands: a research-based hook generator, creative strategy machine, target audience generator, mood board, customer avatar map, Meta ads guide and break-even ROAS calculator.",
 };
 
 export default function ToolsHub() {
@@ -23,8 +23,7 @@ export default function ToolsHub() {
           <p>Not templates. The AI tools search Google for your category first: competitors, reviews, what buyers actually say. Then they write.</p>
         </section>
         <div className="tl-cards hub live">{live.map((t, i) => <ToolCard key={t.slug} slug={t.slug} big={i < 2} />)}</div>
-        <h2 className="th-h2">Coming next</h2>
-        <div className="tl-cards hub">{soon.map((t) => <ToolCard key={t.slug} slug={t.slug} />)}</div>
+        {!!soon.length && <><h2 className="th-h2">Coming next</h2><div className="tl-cards hub">{soon.map((t) => <ToolCard key={t.slug} slug={t.slug} />)}</div></>}
         <section className="th-cta">
           <h2>Want the whole ad, not just the words?</h2>
           <p>Paste your product link. burrow makes finished Meta ads and studio product photos.</p>
