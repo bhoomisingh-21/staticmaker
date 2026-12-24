@@ -16,6 +16,20 @@ const ERRORS: Record<string, string> = {
   google: "Google didn't confirm your account. Please try again.",
 };
 const SIDE = ["sticky-note", "whatsapp-chat", "price-drop"];
+// The burrow bunny that peeks out of its hole on the right
+const BUNNY = (
+  <svg className="si-bunny" viewBox="0 0 120 150" aria-hidden="true">
+    <g className="ears">
+      <g transform="rotate(-10 42 46)"><ellipse cx="42" cy="46" rx="13" ry="40" fill="#fff" /><ellipse cx="42" cy="50" rx="6" ry="29" fill="#FFB3CF" /></g>
+      <g transform="rotate(10 78 46)"><ellipse cx="78" cy="46" rx="13" ry="40" fill="#fff" /><ellipse cx="78" cy="50" rx="6" ry="29" fill="#FFB3CF" /></g>
+    </g>
+    <ellipse cx="60" cy="112" rx="42" ry="36" fill="#fff" />
+    <g className="eyes"><circle cx="45" cy="106" r="5.5" fill="#17110D" /><circle cx="75" cy="106" r="5.5" fill="#17110D" /><circle cx="47" cy="104" r="1.8" fill="#fff" /><circle cx="77" cy="104" r="1.8" fill="#fff" /></g>
+    <path d="M55 116 h10 l-5 6z" fill="#FF7FA8" />
+    <circle cx="36" cy="120" r="6" fill="#FFD0E0" /><circle cx="84" cy="120" r="6" fill="#FFD0E0" />
+    <path d="M28 116 h-14 M28 122 l-13 4 M92 116 h14 M92 122 l13 4" stroke="#bbb" strokeWidth="1.6" strokeLinecap="round" />
+  </svg>
+);
 
 type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
 
@@ -47,8 +61,16 @@ export default async function SignIn({ searchParams }: Props) {
       </section>
 
       <aside className="si-right" aria-hidden="true">
-        <div className="si-stack">{SIDE.map((id, i) => <img key={id} className={"si-ad a" + i} src={`/images/home/${id}.jpg`} alt="" width={480} height={600} />)}</div>
         <p className="si-tag">Ads so good, <span>thumbs forget to scroll.</span></p>
+        <div className="si-stack">{SIDE.map((id, i) => <img key={id} className={"si-ad a" + i} src={`/images/home/${id}.jpg`} alt="" width={480} height={600} />)}</div>
+        <div className="si-ground">
+          <p className="si-bubble">psst… your ads are ready 🥕</p>
+          <div className="si-hole">
+            <i className="si-rim" />
+            <div className="si-bun">{BUNNY}</div>
+          </div>
+          <span className="si-carrot c1">🥕</span><span className="si-carrot c2">🥕</span>
+        </div>
         <p className="si-note">Real burrow ads for made-up brands</p>
       </aside>
     </main>

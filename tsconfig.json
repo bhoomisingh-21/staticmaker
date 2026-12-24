@@ -37,6 +37,9 @@
   ],
   "exclude": [
     "node_modules",
-    "lib/makestatics-web"
+    "lib/makestatics-web",
+    "staticmaker",
+    "ms-new",
+    "**/node_modules"
   ]
 }
