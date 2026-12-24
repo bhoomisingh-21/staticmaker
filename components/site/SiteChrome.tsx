@@ -1,0 +1,29 @@
+// The top bar and bottom bar shared by sign-in, templates and the free tools (styles in app/site.css)
+import Link from "next/link";
+
+export function SiteNav({ active }: { active?: "templates" | "tools" }) {
+  return (
+    <header className="sn">
+      <div className="sn-in">
+        <Link className="sn-logo" href="/"><img src="/burrow-mark.svg" alt="" width={30} height={30} />burrow</Link>
+        <nav aria-label="Main">
+          <Link className={active === "templates" ? "on" : ""} href="/templates">Templates</Link>
+          <Link className={active === "tools" ? "on" : ""} href="/tools">Free tools</Link>
+          <Link href="/#pricing">Pricing</Link>
+        </nav>
+        <Link className="sn-cta" href="/make">Make an ad →</Link>
+      </div>
+    </header>
+  );
+}
+
+export function SiteFooter() {
+  return (
+    <footer className="sf">
+      <div className="sf-in">
+        <span>© 2026 burrow · Made in India for D2C brands</span>
+        <nav aria-label="Footer"><Link href="/tools">Free tools</Link><Link href="/templates">Templates</Link><Link href="/privacy">Privacy policy</Link><Link href="/terms">Terms</Link><Link href="/refund">Refunds</Link><Link href="/contact">Contact</Link></nav>
+      </div>
+    </footer>
+  );
+}

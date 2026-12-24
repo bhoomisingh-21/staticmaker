@@ -1,0 +1,67 @@
+// Ad templates drawn in code (HTML + CSS), never by an image model.
+// Every template copies a real, proven static-ad FORMAT from the swipe file
+// (see the "Static Ads Funnel Board" doc: ad numbers are in `inspired`), and fills it
+// with the user's own product photo, prices, brand colours and words.
+
+export type Stage = "tofu" | "mofu" | "bofu";
+export type Size = "1:1" | "4:5" | "9:16";
+export type Lang = "en" | "hl" | "hi";
+
+export const DIMS: Record<Size, [number, number]> = { "1:1": [1080, 1080], "4:5": [1080, 1350], "9:16": [1080, 1920] };
+
+// How a field is edited in /make:
+//   text = one line, long = a paragraph, list = one item per line
+export type Field = { key: string; label: string; kind?: "text" | "long" | "list"; hint?: string };
+
+export type Brand = {
+  name: string;
+  logo?: string;      // image address the browser can draw (already proxied)
+  primary: string;    // the brand's main colour
+  second: string;     // a second brand colour
+  ink: string;        // darkest brand colour (text)
+  paper: string;      // lightest brand colour (backgrounds)
+  site?: string;      // yourbrand.in, shown in a few formats
+};
+
+export type Product = {
+  name: string;
+  image: string;      // product photo the browser can draw (already proxied or a data: URL)
+  price?: number | null;
+  was?: number | null; // MRP / compare-at price, only if higher than price
+};
+
+export type AdData = {
+  brand: Brand;
+  product: Product;
+  photo?: string;     // optional lifestyle photo (uploaded or from the AI photoshoot)
+  t: Record<string, string>; // the template's own words, keyed by Field.key
+  lang: Lang;
+};
+
+// Groups used by the gallery's filter chips
+export type Group = "native" | "notes" | "proof" | "compare" | "offer" | "letter";
+export const GROUPS: Record<Group, string> = {
+  native: "Screenshots & apps",
+  notes: "Notes, posters & doodles",
+  proof: "Reviews & results",
+  compare: "Comparisons",
+  offer: "Offers & urgency",
+  letter: "Brand letters & news",
+};
+
+export type Template = {
+  id: string;
+  name: string;
+  stage: Stage;
+  group: Group;
+  inspired: number[];   // ad numbers in the funnel board doc
+  why: string;          // one line: why this format works
+  tip?: string;         // honesty note shown in the editor (e.g. "use a real review")
+  usesPhoto?: boolean;  // looks best with a lifestyle photo
+  fields: Field[];
+  // Sample words. {product} {brand} {price} {was} {off} {site} are filled in from the user's product.
+  sample: { en: Record<string, string>; hl: Record<string, string> };
+  render: (d: AdData, w: number, h: number) => string;
+  base?: string;        // set on colourway copies: the id of the original format
+  look?: string;        // set on colourway copies: dark | bold | pastel
+};

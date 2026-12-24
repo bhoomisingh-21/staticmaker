@@ -280,7 +280,7 @@ ${reviewsHtml()}
       <div class="ft-brand">${LOGO}<p>Scroll-stopping Meta ads and product photos for Indian D2C brands. Made in India.</p></div>
       <nav aria-label="Product"><b>Product</b><a href="/make">Make an ad</a><a href="/make">Product photos</a><a href="/templates">Templates</a><a href="#pricing">Pricing</a></nav>
       <nav aria-label="Learn"><b>Learn</b><a href="#how">How it works</a><a href="#funnel">Funnel stages</a><a href="#designers">For designers</a><a href="#faq">FAQ</a></nav>
-      <nav aria-label="Free tools"><b>Free tools</b><a href="/tools#hooks">Hook generator</a><a href="/tools#discount">Discount calculator</a><a href="/tools#sizes">Meta ad sizes</a><a href="/tools">All free tools</a></nav>
+      <nav aria-label="Free tools"><b>Free tools</b><a href="/tools/hook-generator">Hook generator</a><a href="/tools/roas-calculator">Break-even ROAS</a><a href="/tools/discount-calculator">Discount lines</a><a href="/tools">All free tools</a></nav>
       <nav aria-label="Company"><b>Company</b><a href="/contact">Contact</a><a href="/privacy">Privacy policy</a><a href="/terms">Terms</a><a href="/refund">Refunds</a></nav>
     </div>
     <div class="word" id="word" aria-hidden="true">${"burrow".split("").map((c, i) => `<b style="--i:${i}">${c}</b>`).join("")}<b class="dot" style="--i:6">.</b></div>

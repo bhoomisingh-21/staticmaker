@@ -1,0 +1,56 @@
+// Server-only: Gemini with live Google Search ("grounding"). The model searches the web, reads what it finds
+// and answers from it. We ask for JSON in the text and collect the pages it used as sources.
+const RESEARCH_MODEL = process.env.GEMINI_RESEARCH_MODEL || "gemini-2.5-flash";
+const MODELS = [...new Set([RESEARCH_MODEL, "gemini-3.5-flash", "gemini-3.1-flash", "gemini-2.5-flash", "gemini-2.5-flash-lite"])];
+
+export type Source = { title: string; url: string };
+export type Researched<T> = { data: T; sources: Source[]; searches: string[] };
+
+function firstJson(text: string): unknown {
+  const fenced = /```(?:json)?\s*([\s\S]*?)```/.exec(text)?.[1];
+  const raw = fenced || text;
+  const a = raw.indexOf("{"), b = raw.lastIndexOf("}");
+  if (a < 0 || b <= a) throw new Error("empty");
+  return JSON.parse(raw.slice(a, b + 1));
+}
+
+type Gem = {
+  candidates?: { content?: { parts?: { text?: string }[] }; groundingMetadata?: { webSearchQueries?: string[]; groundingChunks?: { web?: { uri?: string; title?: string } }[] } }[];
+};
+
+// Throws an Error with a message a person can act on
+export async function geminiResearch<T>(prompt: string, temperature = 0.8): Promise<Researched<T>> {
+  const key = process.env.GEMINI_API_KEY;
+  if (!key) throw new Error("The free AI tools need GEMINI_API_KEY in Vercel (aistudio.google.com/apikey).");
+  let last = "";
+  for (const model of MODELS) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const r = await fetch(`${process.env.GEMINI_API_BASE || "https://generativelanguage.googleapis.com"}/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+        body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], tools: [{ google_search: {} }], generationConfig: { temperature } }),
+      }).catch(() => null);
+      if (!r) { last = "network"; break; }
+      if (r.ok) {
+        const j = (await r.json().catch(() => null)) as Gem | null;
+        const c = j?.candidates?.[0];
+        const text = (c?.content?.parts || []).map((p) => p.text || "").join("");
+        try {
+          const data = firstJson(text) as T;
+          const seen = new Set<string>();
+          const sources = (c?.groundingMetadata?.groundingChunks || []).map((g) => ({ title: g.web?.title || "", url: g.web?.uri || "" }))
+            .filter((s) => s.url && !seen.has(s.title + s.url) && seen.add(s.title + s.url)).slice(0, 12);
+          return { data, sources, searches: (c?.groundingMetadata?.webSearchQueries || []).slice(0, 8) };
+        } catch { last = "empty"; continue; }
+      }
+      const body = await r.text().catch(() => "");
+      if (r.status === 400 && /API key|API_KEY/i.test(body)) throw new Error("The Gemini key isn't working. Make a new one at aistudio.google.com/apikey and put it in Vercel as GEMINI_API_KEY.");
+      if (r.status === 401 || r.status === 403) throw new Error("The Gemini key was refused. Check GEMINI_API_KEY in Vercel.");
+      last = String(r.status);
+      if (r.status === 404 || r.status === 400) break; // this model can't search on this key: try the next one
+      if (r.status === 429 || r.status >= 500) { await new Promise((res) => setTimeout(res, 800 * (attempt + 1))); continue; }
+      break;
+    }
+  }
+  throw new Error(last === "429" ? "Lots of people are using this right now. Try again in a minute." : "The research didn't come back. Please try again.");
+}

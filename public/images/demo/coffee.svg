@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><defs>
+<linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#E9DCC8"/><stop offset="1" stop-color="#CDB89A"/></linearGradient>
+<linearGradient id="bag" x1="0" x2="1"><stop offset="0" stop-color="#1E3A34"/><stop offset=".5" stop-color="#2E5A50"/><stop offset="1" stop-color="#17302A"/></linearGradient>
+<radialGradient id="sh" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#3B2A1A" stop-opacity=".4"/><stop offset="1" stop-color="#3B2A1A" stop-opacity="0"/></radialGradient></defs>
+<rect width="1024" height="1024" fill="url(#bg)"/>
+<ellipse cx="512" cy="880" rx="290" ry="38" fill="url(#sh)"/>
+<path d="M300 240 h424 l30 640 h-484 z" fill="url(#bag)"/>
+<path d="M300 240 h424 l-20 60 h-384 z" fill="#14271F"/>
+<rect x="330" y="200" width="364" height="60" rx="8" fill="#14271F"/>
+<circle cx="512" cy="330" r="16" fill="#0B1712"/>
+<rect x="350" y="430" width="324" height="300" rx="18" fill="#F4E9D8"/>
+<text x="512" y="510" text-anchor="middle" font-family="Georgia,serif" font-style="italic" font-size="44" fill="#1E3A34">single origin</text>
+<text x="512" y="590" text-anchor="middle" font-family="Arial Black,Arial,sans-serif" font-weight="900" font-size="44" fill="#1E3A34">CHIKMAGALUR</text>
+<text x="512" y="650" text-anchor="middle" font-family="Arial,sans-serif" font-size="28" fill="#5C4A36">medium roast · 250g</text>
+<g fill="#5A3A22"><ellipse cx="250" cy="830" rx="22" ry="14" transform="rotate(-30 250 830)"/><ellipse cx="780" cy="860" rx="22" ry="14" transform="rotate(20 780 860)"/><ellipse cx="820" cy="810" rx="20" ry="13" transform="rotate(-10 820 810)"/></g>
+</svg>

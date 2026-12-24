@@ -93,7 +93,7 @@ export default function ChatMaker() {
   const [engine, setEngine] = useState("");
   const [dEngine, setDEngine] = useState(""); // engine for whole AI ads
   const [pEngine, setPEngine] = useState(""); // engine for product photos
-  const [me, setMe] = useState<{ email: string; name: string; picture: string } | null>(null); // who is signed in
+  const [me, setMe] = useState<{ email: string; phone?: string; name: string; picture: string } | null>(null); // who is signed in
   const [dEdit, setDEdit] = useState<DesignCopy | null>(null);
   const upload = useRef(""); // an image the person attached after the first ad // words being edited on the latest AI ad
   const [input, setInput] = useState("");
@@ -132,6 +132,9 @@ export default function ChatMaker() {
     const site = q.get("site") || q.get("url");
     if (site) send(site);
     else if (q.get("t")) say({ role: "bot", kind: "text", text: `You picked “${templateById(q.get("t"))?.name}”. Paste your product link and I'll put your product in it.` });
+    // From the free hook generator: keep their hook ready in the box
+    const hook = (q.get("hook") || "").slice(0, 200);
+    if (hook) { setInput(`Use this hook: “${hook}”`); say({ role: "bot", kind: "text", text: `Nice hook. Paste your product link first, then send the hook and I'll build ads around it.` }); }
   }); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── autosave the session into history (only once it has something in it) ──
@@ -912,8 +915,8 @@ export default function ChatMaker() {
         </div>
         {me ? (
           <div className="cm-me">
-            {me.picture ? <img src={me.picture} alt="" referrerPolicy="no-referrer" /> : <i>{(me.name || me.email)[0]?.toUpperCase()}</i>}
-            <span><b>{me.name}</b>{me.email}</span>
+            {me.picture ? <img src={me.picture} alt="" referrerPolicy="no-referrer" /> : <i>{(me.name || me.email || "?")[0]?.toUpperCase()}</i>}
+            <span><b>{me.name}</b>{me.email || me.phone}</span>
             <a href="/api/auth/signout" title="Sign out">Sign out</a>
           </div>
         ) : <p className="cm-side-foot">Saved in this browser only.</p>}

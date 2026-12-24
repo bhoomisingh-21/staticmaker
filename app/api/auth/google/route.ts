@@ -20,6 +20,9 @@ export async function GET(req: NextRequest) {
     state,
     prompt: "select_account",
   });
+  // Typed their Gmail on /signin? Open Google with that account already picked
+  const hint = (req.nextUrl.searchParams.get("hint") || "").trim().toLowerCase();
+  if (hint.length < 200 && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(hint)) q.set("login_hint", hint);
   const res = NextResponse.redirect(`https://accounts.google.com/o/oauth2/v2/auth?${q}`);
   // Remember the state (to block forged replies) and where to go afterwards, for 10 minutes
   res.cookies.set(STATE_COOKIE, `${state}|${next}`, { httpOnly: true, secure: req.nextUrl.protocol === "https:", sameSite: "lax", path: "/", maxAge: 600 });

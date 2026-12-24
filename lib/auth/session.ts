@@ -1,9 +1,9 @@
 // Sign-in sessions: a small signed cookie (no database, no extra packages).
-// The cookie holds the Google profile (email, name, picture) plus an expiry, signed with
+// The cookie holds the profile (Google profile: email, name, picture) plus an expiry, signed with
 // HMAC-SHA256 using AUTH_SECRET, so nobody can make or change one by hand.
 // Works in the proxy, in route handlers and in server components (Web Crypto everywhere).
 
-export type User = { email: string; name: string; picture: string; exp: number };
+export type User = { email: string; phone?: string; name: string; picture: string; exp: number };
 
 export const COOKIE = "ms_session";
 export const STATE_COOKIE = "ms_oauth";
@@ -42,9 +42,12 @@ export async function readSession(token?: string | null): Promise<User | null> {
   if (!body || !sig || !same(sig, await hmac(body))) return null;
   try {
     const u = JSON.parse(new TextDecoder().decode(fromB64url(body))) as User;
-    return u.exp > Date.now() / 1000 && u.email ? u : null;
+    return u.exp > Date.now() / 1000 && (u.email || u.phone) ? u : null;
   } catch { return null; }
 }
+
+// A short signature for small markers (e.g. "this browser used its free tool run")
+export const sign = (data: string) => hmac(data);
 
 // Only same-site paths after sign-in ("/make?site=x"), never another website
 export const safeNext = (n?: string | null) => (n && n.startsWith("/") && !n.startsWith("//") && !n.startsWith("/\\") ? n.slice(0, 500) : "/make");

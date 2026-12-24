@@ -1,6 +1,7 @@
 import Gallery from "./Gallery";
 import { adFonts } from "../fonts";
 import "@/lib/templates/ad.css";
+import "../site.css";
 import "./templates.css";
 
 export const metadata = {
