@@ -1,8 +1,9 @@
-// /signin: Log in / Sign up tabs, Google, and email + password boxes that hand off to Google. Everyone signs in before /make and /templates.
+// /signin: Log in / Sign up tabs, Google, and email with a 6-digit code. Everyone signs in before /make and /templates.
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { COOKIE, authMissing, readSession, safeNext } from "@/lib/auth/session";
+import { mailReady } from "@/lib/auth/mailer";
 import AuthCard from "./AuthCard";
 import { BUNNY_SVG } from "@/lib/content/bunny";
 import "../site.css";
@@ -41,9 +42,9 @@ export default async function SignIn({ searchParams }: Props) {
         <div className="si-box">
           <p className="si-kick">welcome to the burrow 🐰</p>
           <h1>Log in or sign up {from}.</h1>
-          <p className="si-sub">Use your Google account. It takes about 20 seconds.</p>
+          <p className="si-sub">Use Google, or just your email: we send you a 6-digit code. No password needed.</p>
           {msg && <p className={"si-msg" + (error === "denied" ? " soft" : "")} role="alert">{msg}</p>}
-          <AuthCard next={next} ready={google} start={q.mode === "signup" ? "signup" : "login"} />
+          <AuthCard next={next} ready={google} emailReady={!!process.env.AUTH_SECRET && mailReady()} start={q.mode === "signup" ? "signup" : "login"} />
           <p className="si-fine">By continuing you agree to our <Link href="/terms">Terms</Link> and <Link href="/privacy">Privacy Policy</Link>.</p>
         </div>
         <p className="si-foot">Made in India for D2C brands · <Link href="/contact">Help</Link></p>

@@ -13,6 +13,7 @@ import { dropImage, getImage, putImage } from "@/lib/client/imageStore";
 import { cleanPlan, directorPrompt, type DirectorPlan } from "@/lib/templates/director";
 import { fileToData, proxied, saveAs, shrink } from "@/lib/client/images";
 import { cutout } from "@/lib/client/cutout";
+import TextFix, { type Swap } from "@/components/make/TextFix";
 import { puterJson, puterPhoto } from "@/lib/client/puter";
 import { SHOT_PRESETS, cleanShotPlan, isPhotoAsk, localShotPlan, shotImagePrompt, shotPlanPrompt, type ShotPlan } from "@/lib/photo/shots";
 import type { BrandKit, Product as KitProduct } from "@/lib/maker/brandParse";
@@ -117,6 +118,7 @@ export default function ChatMaker() {
   const wantLogo = useRef(false); // asked for their logo but we have none: the next upload is probably it
   const [, force] = useState(0);
   const fitCache = useRef(new Map<string, Extras>()); // where the product photo fits, per size
+  const [fix, setFix] = useState<{ swaps: Swap[] } | null>(null); // free text change on an AI-drawn ad
   const [cuts, setCuts] = useState<Record<string, string>>({});
   const [cutAr, setCutAr] = useState<Record<string, number>>({}); // width ÷ height of each cut-out // product photo → the same photo with its plain background removed
 
@@ -758,6 +760,16 @@ export default function ChatMaker() {
     }
     // make / edit: apply the plan
     const copy = plan.copy;
+    // Only the words changed on a paid AI ad: swap them in place for free instead of paying to redraw the picture
+    const old = lastDesign?.copy;
+    if (paid && a === "edit" && !o.fresh && old && lastDesign?.img && !plan.reshoot && copy.scene === old.scene && copy.style === old.style && plan.size === "keep") {
+      const swaps = (["headline", "sub", "cta", "badge"] as const).filter((k) => (copy[k] || "") !== (old[k] || "") && copy[k]).map((k) => ({ from: old[k] || "the old words", to: copy[k] }));
+      if (swaps.length) {
+        setBusy(""); setDEdit(null); setFix({ swaps });
+        say({ role: "bot", kind: "text", text: `I'll change the words without redrawing your picture (free, no credits). Drag a box over **“${swaps[0].from}”** on the ad, check the new words, then tap **Change the words**.` });
+        return;
+      }
+    }
     const size = plan.size !== "keep" ? (plan.size as Size) : s.size;
     const lang = plan.lang !== "keep" ? (plan.lang as Lang) : s.lang;
     const product = plan.price ? { ...s.product, price: plan.price, was: plan.was || s.product.was } : s.product;
@@ -1012,7 +1024,6 @@ export default function ChatMaker() {
         <div className="cm-ver-act"><button onClick={() => saveImg(m.img, name)} title="Download">⬇</button></div>
       </div>
     );
-    const ed = dEdit;
     return (
       <div className="cm-card cm-live">
         <div className="cm-live-bar">
@@ -1021,19 +1032,15 @@ export default function ChatMaker() {
         </div>
         <div className="cm-live-stage"><img className="cm-dimg" src={m.img} alt={m.copy.headline} style={{ width }} /></div>
         <div className="cm-actions">
-          <button className={ed ? "on" : ""} onClick={() => setDEdit(ed ? null : { ...m.copy })}>✏️ Edit words</button>
+          <button className={fix ? "on" : ""} onClick={() => { setDEdit(null); setFix(fix ? null : { swaps: [] }); }}>✏️ Edit words</button>
           <button onClick={() => { say({ role: "user", text: "Make a new version" }); runDesign(m.ask, { fresh: true, aspect: m.aspect }); }} disabled={!!busy}>🔁 New version</button>
           <span className="cm-grow" />
           <button className="dark" onClick={() => saveImg(m.img, name)}>⬇ Download</button>
         </div>
-        {ed && (
-          <div className="cm-pane">
-            <p className="cm-why">Change any line and I'll redraw the ad with your exact words.</p>
-            {([["headline", "Headline"], ["sub", "Line under it"], ["cta", "Button"], ["badge", "Sticker (leave empty for none)"]] as const).map(([k, l]) => (
-              <label key={k} className="cm-field">{l}<input className="cm-in" value={ed[k]} onChange={(e) => setDEdit({ ...ed, [k]: e.target.value })} /></label>))}
-            <div className="cm-pane-foot"><button className="ghost" onClick={() => setDEdit(null)}>Cancel</button><button onClick={() => { say({ role: "user", text: `Redraw with: “${ed.headline}”` }); runDesign("Use exactly the new words. Keep everything else the same.", { copy: ed, aspect: m.aspect }); }} disabled={!!busy}>Redraw with these words</button></div>
-          </div>
-        )}
+        {fix && <TextFix key="fix" img={m.img} swaps={fix.swaps} onCancel={() => setFix(null)} onApply={(out, words) => {
+          const id = uid(); putImage(id, out);
+          say({ id, role: "bot", kind: "design", img: out, aspect: m.aspect, copy: m.copy, ask: m.ask, engine: m.engine, text: `Changed the words to “${words}”. The picture stayed the same, and no credits were used.` });
+        }} />}
       </div>
     );
   }

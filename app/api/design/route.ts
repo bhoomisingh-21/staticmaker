@@ -5,7 +5,7 @@
 import { NextResponse } from "next/server";
 import { safeEngine } from "@/lib/ai/paidGuard";
 import { engines, generate, type Aspect, type Engine } from "@/lib/ai/imageEngines";
-import { geminiJsonStrict, hasGemini } from "@/lib/ai/text";
+import { copyJsonStrict, geminiJsonStrict, hasCopywriter, hasGemini } from "@/lib/ai/text";
 import { designCopyPrompt, designPrompt, type DesignIn } from "@/lib/templates/prompts";
 import { cleanLayout, cleanPlan, directorPrompt, directorSchema, type DesignCopy } from "@/lib/templates/director";
 import { guard, resolveImage } from "@/lib/maker/serverInputs";
@@ -40,18 +40,21 @@ export async function POST(req: Request) {
 
   // The director: reads any message (plus an optional reference ad image) and returns the whole plan
   if (step === "plan") {
-    if (!hasGemini()) return NextResponse.json({ error: "no-key" }, { status: 501 });
+    if (!hasCopywriter()) return NextResponse.json({ error: "no-key" }, { status: 501 });
     const prev = b.prev ? cleanCopy(b.prev) : null;
     const ref = b.refImage ? await resolveImage(b.refImage) : null;
     const prompt = directorPrompt({ ...i, engine: b.engine === "paid" ? "paid" : "free", prev, versions: Number(b.versions) || 0, size: ["1:1", "4:5", "9:16"].includes(b.size) ? b.size : "4:5", hasRef: !!ref, brand: { ...i.brand, site: str(b.brand?.site, 60) } });
     try {
-      const raw = await geminiJsonStrict<unknown>(prompt, directorSchema, 0.7, ref ? [{ mime: ref.mime, b64: ref.b64 }] : []);
+      // Cloudflare text first (free); a reference picture needs Gemini, which can see images
+      const raw = ref && hasGemini()
+        ? await geminiJsonStrict<unknown>(prompt, directorSchema, 0.7, [{ mime: ref.mime, b64: ref.b64 }])
+        : await copyJsonStrict<unknown>(prompt, directorSchema, 0.7);
       return NextResponse.json({ plan: cleanPlan(raw, prev) });
     } catch (e) { return NextResponse.json({ error: (e as Error).message }, { status: 502 }); }
   }
   if (step === "copy") {
-    if (!hasGemini()) return NextResponse.json({ error: "no-key" }, { status: 501 });
-    try { return NextResponse.json({ copy: cleanCopy(await geminiJsonStrict<Record<string, unknown>>(designCopyPrompt(i), schema, 0.9)) }); }
+    if (!hasCopywriter()) return NextResponse.json({ error: "no-key" }, { status: 501 });
+    try { return NextResponse.json({ copy: cleanCopy(await copyJsonStrict<Record<string, unknown>>(designCopyPrompt(i), schema, 0.9)) }); }
     catch (e) { return NextResponse.json({ error: (e as Error).message }, { status: 502 }); }
   }
 
