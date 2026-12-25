@@ -3,6 +3,7 @@
 //   step "image": ONE finished ad image on a server engine (Nano Banana or GPT Image on your key)
 // Free Puter engines run the image step in the browser with the same prompt instead.
 import { NextResponse } from "next/server";
+import { safeEngine } from "@/lib/ai/paidGuard";
 import { engines, generate, type Aspect, type Engine } from "@/lib/ai/imageEngines";
 import { geminiJsonStrict, hasGemini } from "@/lib/ai/text";
 import { designCopyPrompt, designPrompt, type DesignIn } from "@/lib/templates/prompts";
@@ -56,7 +57,9 @@ export async function POST(req: Request) {
 
   const list = engines().filter((e) => e !== "cloudflare"); // FLUX klein can't spell words reliably
   if (!list.length) return NextResponse.json({ error: "No server engine for full AI ads. Add OPENAI_API_KEY, or turn on GEMINI_IMAGES (see .env.example), or pick a Free Puter engine." }, { status: 501 });
-  const engine: Engine = list.includes(b.engine) ? b.engine : list[0];
+  const picked = await safeEngine(req, list.includes(b.engine) ? b.engine : list[0], list); // paid OpenAI only for the owner
+  if (!picked) return NextResponse.json({ error: "GPT Image is only switched on for the site owner. Pick a Free test engine instead." }, { status: 403 });
+  const engine: Engine = picked;
   const aspect: Aspect = ["1:1", "4:5", "9:16"].includes(b.aspect) ? b.aspect : "1:1";
   const product = await resolveImage(b.image);
   if (!product) return NextResponse.json({ error: "Add a product photo first." }, { status: 400 });

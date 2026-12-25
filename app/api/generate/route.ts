@@ -1,6 +1,7 @@
 // POST /api/generate → one finished static ad image from the chosen engine.
 // Sends: the current ad (edits), the real product photo, the logo, and the reference ad, in that order.
 import { NextResponse } from "next/server";
+import { safeEngine } from "@/lib/ai/paidGuard";
 import { engines, generate, type Aspect, type Engine } from "@/lib/ai/imageEngines";
 import { imagePrompt, type Concept } from "@/lib/maker/artDirector";
 import { ideaById, type Idea } from "@/lib/maker/templates";
@@ -14,7 +15,9 @@ export async function POST(req: Request) {
   const b = await req.json().catch(() => ({}));
   const list = engines();
   if (!list.length) return NextResponse.json({ error: "No paid image engine is set up. Use a Free test engine, or add OPENAI_API_KEY / GEMINI_IMAGES=on in Vercel." }, { status: 501 });
-  const engine: Engine = list.includes(b.engine) ? b.engine : list[0];
+  const picked = await safeEngine(req, list.includes(b.engine) ? b.engine : list[0], list); // paid OpenAI only for the owner
+  if (!picked) return NextResponse.json({ error: "GPT Image is only switched on for the site owner. Pick a Free test engine instead." }, { status: 403 });
+  const engine: Engine = picked;
   const aspect: Aspect = ["1:1", "4:5", "9:16"].includes(b.aspect) ? b.aspect : "4:5";
   const mode = ["new", "edit", "resize", "variation"].includes(b.mode) ? b.mode : "new";
   const c = b.concept as Concept;

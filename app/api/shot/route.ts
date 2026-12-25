@@ -3,6 +3,7 @@
 //   step "image": ONE photo of the real product on a server engine (Nano Banana / GPT Image / FLUX klein)
 // Without a server engine the browser does the image step through the free Puter engines instead.
 import { NextResponse } from "next/server";
+import { safeEngine } from "@/lib/ai/paidGuard";
 import { engines, generate, type Aspect, type Engine } from "@/lib/ai/imageEngines";
 import { geminiJsonStrict, hasGemini } from "@/lib/ai/text";
 import { guard, resolveImage } from "@/lib/maker/serverInputs";
@@ -31,7 +32,9 @@ export async function POST(req: Request) {
 
   const list = engines();
   if (!list.length) return NextResponse.json({ error: "No server image engine. Pick a Free engine, or add a key (see .env.example)." }, { status: 501 });
-  const engine: Engine = list.includes(b.engine) ? b.engine : list[0];
+  const picked = await safeEngine(req, list.includes(b.engine) ? b.engine : list[0], list); // paid OpenAI only for the owner
+  if (!picked) return NextResponse.json({ error: "GPT Image is only switched on for the site owner. Pick a Free test engine instead." }, { status: 403 });
+  const engine: Engine = picked;
   const aspect: Aspect = ["1:1", "4:5", "9:16"].includes(b.aspect) ? b.aspect : "1:1";
   const product = await resolveImage(b.image);
   if (!product) return NextResponse.json({ error: "Add a product photo first." }, { status: 400 });

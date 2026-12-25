@@ -1,6 +1,7 @@
 // POST /api/photo → ONE AI product photo (the "AI photoshoot"), on the engine the user picked.
 // The words are never painted by the model: the template draws them on top in code.
 import { NextResponse } from "next/server";
+import { safeEngine } from "@/lib/ai/paidGuard";
 import { engines, generate, type Aspect, type Engine } from "@/lib/ai/imageEngines";
 import { photoPrompt } from "@/lib/templates/prompts";
 import { guard, resolveImage } from "@/lib/maker/serverInputs";
@@ -13,7 +14,9 @@ export async function POST(req: Request) {
   const b = await req.json().catch(() => ({}));
   const list = engines();
   if (!list.length) return NextResponse.json({ error: "No server image engine is set up. Add Cloudflare keys in Vercel (see .env.example), or use a Free test engine." }, { status: 501 });
-  const engine: Engine = list.includes(b.engine) ? b.engine : list[0];
+  const picked = await safeEngine(req, list.includes(b.engine) ? b.engine : list[0], list); // paid OpenAI only for the owner
+  if (!picked) return NextResponse.json({ error: "GPT Image is only switched on for the site owner. Pick a Free test engine instead." }, { status: 403 });
+  const engine: Engine = picked;
   const aspect: Aspect = ["1:1", "4:5", "9:16"].includes(b.aspect) ? b.aspect : "4:5";
   const product = await resolveImage(b.image);
   if (!product) return NextResponse.json({ error: "Add a product photo first." }, { status: 400 });
