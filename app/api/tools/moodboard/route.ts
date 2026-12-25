@@ -1,7 +1,8 @@
 // POST /api/tools/moodboard → ONE photoshoot moodboard (a 3×3 grid image) of the person's real product,
-// in one of the 6 directions. Uses the server image engine (Cloudflare FLUX.2 klein, Nano Banana or GPT Image).
+// in one of the 6 directions. Free engines only: Cloudflare FLUX.2 klein here, or free Nano Banana in the browser.
 // Two boards are free without signing in; signed-in people get a fair hourly limit.
 import { NextResponse, type NextRequest } from "next/server";
+import { safeEngine } from "@/lib/ai/paidGuard";
 import { engines, generate, type Engine } from "@/lib/ai/imageEngines";
 import { resolveImage } from "@/lib/maker/serverInputs";
 import { COOKIE, readSession, sign } from "@/lib/auth/session";
@@ -15,7 +16,7 @@ const hits = new Map<string, number[]>();
 const tooMany = (k: string, max: number, ms: number) => { const now = Date.now(), l = (hits.get(k) || []).filter((t) => now - t < ms); l.push(now); hits.set(k, l); if (hits.size > 5000) hits.clear(); return l.length > max; };
 
 export async function POST(req: NextRequest) {
-  const list = engines();
+  const list = engines().filter((e) => e === "cloudflare"); // free tool: never the paid OpenAI / Gemini image keys
   if (!list.length) return NextResponse.json({ error: "no-engine" }, { status: 501 }); // the page then uses the free browser engine
   const user = await readSession(req.cookies.get(COOKIE)?.value);
   const ip = (req.headers.get("x-forwarded-for") || "").split(",")[0].trim() || "local";
@@ -33,7 +34,9 @@ export async function POST(req: NextRequest) {
   if (!look) return NextResponse.json({ error: "Pick a direction." }, { status: 400 });
   const product = await resolveImage(b.image);
   if (!product) return NextResponse.json({ error: "Add your product photo or link first." }, { status: 400 });
-  const engine: Engine = list.includes(b.engine) ? b.engine : list[0];
+  const picked = await safeEngine(req, list.includes(b.engine) ? b.engine : list[0], list); // paid OpenAI only for the owner
+  if (!picked) return NextResponse.json({ error: "GPT Image is only switched on for the site owner. Pick a Free test engine instead." }, { status: 403 });
+  const engine: Engine = picked;
   try {
     const out = await generate(engine, boardPrompt(clip(b.product, 120), look), [product], "1:1");
     const res = NextResponse.json({ image: `data:${out.mime};base64,${out.b64}`, engine: out.engine });

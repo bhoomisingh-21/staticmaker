@@ -11,7 +11,7 @@ import { puterPhoto } from "@/lib/client/puter";
 import { DIRECTIONS, boardPrompt } from "@/lib/tools/moodboards";
 
 type Board = { id: string; state: "wait" | "busy" | "done" | "err" | "locked"; image?: string; err?: string };
-const SERVER = ["gemini", "openai", "cloudflare"];
+const SERVER = ["cloudflare"]; // the only server engine this free tool may use
 const FREE = 2;
 
 async function toData(src: string) {
@@ -32,7 +32,8 @@ export default function Moodboard() {
   const [order, setOrder] = useState<string[]>([]);
   const [signedIn, setSignedIn] = useState(false);
   useEffect(() => {
-    fetch("/api/engines").then((r) => r.json()).then((j) => setOrder(j.photo || [])).catch(() => setOrder(["puter-gemini"]));
+    // a free tool: only free engines, never your paid OpenAI/Gemini keys
+    fetch("/api/engines").then((r) => r.json()).then((j) => setOrder((j.photo || []).filter((e: string) => !["openai", "gemini"].includes(e)))).catch(() => setOrder(["puter-gemini"]));
     fetch("/api/auth/me").then((r) => r.json()).then((j) => setSignedIn(!!j.user)).catch(() => {});
   }, []);
   const setB = (id: string, p: Partial<Board>) => setBoards((bs) => bs.map((b) => (b.id === id ? { ...b, ...p } : b)));
