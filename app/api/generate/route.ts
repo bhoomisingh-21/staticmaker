@@ -16,7 +16,7 @@ export async function POST(req: Request) {
   const list = engines();
   if (!list.length) return NextResponse.json({ error: "No paid image engine is set up. Use a Free test engine, or add OPENAI_API_KEY / GEMINI_IMAGES=on in Vercel." }, { status: 501 });
   const picked = await safeEngine(req, list.includes(b.engine) ? b.engine : list[0], list); // paid OpenAI only for the owner
-  if (!picked) return NextResponse.json({ error: "GPT Image is only switched on for the site owner. Pick a Free test engine instead." }, { status: 403 });
+  if (!picked) return NextResponse.json({ error: "GPT Image only works for the emails in OPENAI_ALLOWED_EMAILS (Vercel → Settings → Environment Variables, Production). Check your sign-in email is listed exactly, then redeploy. Or pick a Free test engine." }, { status: 403 });
   const engine: Engine = picked;
   const aspect: Aspect = ["1:1", "4:5", "9:16"].includes(b.aspect) ? b.aspect : "4:5";
   const mode = ["new", "edit", "resize", "variation"].includes(b.mode) ? b.mode : "new";

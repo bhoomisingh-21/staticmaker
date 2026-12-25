@@ -1,141 +1,267 @@
 "use client";
-// Free, instant text change on an AI-drawn ad (no AI, no credits): drag a box over the old words, type the new ones.
-// The old words are painted over with the colours around the box, then the new words are drawn in a matching
-// colour, fitted to the box. Works best on plain or gradient areas, buttons and stickers.
+// Free, instant word change on an AI-drawn ad (no image AI, no credits).
+// 1. /api/design/text finds every piece of text on the ad (headline, button, badge…) with its box and colour.
+// 2. You tap one and type. Only the old LETTERS are removed (pixels that match the text colour), and the hole is
+//    filled from the pixels around them, so a button, sticker or gradient behind the words keeps its shape.
+// 3. The new words are drawn in the same colour, size and weight, centred where the old ones were.
+// If the words can't be found, you can still drag a box over them yourself.
 import { useEffect, useRef, useState } from "react";
 
-type Box = { x: number; y: number; w: number; h: number }; // 0..1 of the image
-type Font = "bold" | "sans" | "serif" | "hand";
 export type Swap = { from: string; to: string };
+export type Block = { text: string; role: string; box: [number, number, number, number]; lines: number; color: string; align: "left" | "center" | "right"; weight: "black" | "bold" | "regular"; style: "sans" | "serif" | "script"; on: "button" | "plain" | "photo" };
+type Font = "bold" | "sans" | "serif" | "hand";
 
 const cssVar = (name: string, fb: string) => {
   try { const v = getComputedStyle(document.querySelector(".cm") || document.body).getPropertyValue(name).trim(); return v ? `${v}, ${fb}` : fb; } catch { return fb; }
 };
 const FONTS: Record<Font, { label: string; family: () => string; weight: number }> = {
-  bold: { label: "Bold", family: () => cssVar("--f-archivo", '"Arial Black", Arial, sans-serif'), weight: 900 },
+  bold: { label: "Heavy", family: () => cssVar("--f-archivo", '"Arial Black", Arial, sans-serif'), weight: 900 },
   sans: { label: "Clean", family: () => cssVar("--f-inter", "Inter, Arial, sans-serif"), weight: 700 },
   serif: { label: "Serif", family: () => cssVar("--f-serif", "Georgia, serif"), weight: 400 },
   hand: { label: "Handwritten", family: () => cssVar("--f-caveat", "cursive"), weight: 700 },
 };
+const ROLE: Record<string, string> = { headline: "Headline", sub: "Sub-headline", cta: "Button", badge: "Badge", price: "Price", offer: "Offer", small: "Small print", other: "Text" };
+const fontOf = (b: Block): Font => (b.style === "script" ? "hand" : b.style === "serif" ? "serif" : b.weight === "black" ? "bold" : "sans");
+const norm = (t: string) => t.toLowerCase().replace(/[^a-z0-9₹%]+/g, " ").trim();
 
 function load(src: string) { return new Promise<HTMLImageElement>((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; }); }
-const lum = (r: number, g: number, b: number) => 0.299 * r + 0.587 * g + 0.114 * b;
+const hex = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+const dist = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+const lum = (c: number[]) => 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2];
 
-// Paint the box over with a smooth blend of the colours just outside it, and work out the old text's colour
-async function apply(src: string, box: Box, text: string, font: Font, color: string | "auto", align: CanvasTextAlign, erase: boolean) {
+// Fill the holes (mask = 1) from the pixels around them: a "push-pull" pyramid, smooth on flat colours and gradients
+function fillHoles(px: Uint8ClampedArray, w: number, h: number, mask: Uint8Array) {
+  type L = { w: number; h: number; c: Float32Array; a: Float32Array };
+  const lv: L[] = [];
+  const c0 = new Float32Array(w * h * 3), a0 = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) { a0[i] = mask[i] ? 0 : 1; c0[i * 3] = px[i * 4]; c0[i * 3 + 1] = px[i * 4 + 1]; c0[i * 3 + 2] = px[i * 4 + 2]; }
+  lv.push({ w, h, c: c0, a: a0 });
+  while (lv[lv.length - 1].w > 1 || lv[lv.length - 1].h > 1) {
+    const p = lv[lv.length - 1], W = Math.ceil(p.w / 2), H = Math.ceil(p.h / 2);
+    const c = new Float32Array(W * H * 3), a = new Float32Array(W * H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      let s = 0, r = 0, g = 0, b = 0;
+      for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) {
+        const xx = x * 2 + dx, yy = y * 2 + dy; if (xx >= p.w || yy >= p.h) continue;
+        const k = yy * p.w + xx, wt = p.a[k]; s += wt; r += p.c[k * 3] * wt; g += p.c[k * 3 + 1] * wt; b += p.c[k * 3 + 2] * wt;
+      }
+      const k = y * W + x; a[k] = Math.min(1, s);
+      if (s > 0) { c[k * 3] = r / s; c[k * 3 + 1] = g / s; c[k * 3 + 2] = b / s; }
+    }
+    lv.push({ w: W, h: H, c, a });
+  }
+  for (let l = lv.length - 2; l >= 0; l--) {
+    const p = lv[l], q = lv[l + 1];
+    for (let y = 0; y < p.h; y++) for (let x = 0; x < p.w; x++) {
+      const k = y * p.w + x, a = p.a[k]; if (a >= 1) continue;
+      const fx = Math.min(q.w - 1, Math.max(0, (x + 0.5) / 2 - 0.5)), fy = Math.min(q.h - 1, Math.max(0, (y + 0.5) / 2 - 0.5));
+      const x0 = Math.floor(fx), y0 = Math.floor(fy), x1 = Math.min(q.w - 1, x0 + 1), y1 = Math.min(q.h - 1, y0 + 1), tx = fx - x0, ty = fy - y0;
+      for (let ch = 0; ch < 3; ch++) {
+        const v = (q.c[(y0 * q.w + x0) * 3 + ch] * (1 - tx) + q.c[(y0 * q.w + x1) * 3 + ch] * tx) * (1 - ty) + (q.c[(y1 * q.w + x0) * 3 + ch] * (1 - tx) + q.c[(y1 * q.w + x1) * 3 + ch] * tx) * ty;
+        p.c[k * 3 + ch] = p.c[k * 3 + ch] * a + v * (1 - a);
+      }
+      p.a[k] = 1;
+    }
+  }
+  for (let i = 0; i < w * h; i++) if (mask[i]) { px[i * 4] = c0[i * 3]; px[i * 4 + 1] = c0[i * 3 + 1]; px[i * 4 + 2] = c0[i * 3 + 2]; }
+}
+
+function wrap(cx: CanvasRenderingContext2D, words: string[], room: number) {
+  const out: string[] = []; let cur = "";
+  for (const w of words) { const t = cur ? cur + " " + w : w; if (cx.measureText(t).width <= room || !cur) cur = t; else { out.push(cur); cur = w; } }
+  if (cur) out.push(cur);
+  return out;
+}
+
+export async function swapText(src: string, b: Block, text: string, o: { font?: Font; color?: string; erase?: boolean } = {}) {
   const img = await load(src);
   const W = img.naturalWidth, H = img.naturalHeight;
   const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
   const cx = cv.getContext("2d", { willReadFrequently: true })!;
   cx.drawImage(img, 0, 0);
-  let x0 = Math.max(1, Math.round(box.x * W)), y0 = Math.max(1, Math.round(box.y * H));
-  let x1 = Math.min(W - 2, Math.round((box.x + box.w) * W)), y1 = Math.min(H - 2, Math.round((box.y + box.h) * H));
-  const tx0 = x0, ty0 = y0, tx1 = x1, ty1 = y1; // the box they drew: the new words go here
-  const all = cx.getImageData(0, 0, W, H), p = all.data;
-  const at = (x: number, y: number) => { const i = (Math.min(H - 1, Math.max(0, y)) * W + Math.min(W - 1, Math.max(0, x))) * 4; return [p[i], p[i + 1], p[i + 2]]; };
-  const median = (cs: number[][]) => [0, 1, 2].map((k) => cs.map((c) => c[k]).sort((m, n) => m - n)[cs.length >> 1]);
-  const ringOf = () => { const r: number[][] = []; for (let x = x0; x <= x1; x += 2) r.push(at(x, y0 - 4), at(x, y1 + 4)); for (let y = y0; y <= y1; y += 2) r.push(at(x0 - 4, y), at(x1 + 4, y)); return r; };
-  const bg = median(ringOf());
-  const far = (c: number[]) => Math.hypot(c[0] - bg[0], c[1] - bg[1], c[2] - bg[2]) > 90;
-  // old words often poke out of the box they drew: grow it while the edge just outside still cuts through letters
-  if (erase) {
-    const maxX = Math.round((x1 - x0) * 0.25) + 6, maxY = Math.round((y1 - y0) * 0.5) + 6;
-    const inkRow = (y: number) => { let n = 0; for (let x = x0; x <= x1; x += 2) if (far(at(x, y))) n++; return n > (x1 - x0) / 2 * 0.02; };
-    const inkCol = (x: number) => { let n = 0; for (let y = y0; y <= y1; y += 2) if (far(at(x, y))) n++; return n > (y1 - y0) / 2 * 0.04; };
-    for (let k = 0; k < maxY && y0 > 6 && inkRow(y0 - 2); k++) y0--;
-    for (let k = 0; k < maxY && y1 < H - 7 && inkRow(y1 + 2); k++) y1++;
-    for (let k = 0; k < maxX && x0 > 6 && inkCol(x0 - 2); k++) x0--;
-    for (let k = 0; k < maxX && x1 < W - 7 && inkCol(x1 + 2); k++) x1++;
-    y0 = Math.max(1, y0 - 3); y1 = Math.min(H - 2, y1 + 3); x0 = Math.max(1, x0 - 3); x1 = Math.min(W - 2, x1 + 3);
+  const bx = Math.round(b.box[0] * W), by = Math.round(b.box[1] * H), bw = Math.max(4, Math.round(b.box[2] * W)), bh = Math.max(4, Math.round(b.box[3] * H));
+  const lineH = bh / b.lines;
+  const px_ = Math.round(lineH * 0.8) + 6, py_ = Math.round(lineH * 0.35) + 5; // letters often poke out of the box
+  const rx = Math.max(0, bx - px_), ry = Math.max(0, by - py_), rw = Math.min(W, bx + bw + px_) - rx, rh = Math.min(H, by + bh + py_) - ry;
+  const reg = cx.getImageData(rx, ry, rw, rh), p = reg.data;
+  const at = (x: number, y: number) => { const i = (y * rw + x) * 4; return [p[i], p[i + 1], p[i + 2]]; };
+  const inBox = (x: number, y: number) => x + rx >= bx && x + rx < bx + bw && y + ry >= by && y + ry < by + bh;
+  const med = (cs: number[][]) => [0, 1, 2].map((k) => cs.map((c) => c[k]).sort((m, n) => m - n)[cs.length >> 1] ?? 128);
+  // the background just around the letters
+  const ring0: number[][] = [];
+  for (let y = 0; y < rh; y += 2) for (let x = 0; x < rw; x += 2) if (!inBox(x, y)) ring0.push(at(x, y));
+  const hint = b.color ? hex(b.color) : null;
+  const ring = hint ? ring0.filter((c) => dist(c, hint) > 60) : ring0;
+  const bg = med(ring.length > 8 ? ring : ring0.length ? ring0 : [[128, 128, 128]]);
+  // the letters' colour: the one we were told, if it's really there; otherwise what stands out from the background
+  const inside: number[][] = [];
+  for (let y = 0; y < rh; y += 1) for (let x = 0; x < rw; x += 1) if (inBox(x, y)) inside.push(at(x, y));
+  let ink = b.color ? hex(b.color) : null;
+  if (!ink || inside.filter((c) => dist(c, ink!) < 70).length < inside.length * 0.03) {
+    const far = inside.filter((c) => dist(c, bg) > 80);
+    ink = far.length > inside.length * 0.02 ? med(far) : lum(bg) > 140 ? [20, 20, 20] : [255, 255, 255];
   }
-  const bw = x1 - x0, bh = y1 - y0;
-  let ink = "";
-  if (color === "auto") {
-    let n = 0, r = 0, g = 0, b = 0;
-    for (let y = ty0; y < ty1; y += 2) for (let x = tx0; x < tx1; x += 2) { const c = at(x, y); if (far(c)) { n++; r += c[0]; g += c[1]; b += c[2]; } }
-    ink = n > ((tx1 - tx0) * (ty1 - ty0)) / 4 / 50 ? `rgb(${Math.round(r / n)},${Math.round(g / n)},${Math.round(b / n)})` : lum(bg[0], bg[1], bg[2]) > 140 ? "#141414" : "#FFFFFF";
-  } else ink = color;
-  if (erase) {
-    // smooth fill from the background around the area: top and bottom bands, and the left/right edge of each row
-    // (each sample is a median over a small window, so a stray letter can't leave a streak)
-    const band = (y: number) => median(Array.from({ length: 24 }, (_, i) => at(x0 + Math.round((bw * i) / 23), y)));
-    const top = band(y0 - 5), bot = band(y1 + 5);
-    const side = (x: number, y: number) => median([-6, -3, 0, 3, 6].map((d) => at(x, y + d)));
-    const out = cx.createImageData(bw, bh), o = out.data;
-    for (let y = 0; y < bh; y++) {
-      const L = side(x0 - 5, y0 + y), R = side(x1 + 5, y0 + y), ty = y / Math.max(1, bh - 1);
-      for (let x = 0; x < bw; x++) {
-        const tx = x / Math.max(1, bw - 1), i = (y * bw + x) * 4;
-        for (let k = 0; k < 3; k++) o[i + k] = Math.round(((L[k] * (1 - tx) + R[k] * tx) + (top[k] * (1 - ty) + bot[k] * ty)) / 2);
-        o[i + 3] = 255;
+  if (o.erase !== false) {
+    // the letter pixels: closer to the ink than to the background; then grown a little to catch the soft edges
+    const cut = Math.max(45, dist(ink, bg) * 0.5);
+    const isInk = new Uint8Array(rw * rh), m = new Uint8Array(rw * rh), q: number[] = [];
+    for (let y = 0; y < rh; y++) for (let x = 0; x < rw; x++) { const c = at(x, y), d = dist(c, ink); if (d < cut && d < dist(c, bg)) isInk[y * rw + x] = 1; }
+    // start from the letters inside the box, then follow them outward (so ink-coloured things nearby, like a white wall, stay)
+    for (let y = 0; y < rh; y++) for (let x = 0; x < rw; x++) if (isInk[y * rw + x] && inBox(x, y)) { m[y * rw + x] = 1; q.push(y * rw + x); }
+    while (q.length) {
+      const k = q.pop()!, x = k % rw, y = (k / rw) | 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= rw || yy >= rh) continue;
+        const kk = yy * rw + xx; if (!isInk[kk] || m[kk]) continue;
+        const ox = Math.max(0, bx - (xx + rx), xx + rx - (bx + bw)), oy = Math.max(0, by - (yy + ry), yy + ry - (by + bh));
+        if (ox > lineH * 0.6 || oy > lineH * 0.3) continue; // only a little past the box, never into the scene around it
+        m[kk] = 1; q.push(kk);
       }
     }
-    cx.putImageData(out, x0, y0);
+    const grow = Math.max(2, Math.round(lineH * 0.07));
+    const mm = new Uint8Array(rw * rh);
+    for (let y = 0; y < rh; y++) for (let x = 0; x < rw; x++) {
+      if (!m[y * rw + x]) continue;
+      for (let dy = -grow; dy <= grow; dy++) for (let dx = -grow; dx <= grow; dx++) {
+        const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= rw || yy >= rh || dx * dx + dy * dy > grow * grow + 1) continue;
+        mm[yy * rw + xx] = 1;
+      }
+    }
+    fillHoles(p, rw, rh, mm);
+    cx.putImageData(reg, rx, ry);
   }
-  // fit the new words into the box: wrap, then shrink until they fit
-  const f = FONTS[font], fam = f.family();
-  const bw2 = tx1 - tx0, bh2 = ty1 - ty0;
-  let size = Math.round(bh2 * 0.86), lines: string[] = [];
+  // the new words: the old words' size (from how wide they were), same colour, fitted to the space
+  const f = FONTS[o.font || fontOf(b)], fam = f.family();
+  let size = lineH * 1.2;
+  if (b.text) {
+    cx.font = `${f.weight} 100px ${fam}`;
+    const total = cx.measureText(b.text.replace(/\s+/g, " ")).width || 100;
+    size = Math.min(lineH * 1.45, Math.max(lineH * 0.75, (bw * b.lines * 0.97 / total) * 100));
+  }
+  const room = bw * (b.on === "button" ? 1.06 : 1.2); // a button only has so much room
   const words = text.trim().split(/\s+/);
-  for (; size > 8; size -= Math.max(1, Math.round(size * 0.05))) {
-    cx.font = `${f.weight} ${size}px ${fam}`;
-    lines = []; let cur = "";
-    for (const w of words) { const t = cur ? cur + " " + w : w; if (cx.measureText(t).width <= bw2 * 0.96 || !cur) cur = t; else { lines.push(cur); cur = w; } }
-    if (cur) lines.push(cur);
-    const tooWide = lines.some((l) => cx.measureText(l).width > bw2 * 0.98);
-    if (!tooWide && lines.length * size * 1.08 <= bh2) break;
+  let lines: string[] = [], s = size;
+  for (; s > size * 0.5; s *= 0.95) {
+    cx.font = `${f.weight} ${s}px ${fam}`; lines = wrap(cx, words, room);
+    if (lines.length <= b.lines + (s < size * 0.8 ? 1 : 0) && lines.every((l) => cx.measureText(l).width <= room)) break;
   }
-  cx.fillStyle = ink; cx.textBaseline = "middle"; cx.textAlign = align;
-  const lh = size * 1.08, top0 = ty0 + bh2 / 2 - (lines.length * lh) / 2 + lh / 2;
-  const tx = align === "left" ? tx0 + bw2 * 0.02 : align === "right" ? tx1 - bw2 * 0.02 : tx0 + bw2 / 2;
+  cx.font = `${f.weight} ${s}px ${fam}`;
+  cx.fillStyle = o.color || `rgb(${ink.map(Math.round).join(",")})`; cx.textBaseline = "middle";
+  cx.textAlign = b.align;
+  const lh = lines.length === b.lines ? Math.max(lineH, s * 1.02) : s * 1.08;
+  const top0 = by + bh / 2 - ((lines.length - 1) * lh) / 2 + s * 0.04;
+  const tx = b.align === "left" ? bx : b.align === "right" ? bx + bw : bx + bw / 2;
   lines.forEach((l, i) => cx.fillText(l, tx, top0 + i * lh));
   return cv.toDataURL("image/png");
+}
+// "change Buy Now to Sale Live Now" → the block that says Buy Now
+export function findBlock(blocks: Block[], from: string) {
+  const f = norm(from); if (!f) return -1;
+  let best = -1, score = 0;
+  blocks.forEach((b, i) => {
+    const t = norm(b.text);
+    const s = t === f ? 3 : t.includes(f) || f.includes(t) ? 2 : (() => { const a = new Set(f.split(" ")); return t.split(" ").filter((w) => a.has(w)).length / Math.max(a.size, 1); })();
+    if (s > score) { score = s; best = i; }
+  });
+  return score >= 0.5 ? best : -1;
+}
+
+async function shrinkTo(src: string, max: number) {
+  const i = await load(src); const k = Math.min(1, max / Math.max(i.naturalWidth, i.naturalHeight));
+  const c = document.createElement("canvas"); c.width = Math.round(i.naturalWidth * k); c.height = Math.round(i.naturalHeight * k);
+  c.getContext("2d")!.drawImage(i, 0, 0, c.width, c.height);
+  return c.toDataURL("image/jpeg", 0.9);
 }
 
 export default function TextFix({ img, swaps = [], onApply, onCancel }: { img: string; swaps?: Swap[]; onApply: (img: string, text: string) => void; onCancel: () => void }) {
   const stage = useRef<HTMLDivElement>(null);
-  const [box, setBox] = useState<Box | null>(null);
-  const [drag, setDrag] = useState<{ x: number; y: number } | null>(null);
-  const [step, setStep] = useState(0); // which suggested swap we're on
-  const [text, setText] = useState(swaps[0]?.to || "");
-  const [font, setFont] = useState<Font>("bold");
-  const [color, setColor] = useState<string>("auto");
-  const [align, setAlign] = useState<CanvasTextAlign>("center");
-  const [erase, setErase] = useState(true);
   const [src, setSrc] = useState(img);
+  const [blocks, setBlocks] = useState<Block[] | null>(null);
+  const [state, setState] = useState<"reading" | "ready" | "manual">("reading");
+  const [sel, setSel] = useState(-1);
+  const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
-  useEffect(() => { setText(swaps[step]?.to || ""); }, [step]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [more, setMore] = useState(false);
+  const [font, setFont] = useState<Font | "">("");
+  const [color, setColor] = useState("");
+  const [box, setBox] = useState<[number, number, number, number] | null>(null); // "select it myself"
+  const [drag, setDrag] = useState<{ x: number; y: number } | null>(null);
+  const [changed, setChanged] = useState<string[]>([]);
+  const finish = () => { if (changed.length) onApply(src, changed.join("”, “")); else onCancel(); };
+
+  useEffect(() => {
+    let off = false;
+    (async () => {
+      try {
+        const r = await fetch("/api/design/text", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ image: await shrinkTo(img, 1280) }) });
+        const j = await r.json().catch(() => ({}));
+        if (off) return;
+        if (!r.ok || !j.blocks?.length) { setState("manual"); return; }
+        let list: Block[] = j.blocks, cur = img;
+        const left: Swap[] = [], did: string[] = [];
+        // words they already asked for ("change Buy Now to Sale Live Now"): changed straight away
+        for (const sw of swaps) {
+          const i = findBlock(list, sw.from);
+          if (i < 0 || !sw.to.trim()) { left.push(sw); continue; }
+          cur = await swapText(cur, list[i], sw.to);
+          list = list.map((b, k) => (k === i ? { ...b, text: sw.to } : b));
+          did.push(sw.to);
+        }
+        if (off) return;
+        if (did.length && !left.length) { onApply(cur, did.join("”, “")); return; } // all done, nothing to tap
+        setSrc(cur); setBlocks(list); setChanged(did); setState("ready");
+        if (left[0]) setText(left[0].to);
+      } catch { if (!off) setState("manual"); }
+    })();
+    return () => { off = true; };
+  }, [img]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const pick = (i: number) => { setSel(i); if (!swaps.length || !text) setText(blocks![i].text); setFont(""); setColor(""); };
+  async function change() {
+    if (!text.trim()) return;
+    setBusy(true);
+    try {
+      if (state === "manual") {
+        if (!box) return;
+        const b: Block = { text: "", role: "other", box, lines: 1, color: "", align: "center", weight: "bold", style: "sans", on: "plain" };
+        const out = await swapText(src, b, text, { font: font || "bold", color: color || undefined });
+        setSrc(out); setBox(null); setChanged((c) => [...c, text]);
+      } else if (blocks && sel >= 0) {
+        const out = await swapText(src, blocks[sel], text, { font: font || undefined, color: color || undefined });
+        setSrc(out); setBlocks(blocks.map((b, k) => (k === sel ? { ...b, text } : b))); setSel(-1); setText(""); setChanged((c) => [...c, text]);
+      }
+    } finally { setBusy(false); }
+  }
   const pos = (e: React.PointerEvent) => { const r = stage.current!.getBoundingClientRect(); return { x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) }; };
-  const cur = swaps[step];
+  const manual = state === "manual";
 
   return (
     <div className="cm-pane tf">
-      <p className="cm-why">{cur ? <>Drag a box over <b>“{cur.from}”</b> on the ad. I&apos;ll swap in your new words. Free and instant: the picture isn&apos;t redrawn.</> : <>Drag a box over the words you want to change, then type the new words. Free and instant: the picture isn&apos;t redrawn.</>}</p>
-      <div ref={stage} className="tf-stage"
-        onPointerDown={(e) => { (e.target as HTMLElement).setPointerCapture(e.pointerId); const p = pos(e); setDrag(p); setBox({ x: p.x, y: p.y, w: 0, h: 0 }); }}
-        onPointerMove={(e) => { if (!drag) return; const p = pos(e); setBox({ x: Math.min(drag.x, p.x), y: Math.min(drag.y, p.y), w: Math.abs(p.x - drag.x), h: Math.abs(p.y - drag.y) }); }}
-        onPointerUp={() => setDrag(null)}>
+      <p className="cm-why">{state === "reading" ? "Finding the words on your ad…" : manual ? <>Drag a box over the words you want to change, then type the new ones.</> : sel < 0 ? <>Tap the words you want to change. Free and instant: the picture isn&apos;t redrawn.</> : <>New words for the <b>{(ROLE[blocks![sel].role] || "text").toLowerCase()}</b>:</>}</p>
+      <div ref={stage} className={"tf-stage" + (manual ? " drag" : "")}
+        onPointerDown={manual ? (e) => { (e.target as HTMLElement).setPointerCapture(e.pointerId); const p = pos(e); setDrag(p); setBox([p.x, p.y, 0, 0]); } : undefined}
+        onPointerMove={manual ? (e) => { if (!drag) return; const p = pos(e); setBox([Math.min(drag.x, p.x), Math.min(drag.y, p.y), Math.abs(p.x - drag.x), Math.abs(p.y - drag.y)]); } : undefined}
+        onPointerUp={manual ? () => setDrag(null) : undefined}>
         <img src={src} alt="Your ad" draggable={false} />
-        {box && box.w > 0 && <div className="tf-box" style={{ left: `${box.x * 100}%`, top: `${box.y * 100}%`, width: `${box.w * 100}%`, height: `${box.h * 100}%` }} />}
+        {state === "reading" && <span className="tf-scan" />}
+        {!manual && blocks?.map((b, i) => <button key={i} type="button" className={"tf-hit" + (i === sel ? " on" : "")} aria-label={`Change ${ROLE[b.role] || "text"}: ${b.text}`} onClick={() => pick(i)}
+          style={{ left: `${(b.box[0] - 0.01) * 100}%`, top: `${(b.box[1] - 0.008) * 100}%`, width: `${(b.box[2] + 0.02) * 100}%`, height: `${(b.box[3] + 0.016) * 100}%` }} />)}
+        {manual && box && box[2] > 0 && <div className="tf-box" style={{ left: `${box[0] * 100}%`, top: `${box[1] * 100}%`, width: `${box[2] * 100}%`, height: `${box[3] * 100}%` }} />}
       </div>
-      <label className="cm-field">New words<input className="cm-in" value={text} onChange={(e) => setText(e.target.value)} placeholder="Type the new words" /></label>
-      <div className="tf-opts">
-        <span className="cm-seg small">{(Object.keys(FONTS) as Font[]).map((k) => <button key={k} type="button" className={font === k ? "on" : ""} onClick={() => setFont(k)}>{FONTS[k].label}</button>)}</span>
-        <span className="cm-seg small">{(["left", "center", "right"] as CanvasTextAlign[]).map((a) => <button key={a} type="button" className={align === a ? "on" : ""} onClick={() => setAlign(a)}>{a === "left" ? "⇤" : a === "right" ? "⇥" : "↔"}</button>)}</span>
-        <label className="tf-col">Colour <select className="cm-in" value={color === "auto" ? "auto" : "pick"} onChange={(e) => setColor(e.target.value === "auto" ? "auto" : "#141414")}><option value="auto">Match the old text</option><option value="pick">Choose…</option></select>{color !== "auto" && <input type="color" value={color} onChange={(e) => setColor(e.target.value)} aria-label="Text colour" />}</label>
-        <label className="tf-col"><input type="checkbox" checked={erase} onChange={(e) => setErase(e.target.checked)} /> Remove the old words</label>
-      </div>
+      {!manual && blocks && <div className="tf-list">{blocks.map((b, i) => <button key={i} type="button" className={i === sel ? "on" : ""} onClick={() => pick(i)}><small>{ROLE[b.role] || "Text"}</small>{b.text}</button>)}</div>}
+      {(sel >= 0 || manual) && <>
+        <label className="cm-field">New words<input className="cm-in" autoFocus value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); change(); } }} placeholder="Type the new words" /></label>
+        <button type="button" className="tf-more" onClick={() => setMore(!more)}>{more ? "▾" : "▸"} Font and colour</button>
+        {more && <div className="tf-opts">
+          <span className="cm-seg small"><button type="button" className={!font ? "on" : ""} onClick={() => setFont("")}>Match</button>{(Object.keys(FONTS) as Font[]).map((k) => <button key={k} type="button" className={font === k ? "on" : ""} onClick={() => setFont(k)}>{FONTS[k].label}</button>)}</span>
+          <label className="tf-col"><input type="checkbox" checked={!color} onChange={(e) => setColor(e.target.checked ? "" : "#141414")} /> Same colour as before</label>
+          {color && <input type="color" value={color} onChange={(e) => setColor(e.target.value)} aria-label="Text colour" />}
+        </div>}
+      </>}
       <div className="cm-pane-foot">
-        <button className="ghost" type="button" onClick={onCancel}>{src !== img ? "Done" : "Cancel"}</button>
-        <button type="button" disabled={busy || !box || box.w < 0.01 || box.h < 0.01 || !text.trim()} onClick={async () => {
-          setBusy(true);
-          try {
-            const out = await apply(src, box!, text, font, color, align, erase);
-            setSrc(out); setBox(null);
-            onApply(out, text);
-            if (step + 1 < swaps.length) setStep(step + 1); else if (swaps.length) onCancel();
-          } finally { setBusy(false); }
-        }}>{busy ? "Changing…" : "Change the words"}</button>
+        <button className={changed.length ? "" : "ghost"} type="button" onClick={finish}>{changed.length ? "Done" : "Cancel"}</button>
+        {state === "ready" && <button className="ghost" type="button" onClick={() => { setState("manual"); setSel(-1); }}>Select it myself</button>}
+        {(sel >= 0 || manual) && <button type="button" disabled={busy || !text.trim() || (manual && (!box || box[2] < 0.01 || box[3] < 0.01))} onClick={change}>{busy ? "Changing…" : "Change the words"}</button>}
       </div>
     </div>
   );

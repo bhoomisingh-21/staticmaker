@@ -14,6 +14,8 @@ export type ShotPlan = {
 
 // Quick picks under the chat box. The prompt is what gets sent as if the person typed it.
 export const SHOT_PRESETS: { label: string; ask: string }[] = [
+  { label: "✨ Best setting for my product", ask: "Listing image in the setting that suits this product best: you choose the background, surface, props and mood from what the product is and how it's used" },
+  { label: "🤍 Beige + minimal props", ask: "Listing image on a soft beige backdrop with minimal props" },
   { label: "🛒 Amazon listing (white)", ask: "Amazon listing image on a pure white background" },
   { label: "💡 Studio + minimal props", ask: "Studio lighting with minimal props" },
   { label: "🌿 Lifestyle", ask: "Lifestyle photo in a real Indian home, natural light" },
@@ -22,6 +24,7 @@ export const SHOT_PRESETS: { label: string; ask: string }[] = [
   { label: "🎨 Colour backdrop", ask: "Bold single-colour backdrop in my brand colour, hard light and crisp shadow" },
   { label: "💧 Splash / ingredients", ask: "Product with its key ingredients and a fresh splash, high-speed studio shot" },
   { label: "🪔 Festive", ask: "Festive Diwali scene with diyas and marigolds, warm glow" },
+  { label: "🛕 Puja room", ask: "Calm puja room setting: warm brass diya, a few marigolds, soft temple light, respectful and uncluttered" },
 ];
 
 // Messages that are asking for a product PHOTO (no ad words), so any mode can hand them to the photo shoot
@@ -101,17 +104,20 @@ export function localShotPlan(ask: string, hasPrev: boolean, brandColor = ""): S
 }
 
 // ── what the image model gets ──
-export function shotImagePrompt(i: { ask: string; brief: string; product: string; brand: string; aspect: ShotAspect; edit: boolean; change?: string }): string {
+export function shotImagePrompt(i: { ask: string; brief: string; product: string; brand: string; aspect: ShotAspect; edit: boolean; change?: string; refs?: number }): string {
   const head = i.edit
-    ? `The FIRST image is the current photo. Make a new version with ONLY this change: "${i.change || i.ask}". Keep everything else identical: the product, its position and size, the camera angle, the light and the rest of the scene. The SECOND image is the real product, for reference.`
-    : `Create ONE high-end commercial product photograph of the product in the reference image.`;
+    ? `The FIRST image is the current photo. Make a new version with ONLY this change: "${i.change || i.ask}". Keep everything else identical: the product, its position and size, the camera angle, the light and the rest of the scene. The other image(s) show the real product, for reference.`
+    : i.refs && i.refs > 1
+      ? `Create ONE high-end commercial product photograph. The ${i.refs} reference images are the real product(s): if they show the same product from different angles, use them together to get every detail right; if they show different products, put all of them together in the one shot, each exactly as photographed.`
+      : `Create ONE high-end commercial product photograph of the product in the reference image.`;
   return `${head}
 
 WHAT THEY ASKED FOR (follow it literally; it wins over anything below): "${i.ask}"
 
-THE PRODUCT: ${i.product}${i.brand ? ` by ${i.brand}` : ""}. Use the exact product from the reference photo: identical shape, proportions, colours, materials, cap/lid, label layout, logo and every printed word, letter for letter. Do not redesign it, re-letter it, simplify the label or invent a new one. One single product unless they asked for more.
+THE PRODUCT: ${i.product}${i.brand ? ` by ${i.brand}` : ""}. Use the exact product from the reference photo: identical shape, proportions, colours, materials, cap/lid, label layout, logo and every printed word, letter for letter. Do not redesign it, re-letter it, simplify the label or invent a new one. One of each product shown in the reference images, no extra copies unless they asked for more.
 
 SHOT BRIEF: ${i.brief}
+FIT THE PRODUCT: look at what the product really is and who it's for, and make every choice fit it and its cultural use (a devotional frame or idol → a calm puja-room or temple-inspired setting; skincare → a clean bathroom or vanity; food → a kitchen or dining table; a gadget → a modern desk). Keep the product the hero: sharp, correctly sized for real life, placed naturally on the surface, never covered by props.
 
 QUALITY: indistinguishable from a real photo by a top commercial studio. True-to-life materials (glass refracts, metal reflects, paper and fabric have texture), physically correct perspective, a real contact shadow where the product meets the surface, accurate reflections, the product in sharp focus with clean edges. Colour-accurate, high dynamic range, no over-smoothing, no plastic CGI shine, no warped or melted details.
 FORMAT: ${i.aspect === "1:1" ? "square 1:1" : i.aspect === "4:5" ? "portrait 4:5" : "tall 9:16"}, the product well framed with breathing room.

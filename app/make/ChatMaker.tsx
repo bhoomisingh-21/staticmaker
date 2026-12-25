@@ -13,6 +13,7 @@ import { dropImage, getImage, putImage } from "@/lib/client/imageStore";
 import { cleanPlan, directorPrompt, type DirectorPlan } from "@/lib/templates/director";
 import { fileToData, proxied, saveAs, shrink } from "@/lib/client/images";
 import { cutout } from "@/lib/client/cutout";
+import { refit, stampLogo } from "@/lib/client/adCanvas";
 import TextFix, { type Swap } from "@/components/make/TextFix";
 import { puterJson, puterPhoto } from "@/lib/client/puter";
 import { SHOT_PRESETS, cleanShotPlan, isPhotoAsk, localShotPlan, shotImagePrompt, shotPlanPrompt, type ShotPlan } from "@/lib/photo/shots";
@@ -23,7 +24,7 @@ import { deleteStudio, getStudio, listStudio, studioPieces, type OldChat } from 
 // ── types ──
 type Words = Record<string, string>;
 type Msg =
-  | { id: string; role: "user"; text: string; img?: string }
+  | { id: string; role: "user"; text: string; img?: string; imgs?: string[] }
   | { id: string; role: "bot"; kind: "text"; text: string; tone?: "bad" | "good"; chips?: string[] }
   | { id: string; role: "bot"; kind: "thinking"; text: string }
   | { id: string; role: "bot"; kind: "product"; text: string }
@@ -43,6 +44,7 @@ type Session = {
   mode?: Mode; // product photos, AI draws the whole ad, or a code template does
   extras?: Record<string, Extras>; // product photo / logo added on top of a format, per format
   keepBg?: boolean; // they asked for the original photo, with its background
+  pics?: string[]; // more product photos for Product photo mode (other angles, or other products in the same shot)
 };
 type Mode = "photo" | "design" | "template";
 type Old = { id: string; title: string; updated: number; thumb?: string };
@@ -84,8 +86,8 @@ function newSession(tplId?: string | null): Session {
 const slim = (s: Session): Session => ({
   ...s, photo: s.photo.startsWith("data:") ? "" : s.photo,
   product: { ...s.product, image: s.product.image.startsWith("data:") ? "" : s.product.image },
-  images: s.images.filter((x) => !x.startsWith("data:")),
-  msgs: s.msgs.filter((m) => !(m.role === "bot" && m.kind === "thinking")).map((m) => (m.role === "user" && m.img ? { ...m, img: undefined } : m.role === "bot" && m.kind === "ad" && m.photo?.startsWith("data:") ? { ...m, photo: undefined } : m.role === "bot" && m.kind === "images" ? { ...m, imgs: m.imgs.filter((x) => !x.src.startsWith("data:")) } : m.role === "bot" && (m.kind === "design" || m.kind === "shot") ? { ...m, img: "" } : m)),
+  images: s.images.filter((x) => !x.startsWith("data:")), pics: (s.pics || []).filter((x) => !x.startsWith("data:")),
+  msgs: s.msgs.filter((m) => !(m.role === "bot" && m.kind === "thinking")).map((m) => (m.role === "user" && (m.img || m.imgs) ? { ...m, img: undefined, imgs: undefined } : m.role === "bot" && m.kind === "ad" && m.photo?.startsWith("data:") ? { ...m, photo: undefined } : m.role === "bot" && m.kind === "images" ? { ...m, imgs: m.imgs.filter((x) => !x.src.startsWith("data:")) } : m.role === "bot" && (m.kind === "design" || m.kind === "shot") ? { ...m, img: "" } : m)),
 });
 
 export default function ChatMaker() {
@@ -106,6 +108,35 @@ export default function ChatMaker() {
   const [dEdit, setDEdit] = useState<DesignCopy | null>(null);
   const upload = useRef(""); // an image the person attached after the first ad // words being edited on the latest AI ad
   const [input, setInput] = useState("");
+  const [dropOn, setDropOn] = useState(false); // a photo is being dragged over the box
+  const pendingShot = useRef("");
+  // 🎤 Say it instead of typing (the browser's own speech recognition: Chrome, Edge, Safari; English + Hinglish)
+  const [voiceOk, setVoiceOk] = useState(false);
+  const [listening, setListening] = useState(false);
+  const rec = useRef<{ stop: () => void } | null>(null);
+  useEffect(() => { const w = window as unknown as Record<string, unknown>; setVoiceOk(!!(w.SpeechRecognition || w.webkitSpeechRecognition)); }, []);
+  function toggleVoice() {
+    if (listening) { rec.current?.stop(); return; }
+    const w = window as unknown as Record<string, new () => { lang: string; interimResults: boolean; continuous: boolean; onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void; onend: () => void; onerror: (e: { error: string }) => void; start: () => void; stop: () => void }>;
+    const R = w.SpeechRecognition || w.webkitSpeechRecognition; if (!R) return;
+    const r = new R(); r.lang = "en-IN"; r.interimResults = true; r.continuous = false;
+    const before = input ? input.replace(/\s*$/, " ") : "";
+    r.onresult = (e) => { let t = ""; for (let i = 0; i < e.results.length; i++) t += e.results[i][0].transcript; setInput(before + t); };
+    r.onend = () => { setListening(false); rec.current = null; };
+    r.onerror = (e) => { setListening(false); if (e.error === "not-allowed") say({ role: "bot", kind: "text", tone: "bad", text: "Your browser blocked the microphone. Allow it in the address bar (🔒 → Microphone), then tap 🎤 again." }); };
+    rec.current = r; setListening(true); r.start();
+  }
+  // paste a photo from anywhere on the page (Ctrl+V / ⌘V, or long-press → Paste on a phone)
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      const files = [...(e.clipboardData?.files || [])].filter((f) => /^image\//.test(f.type));
+      if (!files.length) return;
+      e.preventDefault(); onFilesRef.current(files);
+    };
+    window.addEventListener("paste", onPaste);
+    return () => window.removeEventListener("paste", onPaste);
+  }, []);
+  const onFilesRef = useRef<(f: File[]) => void>(() => {});
   const [busy, setBusy] = useState<"" | "link" | "copy" | "photo" | "export" | "design">("");
   const [panel, setPanel] = useState<"" | "words" | "photo">(""); // what's open under the live ad
   const [side, setSide] = useState(false);        // history drawer on phones
@@ -462,6 +493,11 @@ export default function ChatMaker() {
   function afterProduct(pr: Product, br: Brand, about = "", lang?: Lang) {
     const tp = templateById(chosen.current);
     if (tp && !s.msgs.some((m) => m.role === "bot" && m.kind === "ad")) { up({ tplId: tp.id, mode: "template" }); writeCopy("", lang || s.lang, { tpl: tp, product: pr, brand: br, about, first: true }); return; }
+    if (mode === "photo") { // listing photos: no ad goals, just the look
+      if (pendingShot.current) { const ask = pendingShot.current; pendingShot.current = ""; shoot(ask, { fresh: true, imgs: pr.image ? [pr.image] : undefined }); return; }
+      say({ role: "bot", kind: "text", text: "Got your product. Say the look, like **“beige background, minimal props”**, or tap one:", chips: SHOT_PRESETS.slice(0, 5).map((p) => p.label) });
+      return;
+    }
     askGoal();
   }
   // No template choice needed: start with a strong format for this product and write it straight away
@@ -527,8 +563,25 @@ export default function ChatMaker() {
   }
 
   // ── the composer: links, uploads, and plain-language requests ──
-  async function onFile(f?: File) {
-    if (!f || !/^image\//.test(f.type)) return;
+  function dropPic(i: number) {
+    const all = [s.product.image, ...(s.pics || [])].filter((_, k) => k !== i);
+    up({ product: { ...s.product, image: all[0] || "" }, pics: all.slice(1) });
+  }
+  async function onFiles(fs: File[]) {
+    const list = fs.filter((f) => /^image\//.test(f.type)).slice(0, 3);
+    if (!list.length) return;
+    // Product photo mode: just the photos (no name or price needed). Up to 3: other angles, or other products in one shot
+    if (mode === "photo") {
+      const ds = await Promise.all(list.map(async (f) => shrink(await fileToData(f), 1600, 0.92)));
+      const keep = s.product.image ? [s.product.image, ...(s.pics || [])] : [];
+      const all = [...keep, ...ds].slice(-3);
+      say({ role: "user", text: ds.length > 1 ? `Here are ${ds.length} photos` : "Here's my product photo", imgs: ds });
+      up({ product: { ...s.product, image: all[0], name: s.product.name || "" }, pics: all.slice(1), images: [...ds, ...s.images] });
+      if (pendingShot.current) { const ask = pendingShot.current; pendingShot.current = ""; shoot(ask, { fresh: true, imgs: all }); return; }
+      say({ role: "bot", kind: "text", text: all.length > 1 ? `Got ${all.length} photos. I'll use them all in the next shot (other angles of one product, or several products together). Now say the look, like **“beige background, minimal props”**, or tap one:` : "Got it. Now say the look, like **“beige background, minimal props”** (you can add more photos too), or tap one:", chips: SHOT_PRESETS.slice(0, 5).map((p) => p.label) });
+      return;
+    }
+    const f = list[0];
     const d = await shrink(await fileToData(f), 1600, 0.92);
     if (hasProduct && s.msgs.some((m) => m.role === "bot" && (m.kind === "ad" || m.kind === "design" || m.kind === "shot"))) {
       upload.current = d;
@@ -563,6 +616,7 @@ export default function ChatMaker() {
       afterProduct(np, s.brand, s.about);
       return;
     }
+    if (!hasProduct && mode === "photo") { pendingShot.current = text; say({ role: "bot", kind: "text", text: "Add your product photo first: tap 📎, paste it here (Ctrl+V), or drop it on the box. You can add up to 3. I'll shoot it the way you said as soon as it's in." }); return; }
     if (!hasProduct) { say({ role: "bot", kind: "text", text: "Paste your product's link first (like yourbrand.in/products/name), or tap 📎 to upload a photo. Then I'll put it in a proven ad format." }); return; }
     const short = text.split(/\s+/).length <= 4; // "story size", "in hinglish", "whatsapp"
     // Product photos: "listing image, studio lighting, minimal props" works from any mode
@@ -602,8 +656,9 @@ export default function ChatMaker() {
   const mode: Mode = s.mode || "design";
   const lastShot = [...s.msgs].reverse().find((m) => m.role === "bot" && m.kind === "shot") as Extract<Msg, { kind: "shot" }> | undefined;
   // ── Product photos: a short request → a full photographer's brief → ONE photo of the real product ──
-  async function shoot(ask: string, o: { fresh?: boolean; aspect?: Size; brief?: string } = {}) {
-    if (!s.product.image) { say({ role: "bot", kind: "text", text: "I need your product photo first. Paste the product link or tap 📎 to upload it." }); return; }
+  async function shoot(ask: string, o: { fresh?: boolean; aspect?: Size; brief?: string; imgs?: string[] } = {}) {
+    const main = o.imgs?.[0] || s.product.image, extra = o.imgs ? o.imgs.slice(1) : s.pics || [];
+    if (!main) { say({ role: "bot", kind: "text", text: "I need your product photo first. Paste the product link or tap 📎 to upload it." }); return; }
     setBusy("photo");
     const th = say({ role: "bot", kind: "thinking", text: "Reading your request…" });
     const prev = o.fresh ? null : lastShot || null;
@@ -612,7 +667,7 @@ export default function ChatMaker() {
     if (o.brief) plan = { action: "shoot", reply: "Another take on the same shot.", brief: o.brief, change: "", aspect: "keep" };
     else {
       try {
-        const r = await fetch("/api/shot", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ step: "plan", ask, product: s.product.name, brand: s.brand.name, about: s.about, prev: prev?.brief || "", brandColor: color }) });
+        const r = await fetch("/api/shot", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ step: "plan", ask, product: s.product.name, brand: s.brand.name, about: s.about, prev: prev?.brief || "", brandColor: color, image: await shrink(proxied(main), 384, 0.8).catch(() => "") }) });
         const j = await r.json();
         if (!r.ok || !j.plan) throw new Error();
         plan = j.plan;
@@ -629,13 +684,14 @@ export default function ChatMaker() {
     unsay(th);
     const th2 = say({ role: "bot", kind: "thinking", text: `${plan.reply || "Shooting…"} (15-40 seconds)` });
     try {
-      const ref = await shrink(proxied(s.product.image), pEngine === "cloudflare" ? 500 : 1280, 0.92);
+      const ref = await shrink(proxied(main), pEngine === "cloudflare" ? 500 : 1280, 0.92);
+      const more = await Promise.all(extra.slice(0, 2).map((x) => shrink(proxied(x), pEngine === "cloudflare" ? 500 : 1024, 0.9)));
       const prevImg = edit && prev?.img ? await shrink(prev.img, pEngine === "cloudflare" ? 500 : 1280, 0.9) : "";
       const body = { ask, brief: plan.brief, product: s.product.name || "the product", brand: s.brand.name, change: plan.change };
       let img: string;
-      if (pEngine.startsWith("puter")) img = await puterPhoto(pEngine, shotImagePrompt({ ...body, aspect, edit: !!prevImg }), prevImg ? [prevImg, ref] : ref, aspect);
+      if (pEngine.startsWith("puter")) img = await puterPhoto(pEngine, shotImagePrompt({ ...body, aspect, edit: !!prevImg, refs: 1 + more.length }), [...(prevImg ? [prevImg] : []), ref, ...more], aspect);
       else {
-        const r = await fetch("/api/shot", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ step: "image", ...body, engine: pEngine, aspect, image: ref, prevImage: prevImg }) });
+        const r = await fetch("/api/shot", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ step: "image", ...body, engine: pEngine, aspect, image: ref, images: more, prevImage: prevImg }) });
         const j = await r.json().catch(() => ({ error: "The server didn't answer. Try again." }));
         if (!r.ok || !j.image) throw new Error(j.error || "No photo came back.");
         img = j.image;
@@ -687,14 +743,15 @@ export default function ChatMaker() {
       const prevImg = prev?.img || "";
       let img: string;
       if (eng.startsWith("puter")) {
-        img = await puterPhoto(eng, designPrompt({ copy, product: base.product, brand: base.brand, aspect, edit: !!prevImg, ask }), prevImg ? [prevImg, ref] : ref, aspect);
+        img = await puterPhoto(eng, designPrompt({ copy, product: base.product, brand: base.brand, aspect, edit: !!prevImg, ask, logo: hasLogoFile }), prevImg ? [prevImg, ref] : ref, aspect);
       } else {
-        const r = await fetch("/api/design", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ step: "image", ...base, engine: eng, aspect, image: ref, copy, edit: !!prevImg, prevImage: prevImg ? await shrink(prevImg, 1024, 0.9) : "" }) });
+        const r = await fetch("/api/design", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ step: "image", ...base, engine: eng, aspect, image: ref, copy, edit: !!prevImg, logo: hasLogoFile, prevImage: prevImg ? await shrink(prevImg, 1024, 0.9) : "" }) });
         const j = await r.json().catch(() => ({ error: "The server didn't answer. Try again." }));
         if (!r.ok || !j.image) throw new Error(j.error || "No image came back.");
         img = j.image;
       }
       unsay(th);
+      if (hasLogoFile) img = await stampLogo(img, s.brand.logo!, aspect); // the real logo, exact colours
       const id = uid();
       putImage(id, img);
       say({ id, role: "bot", kind: "design", img, aspect, copy, ask, engine: eng, text: prev ? "Here's the new version. Tell me what else to change." : "Here's your ad. Tell me what to change: the words, the scene, the colours, the size." });
@@ -709,6 +766,18 @@ export default function ChatMaker() {
     return { headline: t.headline || "", sub: t.sub || "", cta: t.cta || "", badge: t.badge || "", scene: t._scene || "", style: t._style || "", layout };
   };
   const paidEngine = () => !!dEngine && dEngine !== "free-photo";
+  const hasLogoFile = !!(s.showLogo && s.brand.logo); // AI ads leave the corner empty and get the real logo stamped on
+  // A new size for an AI ad without redrawing it (free): the same picture, reframed
+  async function resizeDesign(m: Extract<Msg, { kind: "design" }>, z: Size) {
+    if (busy) return;
+    setBusy("design");
+    try {
+      const img = await refit(m.img, z);
+      const id = uid(); putImage(id, img); up({ size: z });
+      say({ id, role: "bot", kind: "design", img, aspect: z, copy: m.copy, ask: m.ask, engine: m.engine, text: `Here it is in ${z}, same picture, nothing redrawn (free). Want a full redesign made for ${z} instead? Say “redraw it for ${z}”.` });
+    } catch { say({ role: "bot", kind: "text", tone: "bad", text: "Couldn't resize this one. Try again." }); }
+    setBusy("");
+  }
   async function direct(ask: string, o: { fresh?: boolean; refImage?: string; single?: boolean } = {}) {
     if (!s.product.image) { say({ role: "bot", kind: "text", text: "I need your product photo first. Paste the product link or tap 📎." }); return; }
     const paid = paidEngine();
@@ -760,13 +829,17 @@ export default function ChatMaker() {
     }
     // make / edit: apply the plan
     const copy = plan.copy;
-    // Only the words changed on a paid AI ad: swap them in place for free instead of paying to redraw the picture
+    // Only the size changed on a paid AI ad: reframe it for free (say "redraw" to pay for a full redesign)
     const old = lastDesign?.copy;
+    if (paid && a === "edit" && !o.fresh && old && lastDesign?.img && plan.size !== "keep" && plan.size !== lastDesign.aspect && !plan.reshoot && copy.headline === old.headline && copy.scene === old.scene && !/\b(redraw|redesign|regenerate|new version)\b/i.test(ask)) {
+      setBusy(""); await resizeDesign(lastDesign, plan.size as Size); return;
+    }
+    // Only the words changed on a paid AI ad: swap them in place for free instead of paying to redraw the picture
     if (paid && a === "edit" && !o.fresh && old && lastDesign?.img && !plan.reshoot && copy.scene === old.scene && copy.style === old.style && plan.size === "keep") {
       const swaps = (["headline", "sub", "cta", "badge"] as const).filter((k) => (copy[k] || "") !== (old[k] || "") && copy[k]).map((k) => ({ from: old[k] || "the old words", to: copy[k] }));
       if (swaps.length) {
         setBusy(""); setDEdit(null); setFix({ swaps });
-        say({ role: "bot", kind: "text", text: `I'll change the words without redrawing your picture (free, no credits). Drag a box over **“${swaps[0].from}”** on the ad, check the new words, then tap **Change the words**.` });
+        say({ role: "bot", kind: "text", text: `Changing the words without redrawing your picture (free, no credits)…` });
         return;
       }
     }
@@ -783,13 +856,14 @@ export default function ChatMaker() {
         let img: string;
         const body = { ask, lang, product: { ...input.product, price: product.price, was: product.was }, brand: input.brand, copy, keep: plan.keep, change: plan.change };
         if (eng.startsWith("puter")) {
-          img = await puterPhoto(eng, designPrompt({ ...body, aspect, edit: !!prevImg, hasRef: !!o.refImage }), [...(prevImg ? [prevImg] : []), ref, ...(o.refImage ? [o.refImage] : [])], aspect);
+          img = await puterPhoto(eng, designPrompt({ ...body, aspect, edit: !!prevImg, hasRef: !!o.refImage, logo: hasLogoFile }), [...(prevImg ? [prevImg] : []), ref, ...(o.refImage ? [o.refImage] : [])], aspect);
         } else {
-          const r = await fetch("/api/design", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ step: "image", ...body, engine: eng, aspect, image: ref, edit: !!prevImg, prevImage: prevImg ? await shrink(prevImg, 1024, 0.9) : "", refImage: o.refImage ? await shrink(o.refImage, 1024, 0.9) : "" }) });
+          const r = await fetch("/api/design", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ step: "image", ...body, engine: eng, aspect, image: ref, edit: !!prevImg, logo: hasLogoFile, prevImage: prevImg ? await shrink(prevImg, 1024, 0.9) : "", refImage: o.refImage ? await shrink(o.refImage, 1024, 0.9) : "" }) });
           const j = await r.json().catch(() => ({ error: "The server didn't answer. Try again." }));
           if (!r.ok || !j.image) throw new Error(j.error || "No image came back.");
           img = j.image;
         }
+        if (hasLogoFile) img = await stampLogo(img, s.brand.logo!, aspect); // the real logo, exact colours
         const id = uid(); putImage(id, img);
         say({ id, role: "bot", kind: "design", img, aspect, copy, ask, engine: eng, text: plan.reply || "Done." });
       } else {
@@ -1028,7 +1102,7 @@ export default function ChatMaker() {
       <div className="cm-card cm-live">
         <div className="cm-live-bar">
           <div className="cm-ad-name"><b>AI design</b><i className="cm-st ai">{info?.labels[m.engine]?.split(" · ")[0] || "AI"}</i></div>
-          <div className="cm-seg small">{SIZES.map((z) => <button key={z} className={m.aspect === z ? "on" : ""} disabled={!!busy} onClick={() => { if (z !== m.aspect) { say({ role: "user", text: `Make it ${z}` }); runDesign(`Same ad, resized to ${z}. Re-arrange the layout to fit.`, { aspect: z, copy: m.copy }); } }}>{z}</button>)}</div>
+          <div className="cm-seg small">{SIZES.map((z) => <button key={z} className={m.aspect === z ? "on" : ""} disabled={!!busy} onClick={() => { if (z !== m.aspect) { say({ role: "user", text: `Make it ${z}` }); resizeDesign(m, z); } }}>{z}</button>)}</div>
         </div>
         <div className="cm-live-stage"><img className="cm-dimg" src={m.img} alt={m.copy.headline} style={{ width }} /></div>
         <div className="cm-actions">
@@ -1038,7 +1112,7 @@ export default function ChatMaker() {
           <button className="dark" onClick={() => saveImg(m.img, name)}>⬇ Download</button>
         </div>
         {fix && <TextFix key="fix" img={m.img} swaps={fix.swaps} onCancel={() => setFix(null)} onApply={(out, words) => {
-          const id = uid(); putImage(id, out);
+          const id = uid(); putImage(id, out); setFix(null);
           say({ id, role: "bot", kind: "design", img: out, aspect: m.aspect, copy: m.copy, ask: m.ask, engine: m.engine, text: `Changed the words to “${words}”. The picture stayed the same, and no credits were used.` });
         }} />}
       </div>
@@ -1112,6 +1186,7 @@ export default function ChatMaker() {
     );
   }
 
+  onFilesRef.current = onFiles;
   const anyAd = s.msgs.some((m) => m.role === "bot" && (m.kind === "ad" || m.kind === "design"));
   const suggestions = !hasProduct
     ? ["Try an example: glowe.in/products/barrier-serum", "📎 Upload a photo", "🗂️ Browse formats"]
@@ -1176,7 +1251,7 @@ export default function ChatMaker() {
             <div key={m.id} className={"cm-msg " + m.role} style={{ animationDelay: `${Math.min(i, 2) * 40}ms` }}>
               {m.role === "bot" && <img className="cm-av" src="/burrow-mark.svg" alt="" width={30} height={30} />}
               <div className="cm-body">
-                {m.role === "user" ? (<>{m.img && <img className="cm-uimg" src={m.img} alt="" />}<p className="cm-bubble">{m.text}</p></>) : (<>
+                {m.role === "user" ? (<>{m.img && <img className="cm-uimg" src={m.img} alt="" />}{m.imgs && <div className="cm-uimgs">{m.imgs.map((x, j) => <img key={j} className="cm-uimg" src={x} alt="" />)}</div>}<p className="cm-bubble">{m.text}</p></>) : (<>
                   {m.kind === "thinking" ? <p className="cm-think"><span className="cm-dots"><i /><i /><i /></span>{m.text}</p> : <p className={"cm-text" + (m.kind === "text" && m.tone ? " " + m.tone : "")}>{md(m.text)}</p>}
                   {m.kind === "text" && m.chips && <div className="cm-goal">{m.chips.map((c) => <button key={c} onClick={() => chip(c)} disabled={!!busy}>{c}</button>)}</div>}
                   {m.kind === "product" && m.id === lastProductId && productCard()}
@@ -1195,11 +1270,15 @@ export default function ChatMaker() {
 
         <div className="cm-dock">
           <div className="cm-sugg" onWheel={sideways}>{suggestions.map((x) => <button key={x} onClick={() => (x === "📎 Upload a photo" ? fileRef.current?.click() : x === "🗂️ Browse formats" ? (location.href = "/templates") : chip(x.replace(/^Try an example: /, "")))} disabled={!!busy}>{x}</button>)}</div>
-          <form className="cm-composer" onSubmit={(e) => { e.preventDefault(); send(input); }}>
+          {mode === "photo" && s.product.image && <div className="cm-refs">{[s.product.image, ...(s.pics || [])].map((x, i) => <span key={i}><img src={proxied(x)} alt="" />{i > 0 || (s.pics || []).length ? <button type="button" aria-label="Remove this photo" onClick={() => dropPic(i)}>✕</button> : null}</span>)}{[s.product.image, ...(s.pics || [])].length < 3 && <button type="button" className="cm-refs-add" onClick={() => fileRef.current?.click()} disabled={!!busy}>＋ Add photo</button>}<small>{[s.product.image, ...(s.pics || [])].length > 1 ? "All of these go into the next shot" : "Using this photo"}</small></div>}
+          <form className={"cm-composer" + (dropOn ? " drop" : "")} onSubmit={(e) => { e.preventDefault(); send(input); }}
+            onDragOver={(e) => { if ([...e.dataTransfer.items].some((x) => x.kind === "file")) { e.preventDefault(); setDropOn(true); } }} onDragLeave={() => setDropOn(false)}
+            onDrop={(e) => { e.preventDefault(); setDropOn(false); onFiles([...e.dataTransfer.files]); }}>
             <button type="button" className="cm-attach" onClick={() => fileRef.current?.click()} aria-label="Upload a product photo">📎</button>
-            <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ""; }} />
+            <input ref={fileRef} type="file" accept="image/*" multiple={mode === "photo"} hidden onChange={(e) => { onFiles([...(e.target.files || [])]); e.target.value = ""; }} />
             <label className="sr" htmlFor="cm-input">Message</label>
-            <textarea id="cm-input" rows={1} value={input} placeholder={!hasProduct ? "Paste your product link…" : mode === "photo" ? (lastShot ? "Tell me what to change in the photo…" : "e.g. listing image, studio light, minimal props") : "Tell me what to change…"} onChange={(e) => setInput(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(input); } }} />
+            <textarea id="cm-input" rows={1} value={input} placeholder={!hasProduct ? (mode === "photo" ? "Upload, paste (Ctrl+V) or drop your product photos…" : "Paste your product link…") : mode === "photo" ? (lastShot ? "Tell me what to change in the photo…" : "e.g. listing image, studio light, minimal props") : "Tell me what to change…"} onChange={(e) => setInput(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(input); } }} />
+            {voiceOk && <button type="button" className={"cm-mic" + (listening ? " on" : "")} onClick={toggleVoice} aria-label={listening ? "Stop recording" : "Say it out loud"} title={listening ? "Stop" : "Speak (English or Hinglish)"}>{listening ? "■" : "🎤"}</button>}
             <button className="cm-send" disabled={!input.trim() || !!busy} aria-label="Send">{busy ? <span className="cm-spin" /> : "↑"}</button>
           </form>
           <div className="cm-modebar">

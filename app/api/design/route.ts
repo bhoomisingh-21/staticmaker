@@ -61,7 +61,7 @@ export async function POST(req: Request) {
   const list = engines().filter((e) => e !== "cloudflare"); // FLUX klein can't spell words reliably
   if (!list.length) return NextResponse.json({ error: "No server engine for full AI ads. Add OPENAI_API_KEY, or turn on GEMINI_IMAGES (see .env.example), or pick a Free Puter engine." }, { status: 501 });
   const picked = await safeEngine(req, list.includes(b.engine) ? b.engine : list[0], list); // paid OpenAI only for the owner
-  if (!picked) return NextResponse.json({ error: "GPT Image is only switched on for the site owner. Pick a Free test engine instead." }, { status: 403 });
+  if (!picked) return NextResponse.json({ error: "GPT Image only works for the emails in OPENAI_ALLOWED_EMAILS (Vercel → Settings → Environment Variables, Production). Check your sign-in email is listed exactly, then redeploy. Or pick a Free test engine." }, { status: 403 });
   const engine: Engine = picked;
   const aspect: Aspect = ["1:1", "4:5", "9:16"].includes(b.aspect) ? b.aspect : "1:1";
   const product = await resolveImage(b.image);
@@ -70,7 +70,7 @@ export async function POST(req: Request) {
   const copy = cleanCopy(b.copy || {});
   const refAd = b.refImage ? await resolveImage(b.refImage) : null;
   const keep = Array.isArray(b.keep) ? b.keep.map((x: unknown) => str(x, 60)).slice(0, 6) : [];
-  const prompt = designPrompt({ copy, product: i.product, brand: i.brand, aspect, edit: !!prevImg, ask: i.ask, keep, change: str(b.change, 200), hasRef: !!refAd });
+  const prompt = designPrompt({ copy, product: i.product, brand: i.brand, aspect, edit: !!prevImg, ask: i.ask, keep, change: str(b.change, 200), hasRef: !!refAd, logo: !!b.logo });
   try {
     const refs = [...(prevImg ? [prevImg] : []), product, ...(refAd ? [refAd] : [])];
     const out = await generate(engine, prompt, refs, aspect);

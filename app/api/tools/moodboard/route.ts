@@ -35,7 +35,7 @@ export async function POST(req: NextRequest) {
   const product = await resolveImage(b.image);
   if (!product) return NextResponse.json({ error: "Add your product photo or link first." }, { status: 400 });
   const picked = await safeEngine(req, list.includes(b.engine) ? b.engine : list[0], list); // paid OpenAI only for the owner
-  if (!picked) return NextResponse.json({ error: "GPT Image is only switched on for the site owner. Pick a Free test engine instead." }, { status: 403 });
+  if (!picked) return NextResponse.json({ error: "GPT Image only works for the emails in OPENAI_ALLOWED_EMAILS (Vercel → Settings → Environment Variables, Production). Check your sign-in email is listed exactly, then redeploy. Or pick a Free test engine." }, { status: 403 });
   const engine: Engine = picked;
   try {
     const out = await generate(engine, boardPrompt(clip(b.product, 120), look), [product], "1:1");

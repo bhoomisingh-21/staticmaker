@@ -23,7 +23,8 @@ export async function POST(req: Request) {
     // Always answers: the AI reading when the key works, the built-in rules when it doesn't
     if (hasGemini()) {
       try {
-        const raw = await geminiJsonStrict<unknown>(shotPlanPrompt({ ask, product: str(b.product, 120) || "the product", brand: str(b.brand, 60), about: str(b.about, 300), hasPhoto: true, prev, brandColor: color }), shotPlanSchema, 0.6);
+        const look = await resolveImage(b.image); // a small copy, so the brief fits what the product really is
+        const raw = await geminiJsonStrict<unknown>(shotPlanPrompt({ ask, product: str(b.product, 120) || "the product", brand: str(b.brand, 60), about: str(b.about, 300), hasPhoto: true, prev, brandColor: color }) + (look ? "\nThe attached image is the product photo: work out what the product is and pick a setting, props and mood that suit it (and its cultural use), unless they said otherwise." : ""), shotPlanSchema, 0.6, look ? [look] : []);
         return NextResponse.json({ plan: cleanShotPlan(raw, ask, !!prev, color), by: "ai" });
       } catch { /* fall through to the rules */ }
     }
@@ -33,15 +34,15 @@ export async function POST(req: Request) {
   const list = engines();
   if (!list.length) return NextResponse.json({ error: "No server image engine. Pick a Free engine, or add a key (see .env.example)." }, { status: 501 });
   const picked = await safeEngine(req, list.includes(b.engine) ? b.engine : list[0], list); // paid OpenAI only for the owner
-  if (!picked) return NextResponse.json({ error: "GPT Image is only switched on for the site owner. Pick a Free test engine instead." }, { status: 403 });
+  if (!picked) return NextResponse.json({ error: "GPT Image only works for the emails in OPENAI_ALLOWED_EMAILS (Vercel → Settings → Environment Variables, Production). Check your sign-in email is listed exactly, then redeploy. Or pick a Free test engine." }, { status: 403 });
   const engine: Engine = picked;
   const aspect: Aspect = ["1:1", "4:5", "9:16"].includes(b.aspect) ? b.aspect : "1:1";
-  const product = await resolveImage(b.image);
-  if (!product) return NextResponse.json({ error: "Add a product photo first." }, { status: 400 });
+  const refs = (await Promise.all([b.image, ...(Array.isArray(b.images) ? b.images.slice(0, 3) : [])].map((x) => resolveImage(x)))).filter((x): x is NonNullable<typeof x> => !!x).slice(0, 3);
+  if (!refs.length) return NextResponse.json({ error: "Add a product photo first." }, { status: 400 });
   const prevImg = b.prevImage ? await resolveImage(b.prevImage) : null;
-  const prompt = shotImagePrompt({ ask, brief: str(b.brief, 1200), product: str(b.product, 120) || "the product", brand: str(b.brand, 60), aspect, edit: !!prevImg, change: str(b.change, 200) });
+  const prompt = shotImagePrompt({ ask, brief: str(b.brief, 1200), product: str(b.product, 120) || "the product", brand: str(b.brand, 60), aspect, edit: !!prevImg, change: str(b.change, 200), refs: refs.length });
   try {
-    const out = await generate(engine, prompt, [...(prevImg ? [prevImg] : []), product], aspect);
+    const out = await generate(engine, prompt, [...(prevImg ? [prevImg] : []), ...refs], aspect);
     return NextResponse.json({ image: `data:${out.mime};base64,${out.b64}`, engine: out.engine, model: out.model });
   } catch (e) {
     return NextResponse.json({ error: String((e as Error).message || e).slice(0, 240), engine }, { status: 502 });

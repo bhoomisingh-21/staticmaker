@@ -286,10 +286,35 @@
 .cm-hello{padding:8vh 0 10px}
 @media (prefers-reduced-motion:reduce){.cm-bunny{animation:none}}
 /* free text fixer for AI-drawn ads */
-.tf-stage{position:relative;align-self:center;max-width:100%;cursor:crosshair;touch-action:none;user-select:none;border-radius:12px;overflow:hidden;box-shadow:0 0 0 2px var(--line)}
+.tf-stage{position:relative;align-self:center;max-width:100%;touch-action:none;user-select:none;border-radius:12px;overflow:hidden;box-shadow:0 0 0 2px var(--line)}
 .tf-stage img{display:block;max-width:100%;max-height:62vh;pointer-events:none}
 .tf-box{position:absolute;border:2px dashed #FF5A1F;background:rgba(255,90,31,.12);box-shadow:0 0 0 9999px rgba(0,0,0,.25);pointer-events:none}
 .tf-opts{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .tf-col{display:inline-flex;align-items:center;gap:8px;font-size:13px}
 .tf-col .cm-in{padding:6px 8px;width:auto}
 .tf-col input[type=color]{width:34px;height:30px;border:0;background:none;padding:0}
+
+.tf-stage.drag{cursor:crosshair}
+.tf-hit{position:absolute;border:2px dashed rgba(255,90,31,.85);border-radius:8px;background:rgba(255,90,31,.06);cursor:pointer;padding:0;transition:background .15s,box-shadow .15s}
+.tf-hit:hover{background:rgba(255,90,31,.18)}
+.tf-hit.on{border-style:solid;border-color:#FF5A1F;background:rgba(255,90,31,.2);box-shadow:0 0 0 9999px rgba(0,0,0,.28)}
+.tf-scan{position:absolute;left:0;right:0;height:22%;top:0;background:linear-gradient(180deg,transparent,rgba(255,90,31,.28),transparent);animation:tfscan 1.4s ease-in-out infinite alternate;pointer-events:none}
+@keyframes tfscan{to{top:78%}}
+.tf-list{display:flex;flex-wrap:wrap;gap:8px}
+.tf-list button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;max-width:100%;text-align:left;border:1.5px solid var(--line);background:#fff;border-radius:12px;padding:8px 12px;font:600 14px var(--f-inter,inherit);cursor:pointer;overflow-wrap:anywhere}
+.tf-list button small{font:700 10.5px var(--f-inter,inherit);text-transform:uppercase;letter-spacing:.06em;color:#FF5A1F}
+.tf-list button.on{border-color:#FF5A1F;box-shadow:0 0 0 3px rgba(255,90,31,.15)}
+.tf-more{align-self:flex-start;border:0;background:none;padding:0;font:600 13px var(--f-inter,inherit);color:#555;cursor:pointer}
+
+.cm-refs{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 auto 8px}
+.cm-refs span{position:relative;width:52px;height:52px;border-radius:10px;overflow:hidden;border:1.5px solid var(--line);background:#fff}
+.cm-refs span img{width:100%;height:100%;object-fit:cover;display:block}
+.cm-refs span button{position:absolute;top:2px;right:2px;width:18px;height:18px;border-radius:50%;border:0;background:rgba(0,0,0,.65);color:#fff;font-size:10px;line-height:18px;padding:0;cursor:pointer}
+.cm-refs-add{height:52px;border:1.5px dashed var(--line);border-radius:10px;background:#fff;padding:0 12px;font:600 13px var(--f-inter,inherit);cursor:pointer}
+.cm-refs small{font-size:12px;color:#777}
+.cm-composer.drop{outline:2.5px dashed #FF5A1F;outline-offset:3px}
+.cm-mic{flex:none;width:40px;height:40px;border-radius:50%;border:0;background:transparent;font-size:18px;cursor:pointer;align-self:flex-end}
+.cm-mic.on{background:#FF5A1F;color:#fff;animation:cmpulse 1.2s ease-in-out infinite}
+@keyframes cmpulse{50%{box-shadow:0 0 0 7px rgba(255,90,31,.22)}}
+.cm-uimgs{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap}
+.cm-uimgs .cm-uimg{max-width:140px}

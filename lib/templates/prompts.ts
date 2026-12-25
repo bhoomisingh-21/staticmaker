@@ -133,7 +133,7 @@ Never invent reviews, ratings, awards or numbers. Return ONLY JSON with keys hea
 }
 
 // Step 2 (image model): the finished ad, words spelled exactly
-export function designPrompt(i: { copy: DesignCopy; product: DesignIn["product"]; brand: DesignIn["brand"]; aspect: string; edit: boolean; ask?: string; keep?: string[]; change?: string; hasRef?: boolean }): string {
+export function designPrompt(i: { copy: DesignCopy; product: DesignIn["product"]; brand: DesignIn["brand"]; aspect: string; edit: boolean; ask?: string; keep?: string[]; change?: string; hasRef?: boolean; logo?: boolean }): string {
   const c = i.copy, p = i.product, L = c.layout;
   const price = rs(p.price), was = p.was && p.price && p.was > p.price ? rs(p.was) : "";
   const tall = i.aspect === "9:16";
@@ -146,7 +146,7 @@ LOOK: ${c.style}. Photoreal, premium, like a top D2C brand's ad: natural light, 
 FORMAT: ${i.aspect} ${tall ? "(story). Keep the top 14% and bottom 20% free of text." : "feed post."}
 
 TEXT ON THE AD. Spell every word exactly as written, nothing else:
-1. "${i.brand.name}" as a small clean wordmark, top-left.
+${i.logo ? `1. NO brand name or logo anywhere: leave the top-left corner (about 26% of the width, 10% of the height) as calm, empty background. The real logo is placed there afterwards.` : `1. "${i.brand.name}" as a small clean wordmark, top-left.`}
 2. Headline: "${c.headline}" in a big, bold, modern sans-serif, at most 2 lines.${c.sub ? `\n3. Subline: "${c.sub}" smaller, under the headline.` : ""}
 ${price ? `4. Price: "${price}" in bold inside a rounded pill filled with ${i.brand.primary}${was ? `, with "${was}" struck through beside it` : ""}.` : ""}
 ${c.badge ? `5. A small round sticker: "${c.badge}".` : ""}

@@ -1,4 +1,4 @@
-﻿// Protects paid image credits (OpenAI GPT Image). OpenAI only runs for the emails in OPENAI_ALLOWED_EMAILS
+// Protects paid image credits (OpenAI GPT Image). OpenAI only runs for the emails in OPENAI_ALLOWED_EMAILS
 // (comma separated; normally just the owner) and at most OPENAI_DAILY_CAP images a day (default 20).
 // Anyone else, or once the cap is hit, quietly gets the next engine (free Cloudflare / Gemini) instead.
 import type { NextRequest } from "next/server";
@@ -13,7 +13,8 @@ export async function safeEngine(req: NextRequest | Request, wanted: Engine, lis
   if (wanted !== "openai") return wanted;
   const others = list.filter((e) => e !== "openai");
   const fallback = others[0] || null;
-  const allow = (process.env.OPENAI_ALLOWED_EMAILS || "").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean);
+  // tolerant of quotes, spaces, semicolons and new lines in the Vercel value
+  const allow = (process.env.OPENAI_ALLOWED_EMAILS || "").split(/[,;\s]+/).map((x) => x.replace(/["'<>]/g, "").trim().toLowerCase()).filter(Boolean);
   const cookie = "cookies" in req && typeof (req as NextRequest).cookies?.get === "function"
     ? (req as NextRequest).cookies.get(COOKIE)?.value
     : (req.headers.get("cookie") || "").split(/;\s*/).find((c) => c.startsWith(COOKIE + "="))?.slice(COOKIE.length + 1);
