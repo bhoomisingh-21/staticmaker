@@ -283,7 +283,7 @@ ${reviewsHtml()}
       <nav aria-label="Product"><b>Product</b><a href="/make">Make an ad</a><a href="/make">Product photos</a><a href="/templates">Templates</a><a href="#pricing">Pricing</a></nav>
       <nav aria-label="Learn"><b>Learn</b><a href="#how">How it works</a><a href="#funnel">Funnel stages</a><a href="#designers">For designers</a><a href="#faq">FAQ</a></nav>
       <nav aria-label="Free tools"><b>Free tools</b>${TOOLS.map((t) => `<a href="/tools/${t.slug}">${t.name}</a>`).join("")}<a href="/tools"><b class="ft-all">All free tools →</b></a></nav>
-      <nav aria-label="Company"><b>Company</b><a href="/contact">Contact us</a><a href="/privacy">Privacy policy</a><a href="/terms">Terms of use</a><a href="/refund">Cancellation &amp; refunds</a></nav>
+      <nav aria-label="Company"><b>Company</b><a href="/contact">Contact us</a><a href="/privacy">Privacy policy</a><a href="/terms">Terms of use</a><a href="/refund">Cancellation &amp; refunds</a><a href="/data-deletion">Data deletion</a></nav>
     </div>
     <div class="word" id="word" aria-hidden="true">${"burrow".split("").map((c, i) => `<b style="--i:${i}">${c}</b>`).join("")}<b class="dot" style="--i:6">.</b></div>
     <div class="ground" aria-hidden="true"><div class="hopper"><div class="hop">${HOPPER}</div></div></div>

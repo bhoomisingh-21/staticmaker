@@ -1,4 +1,4 @@
-// Shared shell for the policy pages (Privacy, Terms, Cancellation & refunds, Contact).
+// Shared shell for the policy pages (Privacy, Terms, Cancellation & refunds, Data deletion, Contact).
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { SiteFooter, SiteNav } from "@/components/site/SiteChrome";
@@ -24,6 +24,7 @@ export default function LegalPage({ title, intro, toc = [], children }: Props) {
           <Link href="/privacy">Privacy policy</Link>
           <Link href="/terms">Terms of use</Link>
           <Link href="/refund">Cancellation &amp; refunds</Link>
+          <Link href="/data-deletion">Data deletion</Link>
           <Link href="/contact">Contact us</Link>
           {!!toc.length && <><b className="lg-on">On this page</b>{toc.map(([id, t]) => <a key={id} href={`#${id}`}>{t}</a>)}</>}
         </nav>

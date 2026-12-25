@@ -22,7 +22,7 @@ export function SiteFooter() {
     <footer className="sf">
       <div className="sf-in">
         <span>© 2026 burrow Private Limited · Made in Mumbai for Indian D2C brands</span>
-        <nav aria-label="Footer"><Link href="/tools">Free tools</Link><Link href="/templates">Templates</Link><Link href="/privacy">Privacy policy</Link><Link href="/terms">Terms of use</Link><Link href="/refund">Cancellation &amp; refunds</Link><Link href="/contact">Contact us</Link></nav>
+        <nav aria-label="Footer"><Link href="/tools">Free tools</Link><Link href="/templates">Templates</Link><Link href="/privacy">Privacy policy</Link><Link href="/terms">Terms of use</Link><Link href="/refund">Cancellation &amp; refunds</Link><Link href="/data-deletion">Data deletion</Link><Link href="/contact">Contact us</Link></nav>
       </div>
     </footer>
   );
