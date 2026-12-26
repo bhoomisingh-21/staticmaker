@@ -40,6 +40,7 @@ type Msg =
 type Session = {
   id: string; title: string; at: number;
   brand: Brand; tone: { tone: string[]; voiceLine: string }; showLogo: boolean;
+  logoK?: number; // logo size (1 = normal), when they asked for it bigger or smaller
   logoAt?: LogoPos; // product photos: they asked for their logo here, so every photo in this chat gets it there
   product: Product; about: string; images: string[];
   tplId: string; words: Record<string, Words>; edited: Record<string, boolean>; lang: Lang; size: Size;
@@ -71,13 +72,18 @@ const UP_LOGO = "🏷️ Upload my logo";
 // The words around "logo" (so "top-down shot ... logo top right" reads the logo's spot, not the camera's)
 const near = (t: string, w: string) => { const i = t.toLowerCase().indexOf(w); return i < 0 ? t : t.slice(Math.max(0, i - 40), i + w.length + 40); };
 // "keep the logo top left", "move the logo to the right", "remove the logo"
-function logoIntent(t: string): { pos: LogoPos | null; remove: boolean; only: boolean } | null {
+function logoIntent(t: string): { pos: LogoPos | null; remove: boolean; only: boolean; size: number | null } | null {
   if (!/\blogo\b/i.test(t)) return null;
   const keep = /\b(don'?t|do not|never|dont)\s+(remove|delete|drop|hide|lose)\b/i.test(t);
   const remove = !keep && /\b(remove|delete|without|hide|drop|no)\b[^.]{0,20}\blogo\b|\blogo\b[^.]{0,12}\b(off|out)\b/i.test(t);
-  const scene = /\b(background|backdrop|bg|light(ing)?|scene|props?|surface|angle|colou?r|setting|marble|wood|beige|white|black|studio|lifestyle|listing|create|make|new|another|shoot|close-?up|zoom|ratio|1:1|4:5|9:16|size)\b/i.test(t.replace(/\blogo\b/gi, ""));
-  return { pos: logoPosFrom(near(t, "logo")), remove, only: !scene && t.length < 160 };
+  const n = near(t, "logo");
+  const size = /\b(too small|tiny|bigger|larger|increase|big(ger)? logo|enlarge)\b/i.test(n) ? 1.45 : /\b(too big|too large|smaller|reduce|decrease)\b/i.test(n) ? 0.72 : null;
+  // Is the message ONLY about the logo? Take away every logo/place/size word: anything left is another request
+  // ("…also I want a girl to wear it" must go to the AI, not just move the logo)
+  const rest = t.toLowerCase().replace(/[^a-z\s']/g, " ").split(/\s+/).filter((w) => w && !LOGO_WORDS.has(w));
+  return { pos: logoPosFrom(n), remove, only: rest.length <= 1, size };
 }
+const LOGO_WORDS = new Set("logo logos i i've ive said told you u want wanted need my our the a an it its it's is are be should must can please pls plz and also just keep put place move make set in on at to of from into onto for with by top bottom upper lower left right centre center middle corner side up down there here same intact as uploaded exactly not dont don't do never remove delete hide hiding hidden behind covered cover covering overlap overlapping getting got being by too small tiny bigger big larger large increase smaller reduce decrease size little bit more less visible clear clearly see seen properly again now this that mannequin product photo image picture".split(" "));
 // Format names that already have quotes (“We messed up” letter) don't get a second pair
 const qn = (n?: string) => { const x = n || "this format"; return /^[“"‘']/.test(x) ? x : `“${x}”`; };
 const GOALS = ["Christmas sale, quirky headline", "Introduce it to new people", "Show why it's better than others", "Push the discount, last few days", "✨ Surprise me", "🗂️ Show me formats", "📸 Product photos (no words)"];
@@ -801,17 +807,19 @@ export default function ChatMaker() {
     // Their logo: once they've asked for it somewhere, every photo in this chat gets the real file in that spot
     const logoImg = o.logo?.img || s.brand.logo || "";
     let logoAt: LogoPos | undefined = o.logo?.at || (s.showLogo ? s.logoAt : undefined);
+    let logoK = s.logoK || 1;
     const li = logoImg ? logoIntent(ask) : null;
     if (li) {
       logoAt = li.remove ? undefined : li.pos || logoAt || "tl";
-      if (logoAt !== s.logoAt) up({ logoAt, showLogo: true });
+      if (li.size) logoK = Math.max(0.5, Math.min(2.6, logoK * li.size));
+      if (logoAt !== s.logoAt || logoK !== (s.logoK || 1)) up({ logoAt, logoK, showLogo: true });
       // only about the logo ("keep the logo top left", "move it to the right"): redo the last photo for free, no AI
       if (li.only && lastShot) {
         const raw = lastShot.raw ? await getImage(lastShot.id + ":raw") : null;
         if (raw) {
-          const img = logoAt ? await stampLogo(raw, logoImg, lastShot.aspect, logoAt) : raw;
+          const img = logoAt ? await stampLogo(raw, logoImg, lastShot.aspect, logoAt, logoK) : raw;
           const id = uid(); putImage(id, img); putImage(id + ":raw", raw);
-          say({ ...lastShot, id, img, raw: true, text: logoAt ? `Your logo is ${logoPosName[logoAt]} now, exactly as you uploaded it. It stays there on every new photo. (free)` : "Removed the logo. (free)" });
+          say({ ...lastShot, id, img, raw: true, text: logoAt ? `${li.size ? (li.size > 1 ? "Made your logo bigger" : "Made your logo smaller") : "Your logo is " + logoPosName[logoAt] + " now"}, exactly as you uploaded it. It stays like this on every new photo. (free)` : "Removed the logo. (free)" });
           return;
         }
         if (logoAt) ask = "Remove any logo or brand name that was added to the background or pasted onto the product (keep the product's own printed details exactly). Keep everything else the same.";
@@ -860,7 +868,7 @@ export default function ChatMaker() {
       unsay(th2);
       const id = uid();
       const raw = img;
-      if (logoAt && logoImg) { img = await stampLogo(raw, logoImg, aspect, logoAt); putImage(id + ":raw", raw); }
+      if (logoAt && logoImg) { img = await stampLogo(raw, logoImg, aspect, logoAt, logoK); putImage(id + ":raw", raw); }
       putImage(id, img);
       photos.current = [img, ...photos.current];
       say({ id, role: "bot", kind: "shot", img, aspect, raw: !!(logoAt && logoImg), brief: plan.brief, ask: edit ? prev!.ask : ask, engine: pEngine, text: edit ? "Done. Tell me what else to change." : "Here's your photo. Ask for any change, like “warmer light” or “add a marble surface”." });

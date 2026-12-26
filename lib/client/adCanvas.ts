@@ -33,14 +33,16 @@ export async function logoLikeness(src: string): Promise<number> {
 }
 
 // The real logo (top-left unless they chose another spot). On a background it would disappear into, it sits on a soft pill.
-export async function stampLogo(img: string, logo: string, aspect: string, pos: LogoPos = "tl"): Promise<string> {
+export async function stampLogo(img: string, logo: string, aspect: string, pos: LogoPos = "tl", size = 1): Promise<string> {
   try {
     const [a, l] = await Promise.all([loadImg(img), loadImg(logo.startsWith("data:") ? logo : proxied(logo))]);
     const W = a.naturalWidth, H = a.naturalHeight;
     const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
     const cx = cv.getContext("2d", { willReadFrequently: true })!;
     cx.drawImage(a, 0, 0);
-    const maxW = W * 0.24, maxH = H * (aspect === "9:16" ? 0.045 : 0.07);
+    // a long, thin wordmark (like "PALMONAS") gets more width, or it ends up tiny
+    const wide = l.naturalWidth / l.naturalHeight;
+    const maxW = W * (wide > 5 ? 0.38 : wide > 2.5 ? 0.3 : 0.22) * size, maxH = H * (aspect === "9:16" ? 0.05 : 0.08) * size;
     const k = Math.min(maxW / l.naturalWidth, maxH / l.naturalHeight);
     const lw = l.naturalWidth * k, lh = l.naturalHeight * k;
     const mx = W * 0.055, my = aspect === "9:16" ? H * 0.075 : H * 0.05;
@@ -48,11 +50,14 @@ export async function stampLogo(img: string, logo: string, aspect: string, pos: 
     const y = pos[0] === "t" ? my : H - my - lh;
     // how bright is the spot vs the logo itself?
     const lum = (d: Uint8ClampedArray) => { let s = 0, n = 0; for (let i = 0; i < d.length; i += 16) { if (d[i + 3] < 40) continue; s += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]; n++; } return n ? s / n : 128; };
-    const spot = lum(cx.getImageData(x, y, Math.max(1, lw), Math.max(1, lh)).data);
+    const sd = cx.getImageData(x, y, Math.max(1, lw), Math.max(1, lh)).data, spot = lum(sd);
+    // a busy spot (the logo would sit across a mannequin edge, hair, a pattern) also gets the pill, so it stays readable
+    let v = 0, vn = 0; for (let i = 0; i < sd.length; i += 16) { const q = 0.299 * sd[i] + 0.587 * sd[i + 1] + 0.114 * sd[i + 2] - spot; v += q * q; vn++; }
+    const busy = Math.sqrt(v / Math.max(1, vn)) > 34;
     const lc = document.createElement("canvas"); lc.width = Math.max(1, Math.round(lw)); lc.height = Math.max(1, Math.round(lh));
     const lx = lc.getContext("2d", { willReadFrequently: true })!; lx.drawImage(l, 0, 0, lc.width, lc.height);
     const mark = lum(lx.getImageData(0, 0, lc.width, lc.height).data);
-    if (Math.abs(spot - mark) < 70) { // low contrast: put it on a pill
+    if (Math.abs(spot - mark) < 70 || busy) { // low contrast or busy: put it on a pill
       const px = lh * 0.45, py = lh * 0.35, r = (lh + py * 2) / 2;
       cx.save(); cx.shadowColor = "rgba(0,0,0,.18)"; cx.shadowBlur = lh * 0.4; cx.shadowOffsetY = lh * 0.08;
       cx.fillStyle = mark > 140 ? "rgba(20,17,16,.88)" : "rgba(255,255,255,.94)";

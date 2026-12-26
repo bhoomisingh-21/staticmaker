@@ -2,13 +2,19 @@
 // Works on a FREE Gemini key. If GEMINI_API_KEY isn't set, callers fall back to rule-based copy.
 const MODEL = process.env.GEMINI_TEXT_MODEL || "gemini-3.1-flash-lite";
 
-export const hasGemini = () => !!process.env.GEMINI_API_KEY;
+import { openaiJson, openaiTextOn } from "@/lib/ai/openaiText";
+
+// A free text/vision AI is available: OpenAI's free daily tokens (first) or Gemini's free key (second)
+export const hasGemini = () => !!process.env.GEMINI_API_KEY || openaiTextOn();
 
 // Models to try in order. A free key is often rate-limited on one model but not the next.
 const MODELS = [...new Set([MODEL, "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-2.5-flash-lite", "gemini-2.5-flash"])];
 
 // Throws an Error with a message a person can act on
-export async function geminiJsonStrict<T>(prompt: string, schema: object, temperature = 0.9, images: { mime: string; b64: string }[] = []): Promise<T> {
+// The free "brain": OpenAI's free daily tokens first (gpt-5.4-mini), then Gemini.
+// geminiOnly: for jobs Gemini does better (finding exact text boxes on an image).
+export async function geminiJsonStrict<T>(prompt: string, schema: object, temperature = 0.9, images: { mime: string; b64: string }[] = [], o: { geminiOnly?: boolean } = {}): Promise<T> {
+  if (!o.geminiOnly && openaiTextOn()) { try { return await openaiJson<T>(prompt, schema, images); } catch { /* used up or busy: Gemini next */ } }
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new Error("no-key");
   let last = "";
@@ -42,6 +48,12 @@ export async function geminiJson<T>(prompt: string, schema: object): Promise<T |
 
 // Same, with images (e.g. the product photo) so the model can describe the product as it really is
 export async function geminiJsonParts<T>(parts: object[], schema: object): Promise<T | null> {
+  if (openaiTextOn()) {
+    const ps = parts as { text?: string; inline_data?: { mime_type: string; data: string } }[];
+    const text = ps.map((p) => p.text || "").filter(Boolean).join("\n");
+    const ims = ps.filter((p) => p.inline_data).map((p) => ({ mime: p.inline_data!.mime_type, b64: p.inline_data!.data }));
+    try { return await openaiJson<T>(text, schema, ims); } catch { /* Gemini next */ }
+  }
   const key = process.env.GEMINI_API_KEY;
   if (!key) return null;
   const r = await fetch(`${process.env.GEMINI_API_BASE || "https://generativelanguage.googleapis.com"}/v1beta/models/${encodeURIComponent(MODEL)}:generateContent`, {
@@ -66,13 +78,13 @@ const lowSchema = (s: unknown): unknown => Array.isArray(s) ? s.map(lowSchema) :
   : s;
 const firstJson = (txt: string) => { const a = txt.indexOf("{"), b = txt.lastIndexOf("}"); return a >= 0 && b > a ? JSON.parse(txt.slice(a, b + 1)) : null; };
 
-export async function cloudflareJsonStrict<T>(prompt: string, schema: object, temperature = 0.8, maxTokens = 1400): Promise<T> {
+export async function cloudflareJsonStrict<T>(prompt: string, schema: object, temperature = 0.8): Promise<T> {
   const acc = process.env.CLOUDFLARE_ACCOUNT_ID, tok = process.env.CLOUDFLARE_API_TOKEN;
   if (!acc || !tok) throw new Error("no-key");
   const url = `${process.env.CLOUDFLARE_API_BASE || "https://api.cloudflare.com"}/client/v4/accounts/${acc}/ai/run/${CF_TEXT}`;
   const body = (json: boolean) => JSON.stringify({
     messages: [{ role: "system", content: "You are a sharp Indian D2C ad copywriter. Reply with one JSON object only, no other text." }, { role: "user", content: prompt }],
-    max_tokens: maxTokens, temperature,
+    max_tokens: 1400, temperature,
     ...(json ? { response_format: { type: "json_schema", json_schema: lowSchema(schema) } } : {}),
   });
   let last = "";
@@ -90,9 +102,9 @@ export async function cloudflareJsonStrict<T>(prompt: string, schema: object, te
 }
 
 // Cloudflare first (what the person asked for), Gemini if Cloudflare isn't set up or fails
-export async function copyJsonStrict<T>(prompt: string, schema: object, temperature = 0.8, maxTokens = 1400): Promise<T> {
+export async function copyJsonStrict<T>(prompt: string, schema: object, temperature = 0.8): Promise<T> {
   let err: Error | null = null;
-  if (hasCloudflareText()) { try { return await cloudflareJsonStrict<T>(prompt, schema, temperature, maxTokens); } catch (e) { err = e as Error; } }
+  if (hasCloudflareText()) { try { return await cloudflareJsonStrict<T>(prompt, schema, temperature); } catch (e) { err = e as Error; } }
   if (hasGemini()) return geminiJsonStrict<T>(prompt, schema, temperature);
   throw err || new Error("no-key");
 }

@@ -77,7 +77,7 @@ export async function POST(req: Request) {
   const im = await resolveImage(b.image);
   if (!im) return NextResponse.json({ error: "No image." }, { status: 400 });
   let blocks: TextBlock[] = [];
-  if (hasGemini()) { try { blocks = clean(await geminiJsonStrict<unknown>(PROMPT, schema, 0.1, [im])); } catch { /* try the next */ } }
+  if (hasGemini()) { try { blocks = clean(await geminiJsonStrict<unknown>(PROMPT, schema, 0.1, [im], { geminiOnly: !!process.env.GEMINI_API_KEY })); } catch { /* try the next */ } }
   if (!blocks.length) { try { blocks = clean(await cloudflareVision(im)); } catch { /* none */ } }
   if (!blocks.length) return NextResponse.json({ error: "Couldn't read the words on this ad. Drag a box over the words instead." }, { status: 502 });
   return NextResponse.json({ blocks });
