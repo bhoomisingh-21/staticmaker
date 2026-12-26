@@ -2,6 +2,7 @@
 // We swap the one-time code for their profile, then set the signed session cookie.
 import { NextResponse, type NextRequest } from "next/server";
 import { COOKIE, MAX_AGE, STATE_COOKIE, authReady, makeSession, safeNext, siteOrigin } from "@/lib/auth/session";
+import { EVT_COOKIE, recordLogin } from "@/lib/db/users";
 
 export const dynamic = "force-dynamic";
 
@@ -36,7 +37,9 @@ export async function GET(req: NextRequest) {
   const okIssuer = claims.iss === "https://accounts.google.com" || claims.iss === "accounts.google.com";
   if (!okIssuer || claims.aud !== process.env.GOOGLE_CLIENT_ID || !claims.email || claims.email_verified === false) return back(req, "google", next);
 
+  const saved_ = await recordLogin(req, { email: claims.email, name: claims.name, picture: claims.picture, method: "google" }); // the users database (if set up)
   const res = NextResponse.redirect(new URL(next, req.url));
+  res.cookies.set(EVT_COOKIE, `${saved_?.first ? "sign_up" : "login"}|google`, { path: "/", maxAge: 300, sameSite: "lax" });
   res.cookies.set(COOKIE, await makeSession({ email: claims.email, name: claims.name || claims.email.split("@")[0], picture: claims.picture || "" }), {
     httpOnly: true, secure: req.nextUrl.protocol === "https:", sameSite: "lax", path: "/", maxAge: MAX_AGE,
   });

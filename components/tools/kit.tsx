@@ -1,6 +1,7 @@
 "use client";
 // Client pieces shared by the free tools: number fields, remembered forms, running an AI tool with its
 // progress list, the "sign in to keep going" card, sources, copy buttons and image upload.
+import { track } from "@/lib/client/track";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Cooking, Mood } from "./Bunny";
@@ -62,6 +63,7 @@ export function useToolRun<T extends { offline?: boolean }>(slug: string, steps:
       if (r.status === 401 && j.error === "signin") { setNeedSignin(true); return; }
       if (!r.ok) throw new Error(j.error || (r.status === 504 ? "That took too long. Please try again." : "Something went wrong. Please try again."));
       setRes(j as T);
+      track("use_tool", { tool: slug });
     } catch (e) { setErr((e as Error).message); } finally { setBusy(false); show(); }
   }
   return { run, busy, step, err, needSignin, res };

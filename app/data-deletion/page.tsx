@@ -13,7 +13,8 @@ export default function DataDeletion() {
     </>}>
       <h2 id="what">1. What we keep about you</h2>
       <ul>
-        <li><b>Your account:</b> your name, email and profile picture from Google sign-in, and your plan.</li>
+        <li><b>Your account:</b> your name, email and profile picture from Google sign-in, your plan and credits, and your sign-in history (when, how, device type and country).</li>
+        <li><b>Usage statistics:</b> anonymous Google Analytics data (no name or email), deleted by Google after 14 months.</li>
         <li><b>Payments:</b> if you&apos;ve paid, your plan, invoices and Razorpay payment references. We never see or keep your card details.</li>
         <li><b>Technical logs:</b> short-lived logs (usually up to 30 days) that keep the service working and safe.</li>
       </ul>

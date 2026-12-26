@@ -19,6 +19,7 @@ import WaitBox from "@/components/make/WaitBox";
 import { puterJson, puterPhoto, puterReady } from "@/lib/client/puter";
 import { SHOT_PRESETS, cleanShotPlan, isPhotoAsk, localShotPlan, shotImagePrompt, shotPlanPrompt, type ShotPlan } from "@/lib/photo/shots";
 import { matchRecipe, type Facts } from "@/lib/photo/recipes";
+import { track } from "@/lib/client/track";
 import { SCENE_GROUPS, scenesFor, type Scene } from "@/lib/photo/scenes";
 import type { BrandKit, Product as KitProduct } from "@/lib/maker/brandParse";
 import type { PageProduct } from "@/lib/maker/productParse";
@@ -36,8 +37,8 @@ type Msg =
   | { id: string; role: "bot"; kind: "picker"; text: string; stage: Stage | "all"; only?: string[] }
   | { id: string; role: "bot"; kind: "ad"; text: string; tplId: string; t: Words; lang: Lang; photo?: string; size?: Size; ex?: Extras }
   | { id: string; role: "bot"; kind: "images"; text: string; imgs: { src: string; label: string }[] } // AI ads from the old Studio
-  | { id: string; role: "bot"; kind: "design"; text: string; img: string; aspect: Size; copy: DesignCopy; ask: string; engine: string } // a whole ad drawn by AI
-  | { id: string; role: "bot"; kind: "shot"; text: string; img: string; aspect: Size; brief: string; ask: string; engine: string; raw?: boolean }; // a product photo (no words); raw = a copy without the logo is kept (id + ":raw")
+  | { id: string; role: "bot"; kind: "design"; text: string; img: string; aspect: Size; copy: DesignCopy; ask: string; engine: string; src?: string } // a whole ad drawn by AI
+  | { id: string; role: "bot"; kind: "shot"; text: string; img: string; aspect: Size; brief: string; ask: string; engine: string; raw?: boolean; src?: string }; // a product photo; src = the photo it was resized from (no words); raw = a copy without the logo is kept (id + ":raw")
 type Session = {
   id: string; title: string; at: number;
   brand: Brand; tone: { tone: string[]; voiceLine: string }; showLogo: boolean;
@@ -695,6 +696,7 @@ export default function ChatMaker() {
   }
 
   async function saveImg(src: string, name: string) {
+    track("download", { what: "image" });
     if (src.startsWith("data:")) return saveAs(src, name);
     try { const b = await (await fetch(proxied(src))).blob(); saveAs(URL.createObjectURL(b), name); } catch { window.open(src, "_blank"); }
   }
@@ -717,6 +719,7 @@ export default function ChatMaker() {
     } finally { host.remove(); }
   }
   async function download(all = false, m?: Extract<Msg, { kind: "ad" }>) {
+    track("download", { what: all ? "all_ads" : "ad" });
     setBusy("export");
     try {
       const tt = (m && templateById(m.tplId)) || tpl;
@@ -852,6 +855,7 @@ export default function ChatMaker() {
         const img = lastShot.raw && at && s.brand.logo ? await stampLogo(raw, s.brand.logo, lastShot.aspect, at, s.logoK || 1) : raw;
         if (img !== raw) putImage(id + ":raw", raw);
         putImage(id, img);
+        track("edit", { type: "light", free: true });
         say({ ...lastShot, id, img, raw: img !== raw, text: `Made it ${tw.label}. Same photo, free and instant. Want the light itself reshot instead? Say “relight it warmer”.` });
         return;
       }
@@ -934,6 +938,7 @@ export default function ChatMaker() {
       if (logoAt && logoImg) { img = await stampLogo(raw, logoImg, aspect, logoAt, logoK); putImage(id + ":raw", raw); }
       putImage(id, img);
       photos.current = [img, ...photos.current];
+      track("generate_image", { engine: eng, edit: !!edit, free: eng.startsWith("puter") || eng === "cloudflare", size: aspect });
       say({ id, role: "bot", kind: "shot", img, aspect, raw: !!(logoAt && logoImg), brief: plan.brief, ask: edit ? prev!.ask : ask, engine: eng, text: edit ? (eng !== pEngine ? "Done, with the free engine (no credits). Tell me what else to change." : "Done. Tell me what else to change.") : "Here's your photo. Ask for any change, like “warmer light” or “add a marble surface”." });
     } catch (e) { unsay(th2); say({ role: "bot", kind: "text", tone: "bad", text: (e as Error).message + (eng !== pEngine ? " (That was the free engine. Say “use GPT for this” to do it with GPT Image instead.)" : "") }); }
     setBusy("");
@@ -945,6 +950,14 @@ export default function ChatMaker() {
     setBusy("photo");
     setWaitZ(z); const th = say({ role: "bot", kind: "thinking", text: `Making it ${z}…` });
     try {
+      // always work from the ORIGINAL photo (not a resized copy), and its own size gives it straight back
+      const o0 = (m.src && (s.msgs.find((x) => x.id === m.src && x.role === "bot" && x.kind === "shot") as typeof m | undefined)) || m;
+      if (o0.aspect === z && o0 !== m) {
+        const id = uid(); putImage(id, o0.img);
+        if (o0.raw) { const r = await getImage(o0.id + ":raw"); if (r) putImage(id + ":raw", r); }
+        unsay(th); say({ ...o0, id, text: `Back to the original ${z} photo, exactly as it was (free).` }); setBusy(""); return;
+      }
+      m = { ...m, ...{ id: o0.id, img: o0.img, raw: o0.raw, aspect: o0.aspect } };
       const base = (m.raw && (await getImage(m.id + ":raw"))) || m.img;
       let img = "", extended = false, cropped = false;
       // 1. crop around the product (free, the photo isn't redrawn, full quality)
@@ -962,7 +975,8 @@ export default function ChatMaker() {
       const at = s.showLogo ? s.logoAt : undefined;
       if (m.raw && at && s.brand.logo) { img = await stampLogo(raw, s.brand.logo, z, at, s.logoK || 1); putImage(id + ":raw", raw); }
       putImage(id, img); unsay(th);
-      say({ ...m, id, img, aspect: z, raw: !!(m.raw && at && s.brand.logo), text: `Here it is in ${z}, free: ${cropped ? "the same photo, cropped around your product" : extended ? "the same photo with the background extended" : "the same photo on a matching background"}. Want it reshot for ${z} instead? Say “reshoot it in ${z}”.` });
+      track("resize", { what: "photo", to: z, how: cropped ? "crop" : extended ? "extend" : "fit" });
+      say({ ...m, id, img, aspect: z, src: o0.id, raw: !!(m.raw && at && s.brand.logo), text: `Here it is in ${z}, free: ${cropped ? "the same photo, cropped around your product" : extended ? "the same photo with the background extended" : "the same photo on a matching background"}. Want it reshot for ${z} instead? Say “reshoot it in ${z}”.` });
     } catch { unsay(th); say({ role: "bot", kind: "text", tone: "bad", text: "Couldn't resize this one. Try again." }); }
     setBusy("");
   }
@@ -980,6 +994,7 @@ export default function ChatMaker() {
   async function runScenes(list: Scene[]) {
     setScenesOpen(false); setScenePick([]);
     if (!list.length) return;
+    track("scene_pick", { scenes: list.map((x) => x.id).join(","), count: list.length });
     if (mode !== "photo") up({ mode: "photo" });
     if (att.length) { send(list[0].ask); return; } // photos waiting in the box: they go with the first scene
     if (!s.product.image) { say({ role: "bot", kind: "text", text: "Upload your product photo first (📎), then pick a scene." }); return; }
@@ -1042,6 +1057,7 @@ export default function ChatMaker() {
       if (hasLogoFile) img = await stampLogo(img, s.brand.logo!, aspect); // the real logo, exact colours
       const id = uid();
       putImage(id, img);
+      track("generate_ad", { engine: eng, edit: !!prev, size: aspect });
       say({ id, role: "bot", kind: "design", img, aspect, copy, ask, engine: eng, text: prev ? "Here's the new version. Tell me what else to change." : "Here's your ad. Tell me what to change: the words, the scene, the colours, the size." });
       if (!hasLogoFile && !logoAsked.current) { logoAsked.current = true; say({ role: "bot", kind: "text", text: "I left the top-left corner free for your logo. Upload it once and I'll paste the real file there on every ad.", chips: [UP_LOGO] }); }
     } catch (e) { unsay(th); say({ role: "bot", kind: "text", tone: "bad", text: (e as Error).message }); }
@@ -1062,13 +1078,17 @@ export default function ChatMaker() {
     setBusy("design");
     setWaitZ(z); const th = say({ role: "bot", kind: "thinking", text: `Extending your ad to ${z}…` });
     try {
+      const o0 = (m.src && (s.msgs.find((x) => x.id === m.src && x.role === "bot" && x.kind === "design") as typeof m | undefined)) || m;
+      if (o0.aspect === z && o0 !== m) { const id = uid(); putImage(id, o0.img); unsay(th); say({ ...o0, id, text: `Back to the original ${z} ad, exactly as it was (free).` }); setBusy(""); return; }
+      m = o0;
       // the free Cloudflare engine continues the background to the new shape; your ad itself is never redrawn
       let img = "", extended = false;
       img = await extendFree(m.img, z); extended = !!img;
       if (!img) img = await refit(m.img, z);
       unsay(th);
       const id = uid(); putImage(id, img); up({ size: z });
-      say({ id, role: "bot", kind: "design", img, aspect: z, copy: m.copy, ask: m.ask, engine: m.engine, text: extended ? `Here it is in ${z}. The background was extended to fill the new size; every word, price and product stayed exactly the same (free).` : `Here it is in ${z} (free). Want a full redesign made for ${z} instead? Say “redraw it for ${z}”.` });
+      track("resize", { what: "ad", to: z, how: extended ? "extend" : "fit" });
+      say({ id, role: "bot", kind: "design", src: m.id, img, aspect: z, copy: m.copy, ask: m.ask, engine: m.engine, text: extended ? `Here it is in ${z}. The background was extended to fill the new size; every word, price and product stayed exactly the same (free).` : `Here it is in ${z} (free). Want a full redesign made for ${z} instead? Say “redraw it for ${z}”.` });
     } catch { unsay(th); say({ role: "bot", kind: "text", tone: "bad", text: "Couldn't resize this one. Try again." }); }
     setBusy("");
   }
@@ -1182,6 +1202,7 @@ export default function ChatMaker() {
         }
         if (hasLogoFile) img = await stampLogo(img, s.brand.logo!, aspect); // the real logo, exact colours
         const id = uid(); putImage(id, img);
+        track("generate_ad", { engine: eng, edit: true, size: aspect });
         say({ id, role: "bot", kind: "design", img, aspect, copy, ask, engine: eng, text: plan.reply || "Done." });
       } else {
         const L = copy.layout;
@@ -1342,6 +1363,7 @@ export default function ChatMaker() {
       const c = document.createElement("canvas"); c.width = im.naturalWidth; c.height = im.naturalHeight; c.getContext("2d")!.drawImage(im, 0, 0);
       const blob = await new Promise<Blob>((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error("no image"))), "image/png"));
       await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+      track("copy_image");
       flash("Image copied");
     } catch { flash("Couldn't copy here. Use Download instead."); }
   }
