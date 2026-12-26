@@ -13,7 +13,7 @@ import { dropImage, getImage, putImage } from "@/lib/client/imageStore";
 import { cleanPlan, directorPrompt, type DirectorPlan } from "@/lib/templates/director";
 import { fileToData, proxied, saveAs, shrink } from "@/lib/client/images";
 import { cutout } from "@/lib/client/cutout";
-import { refit, stampLogo } from "@/lib/client/adCanvas";
+import { extendCompose, extendFrame, refit, stampLogo } from "@/lib/client/adCanvas";
 import TextFix, { type Swap } from "@/components/make/TextFix";
 import { puterJson, puterPhoto } from "@/lib/client/puter";
 import { SHOT_PRESETS, cleanShotPlan, isPhotoAsk, localShotPlan, shotImagePrompt, shotPlanPrompt, type ShotPlan } from "@/lib/photo/shots";
@@ -176,6 +176,8 @@ export default function ChatMaker() {
   const [renaming, setRenaming] = useState<{ id: string; title: string } | null>(null);
   const [theme, setTheme] = useState<"light" | "dark">("light");
   const [note, setNote] = useState("");          // a small "Copied" toast
+  type Pic = { id: string; src: string; caption: string; kind: "design" | "shot"; chat?: string };
+  const [viewer, setViewer] = useState<{ list: Pic[]; i: number } | null>(null); // full-screen image, like ChatGPT
   const [tw, setTw] = useState(640); // chat column width, for sizing the live ad
   const [scene, setScene] = useState(SCENES[0]);
   const photos = useRef<string[]>([]);
@@ -185,7 +187,7 @@ export default function ChatMaker() {
   const wantLogo = useRef(false); // asked for their logo but we have none: the next upload is probably it
   const [, force] = useState(0);
   const fitCache = useRef(new Map<string, Extras>()); // where the product photo fits, per size
-  const [fix, setFix] = useState<{ swaps: Swap[] } | null>(null); // free text change on an AI-drawn ad
+  const [fix, setFix] = useState<{ swaps: Swap[]; id?: string } | null>(null); // free text change on an AI-drawn ad
   const [cuts, setCuts] = useState<Record<string, string>>({});
   const [cutAr, setCutAr] = useState<Record<string, number>>({}); // width ÷ height of each cut-out // product photo → the same photo with its plain background removed
 
@@ -223,6 +225,11 @@ export default function ChatMaker() {
   }, [me]);
   useEffect(() => { const close = (e: MouseEvent) => { if (!(e.target as HTMLElement).closest("[data-pop]")) setPop(""); }; window.addEventListener("mousedown", close); return () => window.removeEventListener("mousedown", close); }, []);
   useEffect(() => { const k = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setSearch(""); } if (e.key === "Escape") { setSearch(null); setPop(""); } }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, []);
+  useEffect(() => {
+    if (!viewer) return;
+    const k = (e: KeyboardEvent) => { if (e.key === "Escape") setViewer(null); if (e.key === "ArrowRight") setViewer((v) => v && { ...v, i: Math.min(v.list.length - 1, v.i + 1) }); if (e.key === "ArrowLeft") setViewer((v) => v && { ...v, i: Math.max(0, v.i - 1) }); };
+    window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k);
+  }, [viewer]);
   const auto = useRef(false);
   useEffect(() => {
     if (auto.current) return; auto.current = true;
@@ -827,11 +834,20 @@ export default function ChatMaker() {
   async function resizeDesign(m: Extract<Msg, { kind: "design" }>, z: Size) {
     if (busy) return;
     setBusy("design");
+    const th = say({ role: "bot", kind: "thinking", text: `Extending your ad to ${z}…` });
     try {
-      const img = await refit(m.img, z);
+      // the free Cloudflare engine continues the background to the new shape; your ad itself is never redrawn
+      let img = "", extended = false;
+      try {
+        const r = await fetch("/api/design/extend", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ image: await extendFrame(m.img, z), aspect: z }) });
+        const j = await r.json().catch(() => ({}));
+        if (r.ok && j.image) { img = await extendCompose(j.image, m.img, z); extended = true; }
+      } catch { /* fall back below */ }
+      if (!img) img = await refit(m.img, z);
+      unsay(th);
       const id = uid(); putImage(id, img); up({ size: z });
-      say({ id, role: "bot", kind: "design", img, aspect: z, copy: m.copy, ask: m.ask, engine: m.engine, text: `Here it is in ${z}, same picture, nothing redrawn (free). Want a full redesign made for ${z} instead? Say “redraw it for ${z}”.` });
-    } catch { say({ role: "bot", kind: "text", tone: "bad", text: "Couldn't resize this one. Try again." }); }
+      say({ id, role: "bot", kind: "design", img, aspect: z, copy: m.copy, ask: m.ask, engine: m.engine, text: extended ? `Here it is in ${z}. The background was extended to fill the new size; every word, price and product stayed exactly the same (free).` : `Here it is in ${z} (free). Want a full redesign made for ${z} instead? Say “redraw it for ${z}”.` });
+    } catch { unsay(th); say({ role: "bot", kind: "text", tone: "bad", text: "Couldn't resize this one. Try again." }); }
     setBusy("");
   }
   async function direct(ask: string, o: { fresh?: boolean; refImage?: string; single?: boolean } = {}) {
@@ -1132,8 +1148,12 @@ export default function ChatMaker() {
   function outImage(src: string, alt: string, aspect: Size, latest: boolean) {
     const [w, h] = aspect === "1:1" ? [1, 1] : aspect === "4:5" ? [4, 5] : [9, 16];
     const width = Math.round(Math.min(tw - 40, latest ? 520 : 400, (vh * (latest ? 0.5 : 0.4)) * (w / h)));
-    return <img className="cm-oimg" src={src} alt={alt} style={{ width }} onLoad={latest ? () => endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }) : undefined} />;
+    return <button type="button" className="cm-oimg-b" onClick={() => openViewer(src)} aria-label="Open image"><img className="cm-oimg" src={src} alt={alt} style={{ width }} onLoad={latest ? () => endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }) : undefined} /></button>;
   }
+  function chatPics(): Pic[] {
+    return s.msgs.filter((m): m is Extract<Msg, { kind: "design" | "shot" }> => m.role === "bot" && (m.kind === "design" || m.kind === "shot") && !!m.img).map((m) => ({ id: m.id, src: m.img, caption: m.kind === "design" ? m.copy.headline || m.ask : m.ask, kind: m.kind }));
+  }
+  function openViewer(src: string) { const list = chatPics(); const i = Math.max(0, list.findIndex((x) => x.src === src)); setViewer({ list: list.length ? list : [{ id: "x", src, caption: "", kind: "design" }], i }); }
   function sizes(cur: Size, onPick: (z: Size) => void) {
     return <div className="cm-sizes" role="group" aria-label="Size">{SIZES.map((z) => <button key={z} className={cur === z ? "on" : ""} disabled={!!busy} onClick={() => { if (z !== cur) onPick(z); }}>{z}</button>)}</div>;
   }
@@ -1166,7 +1186,7 @@ export default function ChatMaker() {
           {latest && <button onClick={() => { say({ role: "user", text: "Make a new version" }); runDesign(m.ask, { fresh: true, aspect: m.aspect }); }} disabled={!!busy}><Ico n="redo" />New version</button>}
         </div>
         {latest && sizes(m.aspect, (z) => { say({ role: "user", text: `Make it ${z}` }); resizeDesign(m, z); })}
-        {latest && fix && <TextFix key="fix" img={m.img} swaps={fix.swaps} onCancel={() => setFix(null)} onApply={(out, words) => {
+        {fix && (fix.id ? fix.id === m.id : latest) && <TextFix key={"fix" + m.id} img={m.img} swaps={fix.swaps} onCancel={() => setFix(null)} onApply={(out, words) => {
           const id = uid(); putImage(id, out); setFix(null);
           say({ id, role: "bot", kind: "design", img: out, aspect: m.aspect, copy: m.copy, ask: m.ask, engine: m.engine, text: `Changed the words to “${words}”. The picture stayed the same, and no credits were used.` });
         }} />}
@@ -1334,7 +1354,7 @@ export default function ChatMaker() {
           <button className="cm-ib only-phone" onClick={() => startNew()} aria-label="New chat"><Ico n="new" /></button>
         </header>
 
-        {view === "library" ? <Library sessions={[s, ...history.filter((h) => h.id !== s.id)]} onOpen={(id) => { const h = history.find((x) => x.id === id); if (h) restore(h); else setView("chat"); }} onCopy={copyImg} onSave={saveImg} />
+        {view === "library" ? <Library sessions={[s, ...history.filter((h) => h.id !== s.id)]} onView={(list, i) => setViewer({ list, i })} onCopy={copyImg} onSave={saveImg} />
         : view === "projects" ? (
           <div className="cm-page">
             <div className="cm-page-h"><h2>Projects</h2><button className="cm-btn" onClick={newProject}><Ico n="new" />New project</button></div>
@@ -1420,15 +1440,36 @@ export default function ChatMaker() {
           </div>
         </div>
       )}
+      {viewer && (() => { const v = viewer.list[viewer.i]; const inChat = s.msgs.some((m) => m.id === v.id); const last = v.kind === "design" ? lastDesign?.id === v.id : lastShot?.id === v.id; return (
+        <div className="cm-view" role="dialog" aria-label="Image" onMouseDown={(e) => { if (e.target === e.currentTarget) setViewer(null); }}>
+          <div className="cm-view-top">
+            <p>{v.caption}</p>
+            <div className="cm-view-act">
+              {inChat && v.kind === "design" && <button onClick={() => { setViewer(null); setDEdit(null); setFix({ swaps: [], id: last ? undefined : v.id }); }}><Ico n="type" />Edit text</button>}
+              {inChat && v.kind === "shot" && <button onClick={() => { setViewer(null); photoToAd(v.src); }}><Ico n="wand" />Make an ad</button>}
+              {!inChat && v.chat && <button onClick={() => { const h = history.find((x) => x.id === v.chat); setViewer(null); if (h) restore(h); }}><Ico n="chat" />Open chat</button>}
+              <button onClick={() => copyImg(v.src)}><Ico n="copy" />Copy</button>
+              <button onClick={() => saveImg(v.src, `${s.brand.name}-${v.id}.png`)}><Ico n="down" />Download</button>
+              <button className="x" onClick={() => setViewer(null)} aria-label="Close">✕</button>
+            </div>
+          </div>
+          <div className="cm-view-stage" onMouseDown={(e) => { if (e.target === e.currentTarget) setViewer(null); }}>
+            {viewer.i > 0 && <button className="cm-view-nav l" onClick={() => setViewer({ ...viewer, i: viewer.i - 1 })} aria-label="Previous">‹</button>}
+            <img src={v.src} alt={v.caption} />
+            {viewer.i < viewer.list.length - 1 && <button className="cm-view-nav r" onClick={() => setViewer({ ...viewer, i: viewer.i + 1 })} aria-label="Next">›</button>}
+          </div>
+          {viewer.list.length > 1 && <div className="cm-view-thumbs">{viewer.list.map((x, k) => <button key={x.id + k} className={k === viewer.i ? "on" : ""} onClick={() => setViewer({ ...viewer, i: k })}><img src={x.src} alt="" /></button>)}</div>}
+        </div>); })()}
       {note && <div className="cm-note" role="status">{note}</div>}
     </div>
   );
 }
 
 // Every picture made in any chat: AI ads and product photos (kept in this browser)
-function Library({ sessions, onOpen, onCopy, onSave }: { sessions: Session[]; onOpen: (id: string) => void; onCopy: (src: string) => void; onSave: (src: string, name: string) => void }) {
-  type It = { id: string; chat: string; title: string; img: string; at: number };
-  const items: It[] = sessions.flatMap((ss) => ss.msgs.filter((m): m is Extract<Msg, { kind: "design" | "shot" }> => m.role === "bot" && (m.kind === "design" || m.kind === "shot")).map((m) => ({ id: m.id, chat: ss.id, title: ss.title, img: m.img, at: ss.at })));
+type LibPic = { id: string; src: string; caption: string; kind: "design" | "shot"; chat?: string };
+function Library({ sessions, onView, onCopy, onSave }: { sessions: Session[]; onView: (list: LibPic[], i: number) => void; onCopy: (src: string) => void; onSave: (src: string, name: string) => void }) {
+  type It = { id: string; chat: string; title: string; img: string; at: number; kind: "design" | "shot" };
+  const items: It[] = sessions.flatMap((ss) => ss.msgs.filter((m): m is Extract<Msg, { kind: "design" | "shot" }> => m.role === "bot" && (m.kind === "design" || m.kind === "shot")).map((m) => ({ id: m.id, chat: ss.id, title: ss.title, img: m.img, at: ss.at, kind: m.kind })));
   const [imgs, setImgs] = useState<Record<string, string>>({});
   useEffect(() => {
     let live = true;
@@ -1442,7 +1483,7 @@ function Library({ sessions, onOpen, onCopy, onSave }: { sessions: Session[]; on
       {!shown.length && <p className="cm-empty big">Every AI ad and product photo you make shows up here.</p>}
       <div className="cm-lib">{shown.map((x) => (
         <figure key={x.id}>
-          <button className="cm-lib-img" onClick={() => onOpen(x.chat)} title={`Open “${x.title}”`}><img src={x.img} alt={x.title} loading="lazy" /></button>
+          <button className="cm-lib-img" onClick={() => onView(shown.map((y) => ({ id: y.id, src: y.img, caption: y.title, kind: y.kind, chat: y.chat })), shown.indexOf(x))} title={`Open “${x.title}”`}><img src={x.img} alt={x.title} loading="lazy" /></button>
           <figcaption><span>{x.title}</span><button onClick={() => onCopy(x.img)} aria-label="Copy"><Ico n="copy" /></button><button onClick={() => onSave(x.img, `${x.title}-${x.id}.png`)} aria-label="Download"><Ico n="down" /></button></figcaption>
         </figure>))}</div>
     </div>

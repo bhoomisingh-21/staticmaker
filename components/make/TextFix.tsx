@@ -73,7 +73,38 @@ function wrap(cx: CanvasRenderingContext2D, words: string[], room: number) {
   return out;
 }
 
-export async function swapText(src: string, b: Block, text: string, o: { font?: Font; color?: string; erase?: boolean } = {}) {
+// New colour for the shape behind the words (a button, price tag or badge). Follows the shape's real outline, keeps
+// its shading; if the words sit on a photo or plain background instead, a rounded pill is added behind them.
+function recolorBehind(cx: CanvasRenderingContext2D, W: number, H: number, bx: number, by: number, bw: number, bh: number, lineH: number, bg: number[], ink: number[], to: number[]) {
+  const padX = Math.round(Math.max(lineH * 2.2, bw * 0.6)), padY = Math.round(Math.max(lineH * 1.2, bh * 0.6));
+  const rx = Math.max(0, bx - padX), ry = Math.max(0, by - padY), rw = Math.min(W, bx + bw + padX) - rx, rh = Math.min(H, by + bh + padY) - ry;
+  const id = cx.getImageData(rx, ry, rw, rh), d = id.data;
+  const at = (k: number) => [d[k * 4], d[k * 4 + 1], d[k * 4 + 2]];
+  const tol = 46, isInk = (c: number[]) => dist(c, ink) < dist(c, bg) && dist(c, ink) < 90;
+  const m = new Uint8Array(rw * rh), q: number[] = [];
+  // seeds: background-coloured pixels just around the words
+  for (let y = Math.max(0, by - ry - 4); y < Math.min(rh, by - ry + bh + 4); y++) for (let x2 = Math.max(0, bx - rx - 4); x2 < Math.min(rw, bx - rx + bw + 4); x2++) { const k = y * rw + x2; if (dist(at(k), bg) < tol) { m[k] = 1; q.push(k); } }
+  while (q.length) { const k = q.pop()!, x2 = k % rw, y = (k / rw) | 0;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const xx = x2 + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= rw || yy >= rh) continue; const kk = yy * rw + xx; if (m[kk]) continue; const c = at(kk); const ink2 = isInk(c) && xx + rx > bx - lineH * .4 && xx + rx < bx + bw + lineH * .4 && yy + ry > by - lineH * .4 && yy + ry < by + bh + lineH * .4; if (dist(c, bg) < tol || ink2) { m[kk] = ink2 ? 2 : 1; q.push(kk); } } }
+  let n = 0; for (let k = 0; k < m.length; k++) if (m[k]) n++;
+  const edgeTouch = [0, rw - 1].some((x2) => { for (let y = 0; y < rh; y++) if (m[y * rw + x2]) return true; return false; }) || [0, rh - 1].some((y) => { for (let x2 = 0; x2 < rw; x2++) if (m[y * rw + x2]) return true; return false; });
+  if (n < rw * rh * 0.8 && !edgeTouch) {
+    const bl = lum(bg) || 1;
+    for (let k = 0; k < m.length; k++) {
+      if (m[k] !== 1) continue; const c = at(k), r = Math.max(.6, Math.min(1.4, lum(c) / bl));
+      d[k * 4] = Math.min(255, to[0] * r); d[k * 4 + 1] = Math.min(255, to[1] * r); d[k * 4 + 2] = Math.min(255, to[2] * r);
+    }
+    // soften the outline: half-blend pixels that touch the shape
+    for (let y = 1; y < rh - 1; y++) for (let x2 = 1; x2 < rw - 1; x2++) { const k = y * rw + x2; if (m[k]) continue; if (m[k - 1] === 1 || m[k + 1] === 1 || m[k - rw] === 1 || m[k + rw] === 1) { const c = at(k); if (dist(c, bg) < tol * 2) for (let ch = 0; ch < 3; ch++) d[k * 4 + ch] = (d[k * 4 + ch] + to[ch]) / 2; } }
+    cx.putImageData(id, rx, ry);
+  } else {
+    // no shape behind the words: add a pill
+    const px = lineH * .55, py = lineH * .28;
+    cx.fillStyle = `rgb(${to.join(",")})`; cx.beginPath(); cx.roundRect(bx - px, by - py, bw + px * 2, bh + py * 2, Math.min(lineH * .6, (bh + py * 2) / 2)); cx.fill();
+  }
+}
+
+export async function swapText(src: string, b: Block, text: string, o: { font?: Font; color?: string; bg?: string; erase?: boolean } = {}) {
   const img = await load(src);
   const W = img.naturalWidth, H = img.naturalHeight;
   const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
@@ -100,6 +131,12 @@ export async function swapText(src: string, b: Block, text: string, o: { font?: 
   if (!ink || inside.filter((c) => dist(c, ink!) < 70).length < inside.length * 0.03) {
     const far = inside.filter((c) => dist(c, bg) > 80);
     ink = far.length > inside.length * 0.02 ? med(far) : lum(bg) > 140 ? [20, 20, 20] : [255, 255, 255];
+  }
+  if (o.bg) {
+    recolorBehind(cx, W, H, bx, by, bw, bh, lineH, bg, ink, hex(o.bg));
+    // read the region again: the letters now sit on the new colour
+    const again = cx.getImageData(rx, ry, rw, rh); p.set(again.data);
+    bg.splice(0, 3, ...hex(o.bg));
   }
   if (o.erase !== false) {
     // the letter pixels: closer to the ink than to the background; then grown a little to catch the soft edges
@@ -175,16 +212,17 @@ async function shrinkTo(src: string, max: number) {
 
 export default function TextFix({ img, swaps = [], onApply, onCancel }: { img: string; swaps?: Swap[]; onApply: (img: string, text: string) => void; onCancel: () => void }) {
   const stage = useRef<HTMLDivElement>(null);
-  const [src, setSrc] = useState(img);
+  const [src, setSrc] = useState(img);           // committed changes
+  const [preview, setPreview] = useState("");    // the selected text with the edit applied, before "Apply"
   const [blocks, setBlocks] = useState<Block[] | null>(null);
   const [state, setState] = useState<"reading" | "ready" | "manual">("reading");
   const [sel, setSel] = useState(-1);
   const [text, setText] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [more, setMore] = useState(false);
   const [font, setFont] = useState<Font | "">("");
   const [color, setColor] = useState("");
-  const [box, setBox] = useState<[number, number, number, number] | null>(null); // "select it myself"
+  const [bgc, setBgc] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [box, setBox] = useState<[number, number, number, number] | null>(null);
   const [drag, setDrag] = useState<{ x: number; y: number } | null>(null);
   const [changed, setChanged] = useState<string[]>([]);
   const finish = () => { if (changed.length) onApply(src, changed.join("”, “")); else onCancel(); };
@@ -199,16 +237,14 @@ export default function TextFix({ img, swaps = [], onApply, onCancel }: { img: s
         if (!r.ok || !j.blocks?.length) { setState("manual"); return; }
         let list: Block[] = j.blocks, cur = img;
         const left: Swap[] = [], did: string[] = [];
-        // words they already asked for ("change Buy Now to Sale Live Now"): changed straight away
         for (const sw of swaps) {
-          const i = findBlock(list, sw.from);
-          if (i < 0 || !sw.to.trim()) { left.push(sw); continue; }
-          cur = await swapText(cur, list[i], sw.to);
-          list = list.map((b, k) => (k === i ? { ...b, text: sw.to } : b));
-          did.push(sw.to);
+          const k = findBlock(list, sw.from);
+          if (k < 0 || !sw.to.trim()) { left.push(sw); continue; }
+          cur = await swapText(cur, list[k], sw.to);
+          list = list.map((b, n) => (n === k ? { ...b, text: sw.to } : b)); did.push(sw.to);
         }
         if (off) return;
-        if (did.length && !left.length) { onApply(cur, did.join("”, “")); return; } // all done, nothing to tap
+        if (did.length && !left.length) { onApply(cur, did.join("”, “")); return; }
         setSrc(cur); setBlocks(list); setChanged(did); setState("ready");
         if (left[0]) setText(left[0].to);
       } catch { if (!off) setState("manual"); }
@@ -216,52 +252,74 @@ export default function TextFix({ img, swaps = [], onApply, onCancel }: { img: s
     return () => { off = true; };
   }, [img]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const pick = (i: number) => { setSel(i); if (!swaps.length || !text) setText(blocks![i].text); setFont(""); setColor(""); };
-  async function change() {
+  // live preview while editing the selected text
+  const cur = blocks && sel >= 0 ? blocks[sel] : null;
+  const dirty = !!cur && (text.trim() !== cur.text || !!font || !!color || !!bgc);
+  useEffect(() => {
+    if (!cur || !dirty || !text.trim()) { setPreview(""); return; }
+    let live = true; const tm = setTimeout(() => { swapText(src, cur, text, { font: font || undefined, color: color || undefined, bg: bgc || undefined }).then((o) => { if (live) setPreview(o); }); }, 250);
+    return () => { live = false; clearTimeout(tm); };
+  }, [text, font, color, bgc, sel, src]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const pick = (k: number) => { setSel(k); setText(blocks![k].text); setFont(""); setColor(""); setBgc(""); setPreview(""); };
+  async function apply() {
     if (!text.trim()) return;
     setBusy(true);
     try {
       if (state === "manual") {
         if (!box) return;
         const b: Block = { text: "", role: "other", box, lines: 1, color: "", align: "center", weight: "bold", style: "sans", on: "plain" };
-        const out = await swapText(src, b, text, { font: font || "bold", color: color || undefined });
-        setSrc(out); setBox(null); setChanged((c) => [...c, text]);
-      } else if (blocks && sel >= 0) {
-        const out = await swapText(src, blocks[sel], text, { font: font || undefined, color: color || undefined });
-        setSrc(out); setBlocks(blocks.map((b, k) => (k === sel ? { ...b, text } : b))); setSel(-1); setText(""); setChanged((c) => [...c, text]);
+        const out = await swapText(src, b, text, { font: font || "bold", color: color || undefined, bg: bgc || undefined });
+        setSrc(out); setBox(null); setText(""); setChanged((c) => [...c, text]);
+      } else if (cur) {
+        const out = preview || (await swapText(src, cur, text, { font: font || undefined, color: color || undefined, bg: bgc || undefined }));
+        setSrc(out); setBlocks(blocks!.map((b, n) => (n === sel ? { ...b, text } : b))); setSel(-1); setPreview(""); setChanged((c) => [...c, text]);
       }
     } finally { setBusy(false); }
   }
   const pos = (e: React.PointerEvent) => { const r = stage.current!.getBoundingClientRect(); return { x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) }; };
   const manual = state === "manual";
+  const shown = preview || src;
+  const canBg = manual || (cur && (cur.on === "button" || ["cta", "price", "badge", "offer"].includes(cur.role)));
 
   return (
-    <div className="cm-pane tf">
-      <p className="cm-why">{state === "reading" ? "Finding the words on your ad…" : manual ? <>Drag a box over the words you want to change, then type the new ones.</> : sel < 0 ? <>Tap the words you want to change. Free and instant: the picture isn&apos;t redrawn.</> : <>New words for the <b>{(ROLE[blocks![sel].role] || "text").toLowerCase()}</b>:</>}</p>
-      <div ref={stage} className={"tf-stage" + (manual ? " drag" : "")}
-        onPointerDown={manual ? (e) => { (e.target as HTMLElement).setPointerCapture(e.pointerId); const p = pos(e); setDrag(p); setBox([p.x, p.y, 0, 0]); } : undefined}
-        onPointerMove={manual ? (e) => { if (!drag) return; const p = pos(e); setBox([Math.min(drag.x, p.x), Math.min(drag.y, p.y), Math.abs(p.x - drag.x), Math.abs(p.y - drag.y)]); } : undefined}
-        onPointerUp={manual ? () => setDrag(null) : undefined}>
-        <img src={src} alt="Your ad" draggable={false} />
-        {state === "reading" && <span className="tf-scan" />}
-        {!manual && blocks?.map((b, i) => <button key={i} type="button" className={"tf-hit" + (i === sel ? " on" : "")} aria-label={`Change ${ROLE[b.role] || "text"}: ${b.text}`} onClick={() => pick(i)}
-          style={{ left: `${(b.box[0] - 0.01) * 100}%`, top: `${(b.box[1] - 0.008) * 100}%`, width: `${(b.box[2] + 0.02) * 100}%`, height: `${(b.box[3] + 0.016) * 100}%` }} />)}
-        {manual && box && box[2] > 0 && <div className="tf-box" style={{ left: `${box[0] * 100}%`, top: `${box[1] * 100}%`, width: `${box[2] * 100}%`, height: `${box[3] * 100}%` }} />}
+    <div className="tf">
+      <div className="tf-head"><b>Edit text</b><span>Free · the picture isn't redrawn</span><button type="button" className="tf-x" onClick={onCancel} aria-label="Close">✕</button></div>
+      <div className="tf-body">
+        <div ref={stage} className={"tf-stage" + (manual ? " drag" : "")}
+          onPointerDown={manual ? (e) => { (e.target as HTMLElement).setPointerCapture(e.pointerId); const p = pos(e); setDrag(p); setBox([p.x, p.y, 0, 0]); } : undefined}
+          onPointerMove={manual ? (e) => { if (!drag) return; const p = pos(e); setBox([Math.min(drag.x, p.x), Math.min(drag.y, p.y), Math.abs(p.x - drag.x), Math.abs(p.y - drag.y)]); } : undefined}
+          onPointerUp={manual ? () => setDrag(null) : undefined}>
+          <img src={shown} alt="Your ad" draggable={false} />
+          {state === "reading" && <span className="tf-scan" />}
+          {!manual && blocks?.map((b, k) => <button key={k} type="button" className={"tf-hit" + (k === sel ? " on" : "")} aria-label={`Edit ${ROLE[b.role] || "text"}: ${b.text}`} onClick={() => pick(k)}
+            style={{ left: `${(b.box[0] - 0.01) * 100}%`, top: `${(b.box[1] - 0.008) * 100}%`, width: `${(b.box[2] + 0.02) * 100}%`, height: `${(b.box[3] + 0.016) * 100}%` }} />)}
+          {manual && box && box[2] > 0 && <div className="tf-box" style={{ left: `${box[0] * 100}%`, top: `${box[1] * 100}%`, width: `${box[2] * 100}%`, height: `${box[3] * 100}%` }} />}
+        </div>
+        <div className="tf-side">
+          {state === "reading" && <p className="tf-hint">Finding the text on your ad…</p>}
+          {!manual && blocks && <div className="tf-layers" role="listbox" aria-label="Text on the ad">
+            {blocks.map((b, k) => <button key={k} type="button" role="option" aria-selected={k === sel} className={k === sel ? "on" : ""} onClick={() => pick(k)}><small>{ROLE[b.role] || "Text"}</small><span>{b.text}</span></button>)}
+          </div>}
+          {manual && <p className="tf-hint">Drag a box over the words you want to change.</p>}
+          {(cur || manual) && <div className="tf-edit">
+            <textarea className="tf-in" rows={2} autoFocus value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); apply(); } }} placeholder="New text" aria-label="New text" />
+            <div className="tf-props">
+              <label className="tf-prop" title="Text colour"><span>Text</span><i style={{ background: color || (cur?.color || "#141414") }} /><input type="color" value={color || cur?.color || "#141414"} onChange={(e) => setColor(e.target.value)} /></label>
+              {canBg && <label className="tf-prop" title="Background colour of the button, price or badge"><span>Background</span><i className={bgc ? "" : "none"} style={bgc ? { background: bgc } : undefined} /><input type="color" value={bgc || "#ff5a1f"} onChange={(e) => setBgc(e.target.value)} /></label>}
+              <select className="tf-font" value={font} onChange={(e) => setFont(e.target.value as Font | "")} aria-label="Font"><option value="">Same font</option>{(Object.keys(FONTS) as Font[]).map((k) => <option key={k} value={k}>{FONTS[k].label}</option>)}</select>
+              {(color || bgc || font) && <button type="button" className="tf-reset" onClick={() => { setColor(""); setBgc(""); setFont(""); }}>Reset</button>}
+            </div>
+            <button type="button" className="tf-apply" disabled={busy || !text.trim() || (manual ? !box || box[2] < 0.01 : !dirty)} onClick={apply}>{busy ? "Applying…" : "Apply"}</button>
+          </div>}
+          {!cur && !manual && state === "ready" && <p className="tf-hint">Pick a text on the ad or in this list.</p>}
+        </div>
       </div>
-      {!manual && blocks && <div className="tf-list">{blocks.map((b, i) => <button key={i} type="button" className={i === sel ? "on" : ""} onClick={() => pick(i)}><small>{ROLE[b.role] || "Text"}</small>{b.text}</button>)}</div>}
-      {(sel >= 0 || manual) && <>
-        <label className="cm-field">New words<input className="cm-in" autoFocus value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); change(); } }} placeholder="Type the new words" /></label>
-        <button type="button" className="tf-more" onClick={() => setMore(!more)}>{more ? "▾" : "▸"} Font and colour</button>
-        {more && <div className="tf-opts">
-          <span className="cm-seg small"><button type="button" className={!font ? "on" : ""} onClick={() => setFont("")}>Match</button>{(Object.keys(FONTS) as Font[]).map((k) => <button key={k} type="button" className={font === k ? "on" : ""} onClick={() => setFont(k)}>{FONTS[k].label}</button>)}</span>
-          <label className="tf-col"><input type="checkbox" checked={!color} onChange={(e) => setColor(e.target.checked ? "" : "#141414")} /> Same colour as before</label>
-          {color && <input type="color" value={color} onChange={(e) => setColor(e.target.value)} aria-label="Text colour" />}
-        </div>}
-      </>}
-      <div className="cm-pane-foot">
-        <button className={changed.length ? "" : "ghost"} type="button" onClick={finish}>{changed.length ? "Done" : "Cancel"}</button>
-        {state === "ready" && <button className="ghost" type="button" onClick={() => { setState("manual"); setSel(-1); }}>Select it myself</button>}
-        {(sel >= 0 || manual) && <button type="button" disabled={busy || !text.trim() || (manual && (!box || box[2] < 0.01 || box[3] < 0.01))} onClick={change}>{busy ? "Changing…" : "Change the words"}</button>}
+      <div className="tf-foot">
+        {state !== "reading" && <button type="button" className="tf-link" onClick={() => { setState(manual ? (blocks ? "ready" : "manual") : "manual"); setSel(-1); setPreview(""); }}>{manual ? (blocks ? "Back to the list" : "") : "Can't find it? Select it yourself"}</button>}
+        <span className="tf-grow" />
+        <button type="button" className="tf-ghost" onClick={onCancel}>Cancel</button>
+        <button type="button" className="tf-done" disabled={!changed.length} onClick={finish}>Save{changed.length ? ` (${changed.length})` : ""}</button>
       </div>
     </div>
   );
