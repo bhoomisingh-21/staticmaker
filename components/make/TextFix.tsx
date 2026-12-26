@@ -8,7 +8,7 @@
 import { useEffect, useRef, useState } from "react";
 
 export type Swap = { from: string; to: string };
-export type Block = { text: string; role: string; box: [number, number, number, number]; lines: number; color: string; align: "left" | "center" | "right"; weight: "black" | "bold" | "regular"; style: "sans" | "serif" | "script"; on: "button" | "plain" | "photo" };
+export type Block = { text: string; role: string; box: [number, number, number, number]; lines: number; color: string; align: "left" | "center" | "right"; weight: "black" | "bold" | "regular"; style: "sans" | "serif" | "script"; on: "button" | "plain" | "photo"; angle?: number };
 type Font = "bold" | "sans" | "serif" | "hand";
 
 const cssVar = (name: string, fb: string) => {
@@ -73,6 +73,22 @@ function wrap(cx: CanvasRenderingContext2D, words: string[], room: number) {
   return out;
 }
 
+// The two main colours inside a box (k-means, k = 2): returns [colourA, colourB, countA, countB]
+function twoColours(px: number[][]): [number[], number[], number, number] | null {
+  if (px.length < 20) return null;
+  const step = Math.max(1, Math.floor(px.length / 4000)), sm = px.filter((_, i) => i % step === 0);
+  const lum2 = (c: number[]) => 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2];
+  const sorted = [...sm].sort((a, b) => lum2(a) - lum2(b));
+  let A = sorted[Math.floor(sorted.length * 0.1)], B = sorted[Math.floor(sorted.length * 0.9)], nA = 0, nB = 0;
+  for (let it = 0; it < 8; it++) {
+    const sa = [0, 0, 0], sb = [0, 0, 0]; nA = 0; nB = 0;
+    for (const c of sm) { if (dist(c, A) <= dist(c, B)) { sa[0] += c[0]; sa[1] += c[1]; sa[2] += c[2]; nA++; } else { sb[0] += c[0]; sb[1] += c[1]; sb[2] += c[2]; nB++; } }
+    if (!nA || !nB) return null;
+    A = sa.map((v) => v / nA); B = sb.map((v) => v / nB);
+  }
+  return dist(A, B) > 60 ? [A, B, nA, nB] : null;
+}
+
 // New colour for the shape behind the words (a button, price tag or badge). Follows the shape's real outline, keeps
 // its shading; if the words sit on a photo or plain background instead, a rounded pill is added behind them.
 function recolorBehind(cx: CanvasRenderingContext2D, W: number, H: number, bx: number, by: number, bw: number, bh: number, lineH: number, bg: number[], ink: number[], to: number[]) {
@@ -119,6 +135,11 @@ export async function swapText(src: string, b: Block, text: string, o: { font?: 
   cx.drawImage(img, 0, 0);
   const bx = Math.round(b.box[0] * W), by = Math.round(b.box[1] * H), bw = Math.max(4, Math.round(b.box[2] * W)), bh = Math.max(4, Math.round(b.box[3] * H));
   const lineH = bh / b.lines;
+  // tilted text: its tight box is bigger than the words themselves; work out their real width and height
+  const ang = ((b.angle || 0) * Math.PI) / 180, ca = Math.abs(Math.cos(ang)), sa = Math.abs(Math.sin(ang)), dd = ca * ca - sa * sa;
+  const tw2 = sa > 0.02 && dd > 0.2 ? Math.max(bw * 0.5, Math.min(bw, (bw * ca - bh * sa) / dd)) : bw;
+  const th2 = sa > 0.02 && dd > 0.2 ? Math.max(bh * 0.4, Math.min(bh, (bh * ca - bw * sa) / dd)) : bh;
+  const lineT = th2 / b.lines;
   const px_ = Math.round(lineH * 0.8) + 6, py_ = Math.round(lineH * 0.35) + 5; // letters often poke out of the box
   const rx = Math.max(0, bx - px_), ry = Math.max(0, by - py_), rw = Math.min(W, bx + bw + px_) - rx, rh = Math.min(H, by + bh + py_) - ry;
   const reg = cx.getImageData(rx, ry, rw, rh), p = reg.data;
@@ -135,13 +156,17 @@ export async function swapText(src: string, b: Block, text: string, o: { font?: 
   const inside: number[][] = [];
   for (let y = 0; y < rh; y += 1) for (let x = 0; x < rw; x += 1) if (inBox(x, y)) inside.push(at(x, y));
   let ink = b.color ? hex(b.color) : null;
-  if (!ink || inside.filter((c) => dist(c, ink!) < 70).length < inside.length * 0.03) {
+  const onShape = b.on === "button" || ["cta", "price", "badge", "offer"].includes(b.role);
+  const two = twoColours(inside);
+  if (onShape && two) {
+    // letters = the colour nearest the one we were told (else the smaller group); the shape = the other one
+    const [A, B, nA, nB] = two;
+    const letA = ink ? dist(A, ink) <= dist(B, ink) : nA < nB;
+    ink = letA ? A : B; bg.splice(0, 3, ...(letA ? B : A));
+  } else if (!ink || inside.filter((c) => dist(c, ink!) < 70).length < inside.length * 0.03) {
     const far = inside.filter((c) => dist(c, bg) > 80);
     ink = far.length > inside.length * 0.02 ? med(far) : lum(bg) > 140 ? [20, 20, 20] : [255, 255, 255];
   }
-  // words on a button / badge / price tag: the shape's colour is what's behind the letters inside the box
-  const onShape = b.on === "button" || ["cta", "price", "badge", "offer"].includes(b.role);
-  if (onShape) { const behind = inside.filter((c) => dist(c, ink!) > 90); if (behind.length > inside.length * 0.15) bg.splice(0, 3, ...med(behind)); }
   if (o.bg) {
     recolorBehind(cx, W, H, bx, by, bw, bh, lineH, bg, ink, hex(o.bg));
     // read the region again: the letters now sit on the new colour
@@ -179,13 +204,13 @@ export async function swapText(src: string, b: Block, text: string, o: { font?: 
   }
   // the new words: the old words' size (from how wide they were), same colour, fitted to the space
   const f = FONTS[o.font || fontOf(b)], fam = f.family();
-  let size = lineH * 1.2;
+  let size = lineT * 1.2;
   if (b.text) {
     cx.font = `${f.weight} 100px ${fam}`;
     const total = cx.measureText(b.text.replace(/\s+/g, " ")).width || 100;
-    size = Math.min(lineH * 1.45, Math.max(lineH * 0.75, (bw * b.lines * 0.97 / total) * 100));
+    size = Math.min(lineT * (onShape ? 1.2 : 1.45), Math.max(lineT * 0.75, (tw2 * b.lines * (onShape ? 0.9 : 0.97) / total) * 100));
   }
-  const room = bw * (onShape ? 1.06 : 1.2); // a button only has so much room
+  const room = tw2 * (onShape ? (b.role === "badge" ? 0.95 : 1.06) : 1.2); // a button only has so much room
   const words = text.trim().split(/\s+/);
   let lines: string[] = [], s = size;
   for (; s > size * (onShape ? 0.4 : 0.5); s *= 0.95) {
@@ -195,10 +220,12 @@ export async function swapText(src: string, b: Block, text: string, o: { font?: 
   cx.font = `${f.weight} ${s}px ${fam}`;
   cx.fillStyle = o.color || `rgb(${ink.map(Math.round).join(",")})`; cx.textBaseline = "middle";
   cx.textAlign = b.align;
-  const lh = lines.length === b.lines ? Math.max(lineH, s * 1.02) : s * 1.08;
-  const top0 = by + bh / 2 - ((lines.length - 1) * lh) / 2 + s * 0.04;
-  const tx = b.align === "left" ? bx : b.align === "right" ? bx + bw : bx + bw / 2;
+  const lh = onShape ? s * 1.02 : lines.length === b.lines ? Math.max(lineT, s * 1.02) : s * 1.08;
+  cx.save(); cx.translate(bx + bw / 2, by + bh / 2); if (ang) cx.rotate(ang);
+  const top0 = -((lines.length - 1) * lh) / 2 + s * 0.04;
+  const tx = b.align === "left" ? -tw2 / 2 : b.align === "right" ? tw2 / 2 : 0;
   lines.forEach((l, i) => cx.fillText(l, tx, top0 + i * lh));
+  cx.restore();
   return cv.toDataURL("image/png");
 }
 // "change Buy Now to Sale Live Now" → the block that says Buy Now

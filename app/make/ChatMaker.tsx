@@ -15,6 +15,7 @@ import { fileToData, proxied, saveAs, shrink } from "@/lib/client/images";
 import { cutout } from "@/lib/client/cutout";
 import { extendCompose, extendFrame, refit, stampLogo } from "@/lib/client/adCanvas";
 import TextFix, { type Swap } from "@/components/make/TextFix";
+import WaitBox from "@/components/make/WaitBox";
 import { puterJson, puterPhoto } from "@/lib/client/puter";
 import { SHOT_PRESETS, cleanShotPlan, isPhotoAsk, localShotPlan, shotImagePrompt, shotPlanPrompt, type ShotPlan } from "@/lib/photo/shots";
 import type { BrandKit, Product as KitProduct } from "@/lib/maker/brandParse";
@@ -177,6 +178,8 @@ export default function ChatMaker() {
   const [theme, setTheme] = useState<"light" | "dark">("light");
   const [note, setNote] = useState("");          // a small "Copied" toast
   type Pic = { id: string; src: string; caption: string; kind: "design" | "shot"; chat?: string };
+  const [waitZ, setWaitZ] = useState<Size | null>(null); // the size of the image being made (for the placeholder)
+  const gameScore = useRef(0);
   const [sizeAsk, setSizeAsk] = useState<{ id: string; z: Size } | null>(null); // AI ad size change: extend or redesign
   const [viewer, setViewer] = useState<{ list: Pic[]; i: number } | null>(null); // full-screen image, like ChatGPT
   const [tw, setTw] = useState(640); // chat column width, for sizing the live ad
@@ -231,6 +234,11 @@ export default function ChatMaker() {
     const k = (e: KeyboardEvent) => { if (e.key === "Escape") setViewer(null); if (e.key === "ArrowRight") setViewer((v) => v && { ...v, i: Math.min(v.list.length - 1, v.i + 1) }); if (e.key === "ArrowLeft") setViewer((v) => v && { ...v, i: Math.max(0, v.i - 1) }); };
     window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k);
   }, [viewer]);
+  const wasBusy = useRef("");
+  useEffect(() => {
+    if (!busy && (wasBusy.current === "photo" || wasBusy.current === "design")) { setWaitZ(null); if (gameScore.current > 0) flash(`You caught ${gameScore.current} carrots 🥕`); gameScore.current = 0; }
+    wasBusy.current = busy;
+  }, [busy]); // eslint-disable-line react-hooks/exhaustive-deps
   const auto = useRef(false);
   useEffect(() => {
     if (auto.current) return; auto.current = true;
@@ -746,7 +754,7 @@ export default function ChatMaker() {
     const aspect: Size = o.aspect || (plan.aspect !== "keep" ? plan.aspect : prev?.aspect || "1:1");
     const edit = plan.action === "edit" && !!prev;
     unsay(th);
-    const th2 = say({ role: "bot", kind: "thinking", text: `${plan.reply || "Shooting…"} (15-40 seconds)` });
+    setWaitZ(aspect); const th2 = say({ role: "bot", kind: "thinking", text: `${plan.reply || "Shooting…"} (15-40 seconds)` });
     try {
       const ref = await shrink(proxied(main), pEngine === "cloudflare" ? 500 : 1280, 0.92);
       const more = await Promise.all(extra.slice(0, 2).map((x) => shrink(proxied(x), pEngine === "cloudflare" ? 500 : 1024, 0.9)));
@@ -788,7 +796,7 @@ export default function ChatMaker() {
     const aspect = o.aspect || prev?.aspect || (s.size === "4:5" ? "1:1" : s.size);
     const eng = dEngine || "puter-openai";
     setBusy("design"); setDEdit(null);
-    const th = say({ role: "bot", kind: "thinking", text: prev ? "Changing your ad… (20-60 seconds)" : "Designing your ad: writing the words, then drawing it… (20-60 seconds)" });
+    setWaitZ(aspect); const th = say({ role: "bot", kind: "thinking", text: prev ? "Changing your ad… (20-60 seconds)" : "Designing your ad: writing the words, then drawing it… (20-60 seconds)" });
     const base = { ask, lang: s.lang, product: { name: s.product.name || "the product", price: s.product.price, was: s.product.was, about: s.about }, brand: { name: s.brand.name, primary: s.brand.primary, second: s.brand.second, ink: s.brand.ink, paper: s.brand.paper } };
     try {
       // 1. the words + scene (free Gemini text on the server, or Puter's free chat)
@@ -835,7 +843,7 @@ export default function ChatMaker() {
   async function resizeDesign(m: Extract<Msg, { kind: "design" }>, z: Size) {
     if (busy) return;
     setBusy("design");
-    const th = say({ role: "bot", kind: "thinking", text: `Extending your ad to ${z}…` });
+    setWaitZ(z); const th = say({ role: "bot", kind: "thinking", text: `Extending your ad to ${z}…` });
     try {
       // the free Cloudflare engine continues the background to the new shape; your ad itself is never redrawn
       let img = "", extended = false;
@@ -855,7 +863,7 @@ export default function ChatMaker() {
   async function relayout(m: Extract<Msg, { kind: "design" }>, z: Size) {
     if (busy) return;
     setBusy("design");
-    const th = say({ role: "bot", kind: "thinking", text: `Re-laying out your ad for ${z}…` });
+    setWaitZ(z); const th = say({ role: "bot", kind: "thinking", text: `Re-laying out your ad for ${z}…` });
     try {
       const ad = await shrink(m.img, 1280, 0.92);
       let img = "";
@@ -1424,6 +1432,12 @@ export default function ChatMaker() {
               </div>
             </div>
           ))}
+          {(busy === "photo" || busy === "design") && (() => {
+            const z: Size = waitZ || (busy === "photo" ? (mode === "photo" ? lastShot?.aspect || "1:1" : s.size) : lastDesign?.aspect || (s.size === "4:5" ? "1:1" : s.size));
+            const [rw, rh] = z === "1:1" ? [1, 1] : z === "4:5" ? [4, 5] : [9, 16];
+            const width = Math.round(Math.min(tw - 40, 520, (vh * 0.5) * (rw / rh)));
+            return <div className="cm-msg bot"><div className="cm-body"><WaitBox width={width} ratio={rw / rh} label={busy === "photo" ? "Creating photo" : "Creating image"} onScore={(n) => { gameScore.current = n; }} /></div></div>;
+          })()}
           <div ref={endRef} className="cm-end" />
         </div>
 

@@ -8,12 +8,12 @@ import { guard, resolveImage } from "@/lib/maker/serverInputs";
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
-export type TextBlock = { text: string; role: string; box: [number, number, number, number]; lines: number; color: string; align: "left" | "center" | "right"; weight: "black" | "bold" | "regular"; style: "sans" | "serif" | "script"; on: "button" | "plain" | "photo" };
+export type TextBlock = { text: string; role: string; box: [number, number, number, number]; lines: number; color: string; align: "left" | "center" | "right"; weight: "black" | "bold" | "regular"; style: "sans" | "serif" | "script"; on: "button" | "plain" | "photo"; angle: number };
 
 const S = { type: "STRING" }, I = { type: "INTEGER" };
 const schema = { type: "OBJECT", properties: { blocks: { type: "ARRAY", items: { type: "OBJECT",
-  properties: { text: S, role: S, box_2d: { type: "ARRAY", items: I }, lines: I, color: S, align: S, weight: S, style: S, on: S },
-  required: ["text", "role", "box_2d", "lines", "color", "align", "weight", "style", "on"] } } }, required: ["blocks"] };
+  properties: { text: S, role: S, box_2d: { type: "ARRAY", items: I }, lines: I, color: S, align: S, weight: S, style: S, on: S, angle: I },
+  required: ["text", "role", "box_2d", "lines", "color", "align", "weight", "style", "on", "angle"] } } }, required: ["blocks"] };
 
 const PROMPT = `This is a social media ad. List every separate piece of text that is part of the ad's design (headline, sub-headline, offer, price, badge or sticker, button / CTA, small print, website).
 IGNORE: text printed on the product or its packaging, and the brand logo.
@@ -28,6 +28,7 @@ For each:
 - weight: black (very heavy), bold or regular
 - style: sans, serif or script
 - on: "button" if the letters sit on a button, pill, sticker or badge shape; "plain" if on a flat or gradient background; "photo" if over a photo
+- angle: how much the text is tilted, in degrees (0 = level; negative = rising to the right, positive = falling to the right)
 Return JSON {"blocks": [...]}.`;
 
 function clean(raw: unknown): TextBlock[] {
@@ -49,6 +50,7 @@ function clean(raw: unknown): TextBlock[] {
       weight: pick(b.weight, ["black", "bold", "regular"], "bold"),
       style: pick(b.style, ["sans", "serif", "script"], "sans"),
       on: pick(b.on, ["button", "plain", "photo"], "plain"),
+      angle: Math.max(-45, Math.min(45, Math.round(Number(b.angle) || 0))),
     });
   }
   return out.slice(0, 14);
