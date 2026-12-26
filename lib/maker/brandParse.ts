@@ -3,7 +3,7 @@
 
 export type Product = { title: string; handle: string; image: string; price: number | null; was: number | null; url: string };
 export type BrandKit = {
-  site: string; name: string; description: string; logo: string; colors: string[]; fonts: string[];
+  site: string; name: string; description: string; logo: string; logos?: string[]; colors: string[]; fonts: string[];
   googleFonts: string[]; tone: string[]; voiceLine: string; hinglish: boolean; products: Product[]; shopify: boolean; read: boolean;
 };
 
@@ -72,19 +72,50 @@ export function brandFonts(html: string, css: string): { fonts: string[]; google
 }
 
 // ── logo ──
-export function brandLogo(html: string, base: string): string {
-  for (const m of html.matchAll(/<img[^>]+>/gi)) {
-    const tag = m[0];
-    if (/logo/i.test(tag)) {
-      const src = (tag.match(/\s(?:data-)?src=["']([^"']+)["']/i) || [])[1] || (tag.match(/srcset=["']([^"' ,]+)/i) || [])[1];
-      if (src && !/^data:/.test(src)) return absolute(src.startsWith("//") ? "https:" + src : src, base);
-    }
+// Every logo-looking image on the page, best first. The header's logo (itemprop="logo", inside the logo link,
+// alt = the brand's name) beats anything else called "logo" (partner logos, "logo ideas" banners lower down).
+export function brandLogos(html: string, base: string, name = ""): string[] {
+  const head = html.search(/<\/header>/i), main = html.search(/<main\b/i);
+  const headEnd = head > 0 ? head : main > 0 ? main : Math.min(html.length, 60000);
+  const nm = name.toLowerCase().replace(/[^a-z0-9]/g, "");
+  const big = (u: string) => u.replace(/([?&])width=\d+/, "$1width=600").replace(/_(\d{2,3})x(\d{2,3})?(\.\w+)(\?|$)/, "_600x$3$4");
+  const found = new Map<string, number>();
+  const add = (u: string, sc: number) => { if (!u || /^data:image\/(gif|png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB)/.test(u)) return; const k = u.startsWith("data:") ? u : absolute(u.startsWith("//") ? "https:" + u : u, base); if (k) found.set(k, Math.max(found.get(k) || -1e9, sc)); };
+  // logo blocks: <… class="…logo…">  … the first <img> or <svg> inside
+  const blocks: [number, number][] = [];
+  for (const m of html.matchAll(/<(a|div|h1|span|figure|picture)\b[^>]*(?:class|id)=["'][^"']*logo[^"']*["'][^>]*>/gi)) blocks.push([m.index!, m.index! + 2500]);
+  const inBlock = (i: number) => blocks.some(([a, b]) => i >= a && i <= b);
+  for (const m of html.matchAll(/<img\b[^>]*>/gi)) {
+    const tag = m[0], i = m.index!;
+    const src = ((tag.match(/\s(?:data-)?src=["']([^"']+)["']/i) || [])[1] || (tag.match(/srcset=["']([^"' ,]+)/i) || [])[1] || "").replace(/&amp;/g, "&");
+    if (!src) continue;
+    const alt = ((tag.match(/alt=["']([^"']*)["']/i) || [])[1] || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    let sc = 0;
+    if (/itemprop=["']logo/i.test(tag)) sc += 100;
+    if (inBlock(i)) sc += 70;
+    if (nm && alt && (alt === nm || alt === nm + "logo" || alt.startsWith(nm))) sc += 50;
+    if (/logo/i.test(tag)) sc += 30;
+    if (i < headEnd) sc += 25;
+    if (/loading=["']lazy/i.test(tag)) sc -= 15;
+    if (/idea|partner|payment|client|press|featured|as-seen|award|footer|badge|icon-|social/i.test(tag)) sc -= 60;
+    if (sc >= 50) add(big(src), sc);
   }
+  // a logo drawn in code (inline SVG inside the logo block, near the top)
+  for (const m of html.matchAll(/<svg\b[\s\S]*?<\/svg>/gi)) {
+    const i = m.index!; if (!inBlock(i) || i > headEnd + 2000) continue;
+    let svg = m[0]; if (svg.length > 40000 || svg.length < 200 || /aria-hidden=["']true|class=["'][^"']*icon/i.test(svg.slice(0, 300))) continue; // icons (cart, menu) aren't the logo
+    if (!/xmlns=/.test(svg)) svg = svg.replace("<svg", '<svg xmlns="http://www.w3.org/2000/svg"');
+    svg = svg.replace(/currentColor/g, "#111111");
+    add("data:image/svg+xml;base64," + Buffer.from(svg).toString("base64"), 90);
+  }
+  // last resort: the app icon (small, usually just the mark)
   const apple = (html.match(/<link[^>]+rel=["']apple-touch-icon[^>]*>/i) || [])[0];
   const icon = apple || (html.match(/<link[^>]+rel=["'](?:shortcut )?icon["'][^>]*>/i) || [])[0];
   const href = icon && (icon.match(/href=["']([^"']+)["']/i) || [])[1];
-  return href ? absolute(href, base) : "";
+  if (href) add(big(href.replace(/&amp;/g, "&")), 1);
+  return [...found.entries()].sort((a, b) => b[1] - a[1]).map(([u]) => u).slice(0, 4);
 }
+export function brandLogo(html: string, base: string, name = ""): string { return brandLogos(html, base, name)[0] || ""; }
 
 // ── tone (no AI): a few honest words from how the site actually writes ──
 const HINGLISH = /\b(hai|hain|aur|nahi|nahin|yaar|kar|karo|ke|ka|ki|mein|bhi|ab|apna|apni|apne|sab|sabse|kyunki|bas|chalo|dekho|accha|ekdum|bilkul)\b/gi;

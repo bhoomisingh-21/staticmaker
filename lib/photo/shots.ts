@@ -3,6 +3,8 @@
 // full photographer's brief, then ask the image model for ONE photo of their real product.
 // Pure functions: used by the server route (/api/shot) and by the free Puter engines in the browser.
 
+import { recipeBlock, recipeById, matchRecipe, type Facts } from "@/lib/photo/recipes";
+
 export type ShotAspect = "1:1" | "4:5" | "9:16";
 export type ShotPlan = {
   action: "shoot" | "edit" | "chat";
@@ -67,11 +69,12 @@ export function localBrief(ask: string, brandColor = ""): string {
 }
 
 // ── the AI reading (better than the rules above when a text model is available) ──
-export function shotPlanPrompt(i: { ask: string; product: string; brand: string; about?: string; hasPhoto: boolean; prev?: string; brandColor?: string }): string {
+export function shotPlanPrompt(i: { ask: string; product: string; brand: string; about?: string; hasPhoto: boolean; prev?: string; brandColor?: string; facts?: Facts | null }): string {
+  const know = recipeBlock(recipeFor(i.facts, `${i.product} ${i.facts?.what || ""} ${i.about || ""}`), i.facts || null, namesSetting(i.ask));
   return `You are a world-class commercial product photographer and retoucher. A small D2C brand owner typed a short request. Work out exactly what they mean and write the brief for ONE photograph of their real product. Most people type very little: fill in everything a top photographer would decide, but never go against what they said.
 
 PRODUCT: ${i.product}${i.about ? ` (${i.about.slice(0, 240)})` : ""} by ${i.brand || "the brand"}${i.brandColor ? ` · brand colour ${i.brandColor}` : ""}
-${i.prev ? `CURRENT PHOTO BRIEF: ${i.prev}\n` : "There is no photo yet.\n"}THEIR MESSAGE: """${i.ask}"""
+${know ? `WHAT WE KNOW ABOUT THIS KIND OF PRODUCT (use it, but their message wins):\n${know}\n` : ""}${i.prev ? `CURRENT PHOTO BRIEF: ${i.prev}\n` : "There is no photo yet.\n"}THEIR MESSAGE: """${i.ask}"""
 
 Decide:
 - action: "edit" if they want to change the current photo (e.g. "make the background pink", "remove the leaf", "more light", "closer"); "shoot" for a new photo or a different idea; "chat" only for a question that needs no image (then answer in reply).
@@ -103,8 +106,15 @@ export function localShotPlan(ask: string, hasPrev: boolean, brandColor = ""): S
   return { action: edit ? "edit" : "shoot", reply: edit ? "Changing just that, keeping the rest." : "Setting up the shot…", brief: localBrief(ask, brandColor), change: edit ? ask : "", aspect };
 }
 
+// Did they name the setting themselves ("beige backdrop", "kitchen")? Then the category's suggested settings stay out.
+export const namesSetting = (ask: string) => !/\b(best setting|suits? (it|this)|you choose|surprise)\b/i.test(ask) &&
+  /\b(background|backdrop|bg|white|beige|studio|lifestyle|flat ?lay|top[- ]?down|kitchen|bathroom|bedroom|living room|desk|office|outdoor|garden|beach|festive|diwali|christmas|puja|temple|splash|in hand|hand|model|marble|wood|velvet|colou?r)\b/i.test(ask);
+// The category recipe for this product: from the vision step, else guessed from its name and description
+export function recipeFor(f: Facts | null | undefined, text: string) { return (f?.category && recipeById(f.category)) || matchRecipe(text); }
+
 // ── what the image model gets ──
-export function shotImagePrompt(i: { ask: string; brief: string; product: string; brand: string; aspect: ShotAspect; edit: boolean; change?: string; refs?: number }): string {
+export function shotImagePrompt(i: { ask: string; brief: string; product: string; brand: string; aspect: ShotAspect; edit: boolean; change?: string; refs?: number; facts?: Facts | null; about?: string }): string {
+  const know = i.edit ? "" : recipeBlock(recipeFor(i.facts, `${i.product} ${i.facts?.what || ""} ${i.about || ""}`), i.facts || null, namesSetting(i.ask));
   const head = i.edit
     ? `The FIRST image is the current photo. Make a new version with ONLY this change: "${i.change || i.ask}". Keep everything else identical: the product, its position and size, the camera angle, the light and the rest of the scene. The other image(s) show the real product, for reference.`
     : i.refs && i.refs > 1
@@ -116,7 +126,7 @@ WHAT THEY ASKED FOR (follow it literally; it wins over anything below): "${i.ask
 
 THE PRODUCT: ${i.product}${i.brand ? ` by ${i.brand}` : ""}. Use the exact product from the reference photo: identical shape, proportions, colours, materials, cap/lid, label layout, logo and every printed word, letter for letter. Do not redesign it, re-letter it, simplify the label or invent a new one. One of each product shown in the reference images, no extra copies unless they asked for more.
 
-SHOT BRIEF: ${i.brief}
+SHOT BRIEF: ${i.brief}${know ? `\n${know}` : ""}
 FIT THE PRODUCT: look at what the product really is and who it's for, and make every choice fit it and its cultural use (a devotional frame or idol → a calm puja-room or temple-inspired setting; skincare → a clean bathroom or vanity; food → a kitchen or dining table; a gadget → a modern desk). Keep the product the hero: sharp, correctly sized for real life, placed naturally on the surface, never covered by props.
 
 QUALITY: indistinguishable from a real photo by a top commercial studio. True-to-life materials (glass refracts, metal reflects, paper and fabric have texture), physically correct perspective, a real contact shadow where the product meets the surface, accurate reflections, the product in sharp focus with clean edges. Colour-accurate, high dynamic range, no over-smoothing, no plastic CGI shine, no warped or melted details.

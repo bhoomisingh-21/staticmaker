@@ -10,7 +10,7 @@ export async function GET(req: Request) {
   if (!u) return new Response("Bad image address", { status: 400 });
   const c = new AbortController(); const t = setTimeout(() => c.abort(), 10000);
   try {
-    const r = await fetch(u, { signal: c.signal, redirect: "follow", headers: { "User-Agent": "Mozilla/5.0 (makestatics)" } });
+    const r = await fetch(u, { signal: c.signal, redirect: "follow", headers: { "User-Agent": "Mozilla/5.0 (makestatics)", Accept: "image/png,image/webp,image/jpeg,image/svg+xml;q=0.9,*/*;q=0.5" } });
     const type = r.headers.get("content-type") || "";
     if (!r.ok || !/^image\//.test(type)) return new Response("Not an image", { status: 415 });
     const buf = await r.arrayBuffer();

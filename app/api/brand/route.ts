@@ -2,7 +2,7 @@
 // Reads only the public homepage, up to 2 of its stylesheets, and (for Shopify) the public product list.
 import { NextResponse } from "next/server";
 import { getText, getJson, publicUrl } from "@/lib/maker/safeFetch";
-import { absolute, brandColors, brandFonts, brandLogo, brandTone, meta, shopifyProducts, siteName, visibleText, type BrandKit } from "@/lib/maker/brandParse";
+import { absolute, brandColors, brandFonts, brandLogos, brandTone, meta, shopifyProducts, siteName, visibleText, type BrandKit } from "@/lib/maker/brandParse";
 import { geminiJson, hasGemini } from "@/lib/ai/text";
 
 export const runtime = "nodejs";
@@ -34,8 +34,9 @@ export async function GET(req: Request) {
   for (const m of (best || "").matchAll(/\/products\/([a-z0-9][a-z0-9\-_%]*)/gi)) { const h = decodeURIComponent(m[1]).toLowerCase(); if (!handles.includes(h)) handles.push(h); }
   const products = shopifyProducts(pj as never, origin, handles);
 
+  const name = siteName(html, u.hostname), logos = brandLogos(html, origin, name);
   const kit: BrandKit = {
-    site: u.hostname.replace(/^www\./, ""), name: siteName(html, u.hostname), description, logo: brandLogo(html, origin),
+    site: u.hostname.replace(/^www\./, ""), name, description, logo: logos[0] || "", logos,
     colors: brandColors(css, meta(html, "theme-color")), fonts, googleFonts: google, tone: tone.tone, voiceLine: tone.line,
     hinglish: tone.hinglish, products, shopify: !!(pj && (pj as { products?: unknown[] }).products), read: true,
   };

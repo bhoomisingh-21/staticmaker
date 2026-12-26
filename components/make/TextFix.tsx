@@ -73,6 +73,79 @@ function wrap(cx: CanvasRenderingContext2D, words: string[], room: number) {
   return out;
 }
 
+// The old letters, measured from their pixels in the text's own (un-tilted) frame: each line's centre, height, left and right
+type Meas = { lines: { c: number; h: number; l: number; r: number }[]; dens: number };
+function measureInk(m: Uint8Array, rw: number, rh: number, ox: number, oy: number, cxo: number, cyo: number, ang: number, want: number, lineH: number, box: number[], isBg: (k: number) => boolean, full: Uint8Array): Meas | null {
+  // keep only letter-sized pieces: drop anything touching the edge of the area or taller than a line (a white wall, fur, a ring)
+  const lab = new Int32Array(rw * rh), keep = new Uint8Array(rw * rh), lineMax = lineH * 1.6;
+  let id = 0;
+  for (let st = 0; st < rw * rh; st++) {
+    if (!m[st] || lab[st]) continue;
+    id++; const q = [st], comp: number[] = []; lab[st] = id;
+    let x0 = rw, x1 = 0, y0 = rh, y1 = 0, edge = false;
+    while (q.length) {
+      const k = q.pop()!, x = k % rw, y = (k / rw) | 0; comp.push(k);
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      if (x === 0 || y === 0 || x === rw - 1 || y === rh - 1) edge = true;
+      for (const kk of [k - 1, k + 1, k - rw, k + rw]) { if (kk < 0 || kk >= rw * rh || (kk % rw) - x > 1 || x - (kk % rw) > 1) continue; if (m[kk] && !lab[kk]) { lab[kk] = id; q.push(kk); } }
+    }
+    const mx = (x0 + x1) / 2, my = (y0 + y1) / 2, inB = mx >= box[0] && mx <= box[0] + box[2] && my >= box[1] && my <= box[1] + box[3];
+    if (edge || !inB || y1 - y0 >= lineMax || comp.length <= 3) continue;
+    // a real letter sits on the background all round; a bit of fur or a light at the edge of the shape doesn't
+    let ringN = 0, ringBg = 0;
+    for (const k of comp) { const x = k % rw; for (const kk of [x >= 2 ? k - 2 : -1, x < rw - 2 ? k + 2 : -1, k - 2 * rw, k + 2 * rw]) { if (kk < 0 || kk >= rw * rh || lab[kk] === id) continue; ringN++; if (isBg(kk)) ringBg++; } }
+    if (ringN && ringBg / ringN < 0.75) continue;
+    for (const k of comp) keep[k] = 1;
+  }
+  const cs = Math.cos(ang), sn = Math.sin(ang), us: number[] = [], vs: number[] = [];
+  for (let y = 0; y < rh; y++) for (let x = 0; x < rw; x++) if (keep[y * rw + x]) {
+    const dx = x + ox + 0.5 - cxo, dy = y + oy + 0.5 - cyo;
+    us.push(dx * cs + dy * sn); vs.push(-dx * sn + dy * cs);
+  }
+  const n = us.length; if (n < 30) return null;
+  let v0 = Infinity, v1 = -Infinity; for (const v of vs) { if (v < v0) v0 = v; if (v > v1) v1 = v; }
+  const R = Math.floor(v1 - v0) + 1, hist = new Array(R).fill(0);
+  for (const v of vs) hist[Math.floor(v - v0)]++;
+  // rows with ink, grouped into lines by the empty rows between them
+  type G = { a: number; b: number; n: number };
+  let gs: G[] = [], cur: G | null = null, gap = 0;
+  for (let r = 0; r < R; r++) {
+    if (hist[r] > 0) { if (cur && gap <= 1) { cur.b = r; cur.n += hist[r]; } else { cur = { a: r, b: r, n: hist[r] }; gs.push(cur); } gap = 0; }
+    else gap++;
+  }
+  gs = gs.filter((g) => g.n > n * 0.04);
+  while (gs.length > Math.max(1, want)) { // too many pieces (dots, accents): join the two closest
+    let bi = 0, bg = Infinity; for (let i = 0; i < gs.length - 1; i++) { const d = gs[i + 1].a - gs[i].b; if (d < bg) { bg = d; bi = i; } }
+    gs.splice(bi, 2, { a: gs[bi].a, b: gs[bi + 1].b, n: gs[bi].n + gs[bi + 1].n });
+  }
+  if (!gs.length) return null;
+  const pct = (a: number[], q: number) => a[Math.min(a.length - 1, Math.max(0, Math.round((a.length - 1) * q)))];
+  let area = 0;
+  const lines = gs.map((g) => {
+    const lo = v0 + g.a, hi = v0 + g.b + 1, uu: number[] = [], vv: number[] = [];
+    for (let i = 0; i < n; i++) if (vs[i] >= lo && vs[i] < hi) { uu.push(us[i]); vv.push(vs[i]); }
+    uu.sort((p, q) => p - q); vv.sort((p, q) => p - q);
+    const t = pct(vv, 0.005), bt = pct(vv, 0.995), l = pct(uu, 0.003), r = pct(uu, 0.997);
+    area += (bt - t) * (r - l);
+    return { c: (t + bt) / 2, h: bt - t, l, r };
+  });
+  let nf = 0; // the letters' full pixels (soft edges too), for how thick the strokes are
+  for (let k = 0; k < rw * rh; k++) if (full[k] && (keep[k] || keep[k - 1] || keep[k + 1] || keep[k - rw] || keep[k + rw])) nf++;
+  return { lines, dens: nf / Math.max(1, area) };
+}
+// How the old text looks in a font at 100px: ink height, width, space width, and how much of its box is ink (stroke weight)
+function renderStats(t: string, font: string) {
+  const c = document.createElement("canvas"), x = c.getContext("2d", { willReadFrequently: true })!;
+  x.font = font; const mt = x.measureText(t), h = mt.actualBoundingBoxAscent + mt.actualBoundingBoxDescent;
+  const w = mt.actualBoundingBoxLeft + mt.actualBoundingBoxRight; if (h < 5 || w < 5) return null;
+  c.width = Math.ceil(w) + 8; c.height = Math.ceil(h) + 8;
+  x.font = font; x.textBaseline = "alphabetic"; x.fillStyle = "#000";
+  x.fillText(t, 4 + mt.actualBoundingBoxLeft, 4 + mt.actualBoundingBoxAscent);
+  const d = x.getImageData(0, 0, c.width, c.height).data; let on = 0;
+  for (let i = 3; i < d.length; i += 4) if (d[i] > 127) on++;
+  return { h, w, space: x.measureText(" ").width, dens: on / (w * h) };
+}
+
 // The two main colours inside a box (k-means, k = 2): returns [colourA, colourB, countA, countB]
 function twoColours(px: number[][]): [number[], number[], number, number] | null {
   if (px.length < 20) return null;
@@ -127,7 +200,7 @@ function recolorBehind(cx: CanvasRenderingContext2D, W: number, H: number, bx: n
   }
 }
 
-export async function swapText(src: string, b: Block, text: string, o: { font?: Font; color?: string; bg?: string; erase?: boolean } = {}) {
+export async function swapText(src: string, b: Block, text: string, o: { font?: Font; color?: string; bg?: string; erase?: boolean; scale?: number } = {}) {
   const img = await load(src);
   const W = img.naturalWidth, H = img.naturalHeight;
   const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
@@ -173,6 +246,7 @@ export async function swapText(src: string, b: Block, text: string, o: { font?: 
     const again = cx.getImageData(rx, ry, rw, rh); p.set(again.data);
     bg.splice(0, 3, ...hex(o.bg));
   }
+  let meas: Meas | null = null;
   if (o.erase !== false) {
     // the letter pixels: closer to the ink than to the background; then grown a little to catch the soft edges
     const cut = Math.max(45, dist(ink, bg) * 0.5);
@@ -190,6 +264,10 @@ export async function swapText(src: string, b: Block, text: string, o: { font?: 
         m[kk] = 1; q.push(kk);
       }
     }
+    // measure on the clear letter pixels only (not soft edges or nearby lights that are merely 'closer to the ink')
+    const strict = new Uint8Array(rw * rh), sc = dist(ink, bg) * 0.4;
+    for (let k = 0; k < rw * rh; k++) if (m[k] && dist([p[k * 4], p[k * 4 + 1], p[k * 4 + 2]], ink) < sc) strict[k] = 1;
+    meas = measureInk(strict, rw, rh, rx, ry, bx + bw / 2, by + bh / 2, ang, b.lines, lineH, [bx - rx, by - ry, bw, bh], (k) => { const c = [p[k * 4], p[k * 4 + 1], p[k * 4 + 2]]; return !m[k] && dist(c, bg) < Math.max(40, dist(ink!, bg) * 0.45); }, m);
     const grow = Math.max(2, Math.round(lineH * 0.07));
     const mm = new Uint8Array(rw * rh);
     for (let y = 0; y < rh; y++) for (let x = 0; x < rw; x++) {
@@ -202,7 +280,72 @@ export async function swapText(src: string, b: Block, text: string, o: { font?: 
     fillHoles(p, rw, rh, mm);
     cx.putImageData(reg, rx, ry);
   }
-  // the new words: the old words' size (from how wide they were), same colour, fitted to the space
+  // the new words: same font and size as the old letters (measured from their pixels), same colour and place
+  const words = text.trim().split(/\s+/);
+  const fill = o.color || `rgb(${ink.map(Math.round).join(",")})`;
+  const k = Math.max(0.3, Math.min(3, o.scale || 1));
+  const cands: Font[] = o.font ? [o.font] : b.style === "script" ? ["hand"] : b.style === "serif" ? ["serif"] : ["bold", "sans"];
+  const old = (b.text || "").replace(/\s+/g, " ").trim();
+  if (meas && old) {
+    const ml = meas.lines, L = ml.length, ow = old.split(" ");
+    // which old words were on which line: try every split, keep the one whose widths match what we measured
+    const splits = (n: number, l: number): number[][] => { if (l === 1) return [[n]]; const r: number[][] = []; for (let i = 1; i <= n - l + 1; i++) for (const t of splits(n - i, l - 1)) r.push([i, ...t]); return r; };
+    const groups = (ws: string[], cnt: number[]) => { let i = 0; return cnt.map((c) => ws.slice(i, (i += c)).join(" ")); };
+    let best: { F: (typeof FONTS)[Font]; wt: number; sizes: number[]; cnt: number[]; score: number } | null = null;
+    for (const key of cands) for (const wv of key === "sans" ? [500, 600, 700] : key === "bold" ? [800, 900] : [FONTS[key].weight]) {
+      const F = FONTS[key], fnt = `${wv} 100px ${F.family()}`, fntAt = (px: number) => `${wv} ${px.toFixed(1)}px ${F.family()}`;
+      const opts = ow.length >= L && ow.length <= 14 ? splits(ow.length, L) : [[ow.length]];
+      for (const cnt of opts) {
+        const g = groups(ow, cnt), mm = cnt.length === L ? ml : [{ ...ml[0], h: Math.max(...ml.map((l) => l.h)), l: Math.min(...ml.map((l) => l.l)), r: Math.max(...ml.map((l) => l.r)) }];
+        let sc = 0, ok = true; const sizes: number[] = [], dens: number[] = [];
+        g.forEach((t, i) => { const r = renderStats(t, fnt); if (!r) { ok = false; return; } const sz = (100 * mm[i].h) / r.h; sizes.push(sz); dens.push(renderStats(t, fntAt(sz))?.dens ?? r.dens); sc += Math.abs(Math.log(Math.max(1, mm[i].r - mm[i].l) / Math.max(1, (r.w * sz) / 100))); });
+        if (!ok) continue;
+        const dn = dens.reduce((a, b) => a + b, 0) / dens.length;
+        sc = sc / g.length + 1.5 * Math.abs(Math.log(Math.max(0.01, meas.dens) / Math.max(0.01, dn)));
+        if (!best || sc < best.score) best = { F, wt: wv, sizes, cnt, score: sc };
+      }
+    }
+    if (best) {
+      const fam = best.F.family(), wt = best.wt;
+      const mm = best.cnt.length === L ? ml : [{ c: (ml[0].c + ml[L - 1].c) / 2, h: 0, l: Math.min(...ml.map((l) => l.l)), r: Math.max(...ml.map((l) => l.r)) }];
+      const left = Math.min(...ml.map((l) => l.l)), right = Math.max(...ml.map((l) => l.r));
+      const room = Math.max(right - left, tw2) * (onShape ? (b.role === "badge" ? 0.98 : 1.04) : 1.15) * Math.max(1, k);
+      const ux = b.align === "left" ? left : b.align === "right" ? right : (left + right) / 2;
+      const sorted = [...best.sizes].sort((a, c) => a - c), med = sorted[sorted.length >> 1];
+      const mixed = best.sizes.length > 1 && sorted[sorted.length - 1] / sorted[0] > 1.15;
+      let out: { t: string; sz: number; c: number }[] = [];
+      if (mixed && words.length === ow.length) {
+        // lines in different sizes (like "Last / 500 / pieces"): same words per line, each at its own size
+        groups(words, best.cnt).forEach((t, i) => {
+          let sz = best!.sizes[i] * k; cx.font = `${wt} ${sz}px ${fam}`;
+          const w = cx.measureText(t).width; if (w > room) sz *= room / w;
+          out.push({ t, sz, c: mm[i].c });
+        });
+      } else {
+        // one size for all, kept as measured; only shrunk if the new words can't fit the space
+        const base = med * k; let lines: string[] = [], sz = base;
+        for (; sz > base * 0.4; sz *= 0.96) {
+          cx.font = `${wt} ${sz}px ${fam}`; lines = wrap(cx, words, room);
+          const maxL = Math.max(L, b.lines) + (!onShape && sz < base * 0.85 ? 1 : 0);
+          if (lines.length <= maxL && lines.every((l) => cx.measureText(l).width <= room)) break;
+        }
+        const pitch = L > 1 ? (ml[L - 1].c - ml[0].c) / (L - 1) : sz * 1.12;
+        const step = Math.max(pitch * (sz / med), sz * 0.95), mid = (ml[0].c + ml[L - 1].c) / 2;
+        out = lines.map((t, i) => ({ t, sz, c: lines.length === L && sz === base ? ml[i].c : mid + (i - (lines.length - 1) / 2) * step }));
+      }
+      cx.fillStyle = fill; cx.textBaseline = "alphabetic";
+      cx.textAlign = b.align === "left" ? "left" : b.align === "right" ? "right" : "center";
+      cx.save(); cx.translate(bx + bw / 2, by + bh / 2); if (ang) cx.rotate(ang);
+      for (const l of out) {
+        cx.font = `${wt} ${l.sz}px ${fam}`;
+        const mt = cx.measureText(l.t);
+        cx.fillText(l.t, ux, l.c - (mt.actualBoundingBoxDescent - mt.actualBoundingBoxAscent) / 2);
+      }
+      cx.restore();
+      return cv.toDataURL("image/png");
+    }
+  }
+  // fallback (letters couldn't be measured): size from the box
   const f = FONTS[o.font || fontOf(b)], fam = f.family();
   let size = lineT * 1.2;
   if (b.text) {
@@ -210,15 +353,15 @@ export async function swapText(src: string, b: Block, text: string, o: { font?: 
     const total = cx.measureText(b.text.replace(/\s+/g, " ")).width || 100;
     size = Math.min(lineT * (onShape ? 1.2 : 1.45), Math.max(lineT * 0.75, (tw2 * b.lines * (onShape ? 0.9 : 0.97) / total) * 100));
   }
-  const room = tw2 * (onShape ? (b.role === "badge" ? 0.95 : 1.06) : 1.2); // a button only has so much room
-  const words = text.trim().split(/\s+/);
+  size *= k;
+  const room = tw2 * (onShape ? (b.role === "badge" ? 0.95 : 1.06) : 1.2) * Math.max(1, k);
   let lines: string[] = [], s = size;
   for (; s > size * (onShape ? 0.4 : 0.5); s *= 0.95) {
     cx.font = `${f.weight} ${s}px ${fam}`; lines = wrap(cx, words, room);
     if (lines.length <= b.lines + (!onShape && s < size * 0.8 ? 1 : 0) && lines.every((l) => cx.measureText(l).width <= room)) break;
   }
   cx.font = `${f.weight} ${s}px ${fam}`;
-  cx.fillStyle = o.color || `rgb(${ink.map(Math.round).join(",")})`; cx.textBaseline = "middle";
+  cx.fillStyle = fill; cx.textBaseline = "middle";
   cx.textAlign = b.align;
   const lh = onShape ? s * 1.02 : lines.length === b.lines ? Math.max(lineT, s * 1.02) : s * 1.08;
   cx.save(); cx.translate(bx + bw / 2, by + bh / 2); if (ang) cx.rotate(ang);
@@ -258,6 +401,7 @@ export default function TextFix({ img, swaps = [], onApply, onCancel }: { img: s
   const [font, setFont] = useState<Font | "">("");
   const [color, setColor] = useState("");
   const [bgc, setBgc] = useState("");
+  const [scale, setScale] = useState(100);
   const [busy, setBusy] = useState(false);
   const [box, setBox] = useState<[number, number, number, number] | null>(null);
   const [drag, setDrag] = useState<{ x: number; y: number } | null>(null);
@@ -291,14 +435,14 @@ export default function TextFix({ img, swaps = [], onApply, onCancel }: { img: s
 
   // live preview while editing the selected text
   const cur = blocks && sel >= 0 ? blocks[sel] : null;
-  const dirty = !!cur && (text.trim() !== cur.text || !!font || !!color || !!bgc);
+  const dirty = !!cur && (text.trim() !== cur.text || !!font || !!color || !!bgc || scale !== 100);
   useEffect(() => {
     if (!cur || !dirty || !text.trim()) { setPreview(""); return; }
-    let live = true; const tm = setTimeout(() => { swapText(src, cur, text, { font: font || undefined, color: color || undefined, bg: bgc || undefined }).then((o) => { if (live) setPreview(o); }); }, 250);
+    let live = true; const tm = setTimeout(() => { swapText(src, cur, text, { font: font || undefined, color: color || undefined, bg: bgc || undefined, scale: scale / 100 }).then((o) => { if (live) setPreview(o); }); }, 250);
     return () => { live = false; clearTimeout(tm); };
-  }, [text, font, color, bgc, sel, src]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [text, font, color, bgc, scale, sel, src]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const pick = (k: number) => { setSel(k); setText(blocks![k].text); setFont(""); setColor(""); setBgc(""); setPreview(""); };
+  const pick = (k: number) => { setSel(k); setText(blocks![k].text); setFont(""); setColor(""); setBgc(""); setScale(100); setPreview(""); };
   async function apply() {
     if (!text.trim()) return;
     setBusy(true);
@@ -306,10 +450,10 @@ export default function TextFix({ img, swaps = [], onApply, onCancel }: { img: s
       if (state === "manual") {
         if (!box) return;
         const b: Block = { text: "", role: "other", box, lines: 1, color: "", align: "center", weight: "bold", style: "sans", on: "plain" };
-        const out = await swapText(src, b, text, { font: font || "bold", color: color || undefined, bg: bgc || undefined });
+        const out = await swapText(src, b, text, { font: font || "bold", color: color || undefined, bg: bgc || undefined, scale: scale / 100 });
         setSrc(out); setBox(null); setText(""); setChanged((c) => [...c, text]);
       } else if (cur) {
-        const out = preview || (await swapText(src, cur, text, { font: font || undefined, color: color || undefined, bg: bgc || undefined }));
+        const out = preview || (await swapText(src, cur, text, { font: font || undefined, color: color || undefined, bg: bgc || undefined, scale: scale / 100 }));
         setSrc(out); setBlocks(blocks!.map((b, n) => (n === sel ? { ...b, text } : b))); setSel(-1); setPreview(""); setChanged((c) => [...c, text]);
       }
     } finally { setBusy(false); }
@@ -345,7 +489,8 @@ export default function TextFix({ img, swaps = [], onApply, onCancel }: { img: s
               <label className="tf-prop" title="Text colour"><span>Text</span><i style={{ background: color || (cur?.color || "#141414") }} /><input type="color" value={color || cur?.color || "#141414"} onChange={(e) => setColor(e.target.value)} /></label>
               {canBg && <label className="tf-prop" title="Background colour of the button, price or badge"><span>Background</span><i className={bgc ? "" : "none"} style={bgc ? { background: bgc } : undefined} /><input type="color" value={bgc || "#ff5a1f"} onChange={(e) => setBgc(e.target.value)} /></label>}
               <select className="tf-font" value={font} onChange={(e) => setFont(e.target.value as Font | "")} aria-label="Font"><option value="">Same font</option>{(Object.keys(FONTS) as Font[]).map((k) => <option key={k} value={k}>{FONTS[k].label}</option>)}</select>
-              {(color || bgc || font) && <button type="button" className="tf-reset" onClick={() => { setColor(""); setBgc(""); setFont(""); }}>Reset</button>}
+              <label className="tf-size" title="Text size (100% = same as the original)"><span>Size</span><input type="range" min={50} max={200} step={5} value={scale} onChange={(e) => setScale(+e.target.value)} /><b>{scale}%</b></label>
+              {(color || bgc || font || scale !== 100) && <button type="button" className="tf-reset" onClick={() => { setColor(""); setBgc(""); setFont(""); setScale(100); }}>Reset</button>}
             </div>
             <button type="button" className="tf-apply" disabled={busy || !text.trim() || (manual ? !box || box[2] < 0.01 : !dirty)} onClick={apply}>{busy ? "Applying…" : "Apply"}</button>
           </div>}

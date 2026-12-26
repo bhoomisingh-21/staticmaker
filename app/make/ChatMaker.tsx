@@ -18,6 +18,7 @@ import TextFix, { type Swap } from "@/components/make/TextFix";
 import WaitBox from "@/components/make/WaitBox";
 import { puterJson, puterPhoto } from "@/lib/client/puter";
 import { SHOT_PRESETS, cleanShotPlan, isPhotoAsk, localShotPlan, shotImagePrompt, shotPlanPrompt, type ShotPlan } from "@/lib/photo/shots";
+import type { Facts } from "@/lib/photo/recipes";
 import type { BrandKit, Product as KitProduct } from "@/lib/maker/brandParse";
 import type { PageProduct } from "@/lib/maker/productParse";
 import { deleteStudio, getStudio, listStudio, studioPieces, type OldChat } from "@/lib/client/studioHistory";
@@ -30,6 +31,7 @@ type Msg =
   | { id: string; role: "bot"; kind: "thinking"; text: string }
   | { id: string; role: "bot"; kind: "product"; text: string }
   | { id: string; role: "bot"; kind: "kit"; text: string; items: KitProduct[] }
+  | { id: string; role: "bot"; kind: "logo"; text: string; logos: string[]; site: string; done?: string } // "is this your logo?"
   | { id: string; role: "bot"; kind: "picker"; text: string; stage: Stage | "all"; only?: string[] }
   | { id: string; role: "bot"; kind: "ad"; text: string; tplId: string; t: Words; lang: Lang; photo?: string; size?: Size; ex?: Extras }
   | { id: string; role: "bot"; kind: "images"; text: string; imgs: { src: string; label: string }[] } // AI ads from the old Studio
@@ -64,6 +66,7 @@ const USE_HL = "Use headline: ";
 const COPY_REF = "📋 Copy this ad's layout", AS_PRODUCT = "📦 It's my product photo", AS_BG = "🖼️ Use it as the background";
 const ANGLES = ["the problem it solves, with a bold question headline", "a gift or occasion angle, warm and emotional", "the offer and urgency, price-first"];
 const AS_LOGO = "🏷️ It's my logo";
+const UP_LOGO = "🏷️ Upload my logo";
 // Format names that already have quotes (“We messed up” letter) don't get a second pair
 const qn = (n?: string) => { const x = n || "this format"; return /^[“"‘']/.test(x) ? x : `“${x}”`; };
 const GOALS = ["Christmas sale, quirky headline", "Introduce it to new people", "Show why it's better than others", "Push the discount, last few days", "✨ Surprise me", "🗂️ Show me formats", "📸 Product photos (no words)"];
@@ -99,6 +102,8 @@ export default function ChatMaker() {
   const rootRef = useRef<HTMLDivElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const logoRef = useRef<HTMLInputElement>(null); // "upload the right logo"
+  const logoAsked = useRef(false);
   const threadRef = useRef<HTMLDivElement>(null);
 
   const [s, setS] = useState<Session>(() => newSession(q.get("t")));
@@ -188,6 +193,7 @@ export default function ChatMaker() {
   const chosen = useRef(templateById(q.get("t"))?.id || ""); // the format they picked in the gallery
   const needName = useRef(false); // uploaded a photo for a chosen format: ask its name before writing
   const mixing = useRef(false);   // the next format they pick is mixed into the current one
+  const facts = useRef<Record<string, Facts>>({}); // what each product photo shows (free vision read), so it's read once
   const wantLogo = useRef(false); // asked for their logo but we have none: the next upload is probably it
   const [, force] = useState(0);
   const fitCache = useRef(new Map<string, Extras>()); // where the product photo fits, per size
@@ -321,21 +327,57 @@ export default function ChatMaker() {
       isPage ? fetch("/api/product?url=" + encodeURIComponent(u.toString())).then(async (r) => ({ ok: r.ok, j: await r.json() })).catch(() => null) : Promise.resolve(null),
     ]);
     unsay(th);
-    const brand = kit ? applyKit(kit, s.brand) : s.brand;
-    if (kit) up({ brand, tone: { tone: kit.tone || [], voiceLine: kit.voiceLine || "" }, ...(kit.hinglish ? { lang: "hl" as Lang } : {}) });
+    const saved = kit ? savedLogo(kit.site) : "";
+    const brand = kit ? { ...applyKit(kit, s.brand), ...(saved ? { logo: saved } : {}) } : s.brand;
+    if (kit) up({ showLogo: true,  brand, tone: { tone: kit.tone || [], voiceLine: kit.voiceLine || "" }, ...(kit.hinglish ? { lang: "hl" as Lang } : {}) });
     if (prod?.ok) {
       const p = prod.j as PageProduct;
       const nb = p.brand && brand.name === START_BRAND.name ? { ...brand, name: p.brand } : brand;
       const np = { name: shortName(p.title), image: p.images[0] || "", price: p.price, was: p.was };
       setProduct(np, { images: p.images, about: p.description || "", brand: nb });
       say({ role: "bot", kind: "product", text: `Got it: **${shortName(p.title)}**${p.price ? ` at ${rupee(p.price)}` : ""}${p.was ? ` (MRP ${rupee(p.was)})` : ""}.${kit ? " I picked up your logo and brand colours too." : ""} Pick the cleanest photo if the first one isn't right.` });
+      if (kit && !saved) askLogo(kit);
       afterProduct(np, nb, p.description || "", kit?.hinglish ? "hl" : undefined);
     } else if (kit?.products?.length) {
+      if (!saved) askLogo(kit);
       say({ role: "bot", kind: "kit", items: kit.products.slice(0, 12), text: `${isPage && prod ? (prod.j?.error || "I couldn't read that page.") + " " : ""}Here's what I found on ${kit.name || u.hostname}. Which one is this ad for?` });
     } else {
       say({ role: "bot", kind: "text", tone: kit ? undefined : "bad", text: (prod?.j?.error as string) || (kit ? "I got your brand colours, but no products. Tap 📎 to upload a product photo." : "I couldn't read that site. Tap 📎 to upload your product photo instead.") });
     }
     setBusy("");
+  }
+  // ── the brand's logo: confirmed once, then kept for that site on this account ──
+  function logoMap(): Record<string, string> { try { return JSON.parse(localStorage.getItem(ukey + ":logos") || "{}"); } catch { return {}; } }
+  function savedLogo(site?: string) { return site ? logoMap()[site.replace(/^www\./, "")] || "" : ""; }
+  function keepLogo(site: string | undefined, logo: string) {
+    if (!site || !ukey) return;
+    const m = logoMap(); m[site.replace(/^www\./, "")] = logo;
+    try { localStorage.setItem(ukey + ":logos", JSON.stringify(m)); } catch { /* full: still used for this chat */ }
+  }
+  function askLogo(kit: BrandKit) {
+    logoAsked.current = true;
+    const logos = (kit.logos?.length ? kit.logos : kit.logo ? [kit.logo] : []).slice(0, 3);
+    say({ role: "bot", kind: "logo", site: kit.site, logos, text: logos.length ? `Is this your logo? I'll paste the real file on your ads (AI can't draw logos right).` : `I couldn't find your logo on ${kit.site}. Upload it once and I'll put the real file on every ad.` });
+  }
+  function pickLogo(m: Extract<Msg, { kind: "logo" }>, logo: string) {
+    up((x) => ({ brand: { ...x.brand, logo }, showLogo: true, msgs: x.msgs.map((y) => (y.id === m.id ? { ...m, done: logo } : y)) }));
+    keepLogo(m.site || s.brand.site, logo);
+  }
+  function noLogo(m: Extract<Msg, { kind: "logo" }>) {
+    up((x) => ({ showLogo: false, msgs: x.msgs.map((y) => (y.id === m.id ? { ...m, done: "none" } : y)) }));
+  }
+  async function logoFile(f: File) {
+    const d = await new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = rej; r.readAsDataURL(f); });
+    let logo = d;
+    if (!/svg/.test(f.type)) { // keep it small, keep the see-through background
+      const im = await new Promise<HTMLImageElement>((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = d; });
+      const k = Math.min(1, 800 / Math.max(im.naturalWidth, im.naturalHeight));
+      const cv = document.createElement("canvas"); cv.width = Math.round(im.naturalWidth * k); cv.height = Math.round(im.naturalHeight * k);
+      cv.getContext("2d")!.drawImage(im, 0, 0, cv.width, cv.height); logo = cv.toDataURL("image/png");
+    }
+    up((x) => ({ brand: { ...x.brand, logo }, showLogo: true, msgs: x.msgs.map((y) => (y.role === "bot" && y.kind === "logo" && !y.done ? { ...y, done: logo } : y)) }));
+    keepLogo(s.brand.site, logo); wantLogo.current = false;
+    say({ role: "bot", kind: "text", tone: "good", text: `Got your logo. It goes on every new ad${s.brand.site ? ` for ${s.brand.site}` : ""}, exactly as you uploaded it.` });
   }
   function pickKit(kp: KitProduct) {
     say({ role: "user", text: shortName(kp.title) });
@@ -553,6 +595,7 @@ export default function ChatMaker() {
     const withLogo = { ...data, brand: { ...data.brand, logo: proxied(img) } };
     const own = shows(renderAd(tpl, withLogo, s.size), proxied(img)); // the format has its own logo spot: it fills in by itself
     const ext: Extras = own ? { ...cur, logo: null } : { ...cur, logo: cur.logo || { corner: emptiest(renderAd(tpl, data, s.size), cur.product?.corner, true) } };
+    keepLogo(s.brand.site, img);
     up((x) => ({ brand: { ...x.brand, logo: img }, showLogo: true, extras: { ...(x.extras || {}), [tpl.id]: ext } }));
     say({ role: "bot", kind: "ad", tplId: tpl.id, t, lang: s.lang, size: s.size, photo: s.photo || undefined, ex: ext, text: "Your logo is on. Say “move the logo to the bottom right” to move it, or “remove the logo” to take it off." });
   }
@@ -735,17 +778,19 @@ export default function ChatMaker() {
     const th = say({ role: "bot", kind: "thinking", text: "Reading your request…" });
     const prev = o.fresh ? null : lastShot || null;
     const color = s.brand.primary;
+    const fkey = main.length > 200 ? main.slice(-120) + main.length : main;
     let plan: ShotPlan;
     if (o.brief) plan = { action: "shoot", reply: "Another take on the same shot.", brief: o.brief, change: "", aspect: "keep" };
     else {
       try {
-        const r = await fetch("/api/shot", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ step: "plan", ask, product: s.product.name, brand: s.brand.name, about: s.about, prev: prev?.brief || "", brandColor: color, image: await shrink(proxied(main), 384, 0.8).catch(() => "") }) });
+        const r = await fetch("/api/shot", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ step: "plan", ask, product: s.product.name, brand: s.brand.name, about: s.about, prev: prev?.brief || "", brandColor: color, facts: facts.current[fkey] || null, image: await shrink(proxied(main), 512, 0.85).catch(() => "") }) });
         const j = await r.json();
         if (!r.ok || !j.plan) throw new Error();
         plan = j.plan;
+        if (j.facts) facts.current[fkey] = j.facts; // what the product is: read once per photo, reused for every shot of it
         // No AI key on the server: let the free Puter AI read it (falls back to the rules)
         if (j.by === "rules" && pEngine.startsWith("puter")) {
-          const raw = await puterJson(shotPlanPrompt({ ask, product: s.product.name || "the product", brand: s.brand.name, about: s.about, hasPhoto: true, prev: prev?.brief || "", brandColor: color })).catch(() => null);
+          const raw = await puterJson(shotPlanPrompt({ ask, product: s.product.name || "the product", brand: s.brand.name, about: s.about, hasPhoto: true, prev: prev?.brief || "", brandColor: color, facts: facts.current[fkey] })).catch(() => null);
           if (raw) plan = cleanShotPlan(raw, ask, !!prev, color);
         }
       } catch { plan = localShotPlan(ask, !!prev, color); }
@@ -759,7 +804,7 @@ export default function ChatMaker() {
       const ref = await shrink(proxied(main), pEngine === "cloudflare" ? 500 : 1280, 0.92);
       const more = await Promise.all(extra.slice(0, 2).map((x) => shrink(proxied(x), pEngine === "cloudflare" ? 500 : 1024, 0.9)));
       const prevImg = edit && prev?.img ? await shrink(prev.img, pEngine === "cloudflare" ? 500 : 1280, 0.9) : "";
-      const body = { ask, brief: plan.brief, product: s.product.name || "the product", brand: s.brand.name, change: plan.change };
+      const body = { ask, brief: plan.brief, product: s.product.name || "the product", brand: s.brand.name, change: plan.change, facts: facts.current[fkey] || null, about: s.about };
       let img: string;
       if (pEngine.startsWith("puter")) img = await puterPhoto(pEngine, shotImagePrompt({ ...body, aspect, edit: !!prevImg, refs: 1 + more.length }), [...(prevImg ? [prevImg] : []), ref, ...more], aspect);
       else {
@@ -827,6 +872,7 @@ export default function ChatMaker() {
       const id = uid();
       putImage(id, img);
       say({ id, role: "bot", kind: "design", img, aspect, copy, ask, engine: eng, text: prev ? "Here's the new version. Tell me what else to change." : "Here's your ad. Tell me what to change: the words, the scene, the colours, the size." });
+      if (!hasLogoFile && !logoAsked.current) { logoAsked.current = true; say({ role: "bot", kind: "text", text: "I left the top-left corner free for your logo. Upload it once and I'll paste the real file there on every ad.", chips: [UP_LOGO] }); }
     } catch (e) { unsay(th); say({ role: "bot", kind: "text", tone: "bad", text: (e as Error).message }); }
     setBusy("");
   }
@@ -1066,6 +1112,7 @@ export default function ChatMaker() {
   }
   function chip(c: string) {
     if (c === AS_LOGO) { useLogo(); return; }
+    if (c === UP_LOGO) { logoRef.current?.click(); return; }
     if (c === "📸 Product photos (no words)") { say({ role: "user", text: "Product photos" }); setMode("photo"); return; }
     const pre = SHOT_PRESETS.find((p) => p.label === c);
     if (pre && att.length) { if (mode !== "photo") up({ mode: "photo" }); send(pre.ask); return; } // photos waiting: send them with this look
@@ -1422,6 +1469,12 @@ export default function ChatMaker() {
                   {m.kind === "thinking" ? <p className="cm-think"><span className="cm-dots"><i /><i /><i /></span>{m.text}</p> : m.text ? <p className={"cm-text" + (m.kind === "text" && m.tone ? " " + m.tone : "")}>{md(m.text)}</p> : null}
                   {m.kind === "text" && m.chips && <div className="cm-goal">{m.chips.map((c) => <button key={c} onClick={() => chip(c)} disabled={!!busy}>{c}</button>)}</div>}
                   {m.kind === "product" && m.id === lastProductId && productCard()}
+                  {m.kind === "logo" && <div className="cm-card cm-logoask">
+                    {m.done ? <p className="cm-logo-done">{m.done === "none" ? "No logo on the ads." : <><img src={proxied(m.done)} alt="" /> Using this logo.</>}</p> : <>
+                      <div className="cm-logo-opts">{m.logos.map((l) => <button key={l} type="button" onClick={() => pickLogo(m, l)} title="Use this logo"><span><img src={proxied(l)} alt="Logo option" /></span><span className="dk"><img src={proxied(l)} alt="" /></span><b>This one</b></button>)}</div>
+                      <div className="cm-logo-act"><button type="button" onClick={() => logoRef.current?.click()}>Upload the right one</button>{m.logos.length > 0 && <button type="button" className="ghost" onClick={() => noLogo(m)}>No logo</button>}</div>
+                    </>}
+                  </div>}
                   {m.kind === "kit" && <div className="cm-card cm-kit">{m.items.map((p2) => <button key={p2.handle} onClick={() => pickKit(p2)}><img src={proxied(p2.image)} alt="" loading="lazy" /><span>{shortName(p2.title)}</span>{p2.price != null && <small>{rupee(p2.price)}</small>}</button>)}</div>}
                   {m.kind === "picker" && <Picker m={m} current={s.tplId} onPick={pickTemplate} render={(x) => renderAd(x, { ...base, t: wordsFor(x), lang: s.lang }, "4:5")} />}
                   {m.kind === "ad" && adCard(m, m.id === lastAdId)}
@@ -1447,6 +1500,7 @@ export default function ChatMaker() {
             onDragOver={(e) => { if ([...e.dataTransfer.items].some((x) => x.kind === "file")) { e.preventDefault(); setDropOn(true); } }} onDragLeave={() => setDropOn(false)}
             onDrop={(e) => { e.preventDefault(); setDropOn(false); addFiles([...e.dataTransfer.files]); }}>
             {att.length > 0 && <div className="cm-att">{att.map((x, k) => <span key={k}><img src={x} alt="" /><button type="button" aria-label="Remove this photo" onClick={() => setAtt(att.filter((_, n) => n !== k))}>✕</button></span>)}</div>}
+            <input ref={logoRef} type="file" accept="image/png,image/svg+xml,image/webp,image/jpeg" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) logoFile(f); e.target.value = ""; }} />
             <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={(e) => { addFiles([...(e.target.files || [])]); e.target.value = ""; }} />
             <label className="sr" htmlFor="cm-input">Message</label>
             <textarea id="cm-input" rows={1} value={input} placeholder={!hasProduct ? (mode === "photo" ? "Add your product photos and describe the shot" : "Paste your product link, or add a photo") : mode === "photo" ? (lastShot ? "What should change?" : "Describe the shot, e.g. beige backdrop, minimal props") : "What should change?"} onChange={(e) => { setInput(e.target.value); e.target.style.height = "auto"; e.target.style.height = Math.min(200, e.target.scrollHeight) + "px"; }} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(input); } }} />

@@ -1,3 +1,4 @@
+import { matchRecipe } from "@/lib/photo/recipes";
 // Text the AI sees. Kept here (pure functions) so the server routes and the free Puter fallback
 // in the browser ask for exactly the same thing.
 import type { Lang, Template } from "./types";
@@ -140,13 +141,13 @@ export function designPrompt(i: { copy: DesignCopy; product: DesignIn["product"]
   const lay = L ? `\nLAYOUT: text ${L.textPos === "split" ? "in a left column, product on the right" : `at the ${L.textPos}`}, ${L.align === "center" ? "centre-aligned" : "left-aligned"}; button ${L.cta === "none" ? "hidden" : L.cta === "center" ? "centred" : "bottom-right"}; ${L.price === "discount" ? "show the % OFF instead of the price" : L.price === "none" ? "no price" : "price bottom-left"}${L.pills.length ? `; small pills: ${L.pills.map((x) => `"${x}"`).join(", ")}` : ""}${L.coupon ? `; a dashed coupon pill "Use code ${L.coupon}"` : ""}${L.arrow ? `; a hand-drawn arrow pointing at the product with the handwritten label "${L.arrow}"` : ""}${L.circle !== "none" ? `; a hand-drawn circle around the ${L.circle}` : ""}${L.frame ? `; a ${L.frame} border` : ""}${L.look === "cutout" ? `; the real product on a clean ${L.bg || "light"} background with a real soft shadow (no scene)` : ""}.` : "";
   return `${i.edit ? `The FIRST reference image is the current version of this ad. Make the new version with ONLY this change: "${i.change || i.ask || "refresh it"}".${i.keep?.length ? ` Keep these EXACTLY as they are: ${i.keep.join(", ")}.` : ""} Keep everything else (layout, product, people, objects, light) identical. The SECOND reference image is the real product.` : `Design a finished, ready-to-post static ad for Instagram and Facebook. The ${i.hasRef ? "FIRST" : ""} reference image is the real product.`}${i.hasRef ? ` The LAST reference image is an ad to copy: match its layout, composition, crop, typography style and text positions as closely as possible, but with this product, brand and words.` : ""}
 
-PRODUCT: ${p.name} by ${i.brand.name}. Show it EXACTLY as in the product reference: same shape, proportions, colours, materials, buttons and printed text. Do not redesign or rename it. One product only, as the hero, large and sharp.
+PRODUCT: ${p.name} by ${i.brand.name}. Show it EXACTLY as in the product reference: same shape, proportions, colours, materials, buttons and printed text. Do not redesign or rename it. One product only, as the hero, large and sharp.${(() => { const r = matchRecipe(`${p.name} ${p.about || ""}`); return r ? `\nSHOW IT AT ITS BEST: ${r.hero} AVOID: ${r.avoid}.` : ""; })()}
 SCENE: ${c.scene}
 LOOK: ${c.style}. Photoreal, premium, like a top D2C brand's ad: natural light, real shadows and reflections, shallow depth of field.
 FORMAT: ${i.aspect} ${tall ? "(story). Keep the top 14% and bottom 20% free of text." : "feed post."}
 
 TEXT ON THE AD. Spell every word exactly as written, nothing else:
-${i.logo ? `1. NO brand name or logo anywhere: leave the top-left corner (about 26% of the width, 10% of the height) as calm, empty background. The real logo is placed there afterwards.` : `1. "${i.brand.name}" as a small clean wordmark, top-left.`}
+1. NO brand name or logo anywhere (an AI-drawn logo always comes out wrong): leave the top-left corner (about 26% of the width, 10% of the height) as calm, empty background.${i.logo ? " The real logo is placed there afterwards." : ""}
 2. Headline: "${c.headline}" in a big, bold, modern sans-serif, at most 2 lines.${c.sub ? `\n3. Subline: "${c.sub}" smaller, under the headline.` : ""}
 ${price ? `4. Price: "${price}" in bold inside a rounded pill filled with ${i.brand.primary}${was ? `, with "${was}" struck through beside it` : ""}.` : ""}
 ${c.badge ? `5. A small round sticker: "${c.badge}".` : ""}

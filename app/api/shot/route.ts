@@ -7,6 +7,8 @@ import { safeEngine } from "@/lib/ai/paidGuard";
 import { engines, generate, type Aspect, type Engine } from "@/lib/ai/imageEngines";
 import { geminiJsonStrict, hasGemini } from "@/lib/ai/text";
 import { guard, resolveImage } from "@/lib/maker/serverInputs";
+import { visionJson } from "@/lib/ai/vision";
+import { cleanFacts, factsPrompt, factsSchema, type Facts } from "@/lib/photo/recipes";
 import { cleanShotPlan, localShotPlan, shotImagePrompt, shotPlanPrompt, shotPlanSchema } from "@/lib/photo/shots";
 
 export const runtime = "nodejs";
@@ -20,15 +22,19 @@ export async function POST(req: Request) {
   const ask = str(b.ask, 800), prev = str(b.prev, 1200), color = str(b.brandColor, 9);
 
   if (step === "plan") {
+    const look = await resolveImage(b.image); // a small copy, so the brief fits what the product really is
+    // Free step 1: what the product is and how it looks its best (sent back so the next shots of it skip this)
+    let facts: Facts | null = cleanFacts(b.facts);
+    if (!facts && look) facts = cleanFacts(await visionJson<unknown>(factsPrompt, factsSchema, look).catch(() => null));
+    // Free step 2: their short request → a full photographer's brief.
     // Always answers: the AI reading when the key works, the built-in rules when it doesn't
     if (hasGemini()) {
       try {
-        const look = await resolveImage(b.image); // a small copy, so the brief fits what the product really is
-        const raw = await geminiJsonStrict<unknown>(shotPlanPrompt({ ask, product: str(b.product, 120) || "the product", brand: str(b.brand, 60), about: str(b.about, 300), hasPhoto: true, prev, brandColor: color }) + (look ? "\nThe attached image is the product photo: work out what the product is and pick a setting, props and mood that suit it (and its cultural use), unless they said otherwise." : ""), shotPlanSchema, 0.6, look ? [look] : []);
-        return NextResponse.json({ plan: cleanShotPlan(raw, ask, !!prev, color), by: "ai" });
+        const raw = await geminiJsonStrict<unknown>(shotPlanPrompt({ ask, product: str(b.product, 120) || "the product", brand: str(b.brand, 60), about: str(b.about, 300), hasPhoto: true, prev, brandColor: color, facts }) + (look ? "\nThe attached image is the product photo: work out what the product is and pick a setting, props and mood that suit it (and its cultural use), unless they said otherwise." : ""), shotPlanSchema, 0.6, look ? [look] : []);
+        return NextResponse.json({ plan: cleanShotPlan(raw, ask, !!prev, color), by: "ai", facts });
       } catch { /* fall through to the rules */ }
     }
-    return NextResponse.json({ plan: localShotPlan(ask, !!prev, color), by: "rules" });
+    return NextResponse.json({ plan: localShotPlan(ask, !!prev, color), by: "rules", facts });
   }
 
   const list = engines();
@@ -40,7 +46,7 @@ export async function POST(req: Request) {
   const refs = (await Promise.all([b.image, ...(Array.isArray(b.images) ? b.images.slice(0, 3) : [])].map((x) => resolveImage(x)))).filter((x): x is NonNullable<typeof x> => !!x).slice(0, 3);
   if (!refs.length) return NextResponse.json({ error: "Add a product photo first." }, { status: 400 });
   const prevImg = b.prevImage ? await resolveImage(b.prevImage) : null;
-  const prompt = shotImagePrompt({ ask, brief: str(b.brief, 1200), product: str(b.product, 120) || "the product", brand: str(b.brand, 60), aspect, edit: !!prevImg, change: str(b.change, 200), refs: refs.length });
+  const prompt = shotImagePrompt({ ask, brief: str(b.brief, 1200), product: str(b.product, 120) || "the product", brand: str(b.brand, 60), aspect, edit: !!prevImg, change: str(b.change, 200), refs: refs.length, facts: cleanFacts(b.facts), about: str(b.about, 300) });
   try {
     const out = await generate(engine, prompt, [...(prevImg ? [prevImg] : []), ...refs], aspect);
     return NextResponse.json({ image: `data:${out.mime};base64,${out.b64}`, engine: out.engine, model: out.model });
