@@ -71,3 +71,8 @@ export async function puterJson(prompt: string): Promise<Record<string, string> 
   const j = text.match(/\{[\s\S]*\}/);
   try { return j ? (JSON.parse(j[0]) as Record<string, string>) : null; } catch { return null; }
 }
+
+// Is Puter already signed in? (no pop-up: used to pick a free engine quietly)
+export async function puterReady(): Promise<boolean> {
+  try { const p = await Promise.race([loadPuter(), new Promise<never>((_, r) => setTimeout(() => r(new Error("slow")), 4000))]); return p.auth.isSignedIn(); } catch { return false; }
+}

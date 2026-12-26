@@ -13,10 +13,10 @@ import { dropImage, getImage, putImage } from "@/lib/client/imageStore";
 import { cleanPlan, directorPrompt, type DirectorPlan } from "@/lib/templates/director";
 import { fileToData, proxied, saveAs, shrink } from "@/lib/client/images";
 import { cutout } from "@/lib/client/cutout";
-import { cutFlatBg, extendCompose, extendFrame, logoLikeness, logoPosFrom, logoPosName, refit, stampLogo, type LogoPos } from "@/lib/client/adCanvas";
+import { applyTweak, lightTweak, cutFlatBg, extendCompose, extendFrame, logoLikeness, logoPosFrom, logoPosName, refit, stampLogo, type LogoPos } from "@/lib/client/adCanvas";
 import TextFix, { type Swap } from "@/components/make/TextFix";
 import WaitBox from "@/components/make/WaitBox";
-import { puterJson, puterPhoto } from "@/lib/client/puter";
+import { puterJson, puterPhoto, puterReady } from "@/lib/client/puter";
 import { SHOT_PRESETS, cleanShotPlan, isPhotoAsk, localShotPlan, shotImagePrompt, shotPlanPrompt, type ShotPlan } from "@/lib/photo/shots";
 import type { Facts } from "@/lib/photo/recipes";
 import type { BrandKit, Product as KitProduct } from "@/lib/maker/brandParse";
@@ -70,6 +70,7 @@ const ANGLES = ["the problem it solves, with a bold question headline", "a gift 
 const AS_LOGO = "🏷️ It's my logo";
 const UP_LOGO = "🏷️ Upload my logo";
 // Sizes from their words
+const PEOPLE_RE = /\b(girl|woman|women|lady|man|men|boy|model|person|people|wear(s|ing)?|worn|hands?|holding|bride)\b/i;
 const SIZE_WORDS = /\b(1:1|4:5|9:16|1x1|4x5|9x16|square|portrait|story|stories|reel|reels|vertical|tall)\b/i;
 function sizeFrom(t: string): Size | null {
   if (/\b(1:1|1x1|square)\b/i.test(t)) return "1:1";
@@ -836,6 +837,20 @@ export default function ChatMaker() {
     // "make it 1:1" / "square": the same photo in a new size, free (no new AI photo, the model doesn't change)
     const onlySize = sizeOnly(ask);
     if (onlySize && lastShot && !o.imgs) { if (onlySize !== lastShot.aspect) resizeShot(lastShot, onlySize); else say({ role: "bot", kind: "text", text: `It's already ${onlySize}.` }); return; }
+    // "warmer light", "brighter", "more contrast": done right here on the same photo, free and instant, no AI
+    const tw = !o.imgs && !o.fresh && lastShot ? lightTweak(ask) : null;
+    if (tw && lastShot) {
+      const base = (lastShot.raw && (await getImage(lastShot.id + ":raw"))) || lastShot.img;
+      const raw = await applyTweak(base, tw).catch(() => "");
+      if (raw) {
+        const at = s.showLogo ? s.logoAt : undefined, id = uid();
+        const img = lastShot.raw && at && s.brand.logo ? await stampLogo(raw, s.brand.logo, lastShot.aspect, at, s.logoK || 1) : raw;
+        if (img !== raw) putImage(id + ":raw", raw);
+        putImage(id, img);
+        say({ ...lastShot, id, img, raw: img !== raw, text: `Made it ${tw.label}. Same photo, free and instant. Want the light itself reshot instead? Say “relight it warmer”.` });
+        return;
+      }
+    }
     // Their logo: once they've asked for it somewhere, every photo in this chat gets the real file in that spot
     const logoImg = o.logo?.img || s.brand.logo || "";
     let logoAt: LogoPos | undefined = o.logo?.at || (s.showLogo ? s.logoAt : undefined);
@@ -883,17 +898,27 @@ export default function ChatMaker() {
     const aspect: Size = o.aspect || askedSize || (plan.aspect !== "keep" && !prev ? (SIZE_WORDS.test(ask) ? plan.aspect : "1:1") : prev?.aspect || "1:1");
     const edit = plan.action === "edit" && !!prev;
     unsay(th);
-    setWaitZ(aspect); const th2 = say({ role: "bot", kind: "thinking", text: `${plan.reply || "Shooting…"} (15-40 seconds)` });
+    // Small changes to the same photo (a surface, a background, bigger product, a prop) go to a FREE engine.
+    // The paid one (GPT Image) is only for new photos, people, or when they ask for it ("use GPT", "best quality").
+    let eng = pEngine;
+    const wantsPaid = /\b(gpt|chatgpt|best quality|high quality|hd|premium)\b/i.test(ask);
+    if (edit && !wantsPaid && !pEngine.startsWith("puter") && pEngine !== "cloudflare" && !PEOPLE_RE.test(ask)) {
+      const free = info?.photo || [];
+      if (free.includes("puter-gemini") && (await puterReady())) eng = "puter-gemini";
+      else if (free.includes("cloudflare")) eng = "cloudflare";
+      else if (free.includes("puter-gemini")) eng = "puter-gemini";
+    }
+    setWaitZ(aspect); const th2 = say({ role: "bot", kind: "thinking", text: `${plan.reply || "Shooting…"}${eng !== pEngine ? " (free)" : ""} (15-40 seconds)` });
     try {
-      const ref = await shrink(proxied(main), pEngine === "cloudflare" ? 500 : 1280, 0.92);
-      const more = await Promise.all(extra.slice(0, 2).map((x) => shrink(proxied(x), pEngine === "cloudflare" ? 500 : 1024, 0.9)));
+      const ref = await shrink(proxied(main), eng === "cloudflare" ? 500 : 1280, 0.92);
+      const more = await Promise.all(extra.slice(0, 2).map((x) => shrink(proxied(x), eng === "cloudflare" ? 500 : 1024, 0.9)));
       const prevSrc = edit && prev ? (prev.raw ? (await getImage(prev.id + ":raw")) || prev.img : prev.img) : ""; // change the clean copy, then add the logo again
-      const prevImg = prevSrc ? await shrink(prevSrc, pEngine === "cloudflare" ? 500 : 1280, 0.9) : "";
+      const prevImg = prevSrc ? await shrink(prevSrc, eng === "cloudflare" ? 500 : 1280, 0.9) : "";
       const body = { ask, brief: plan.brief, product: s.product.name || "the product", brand: s.brand.name, change: plan.change, facts: facts.current[fkey] || null, about: s.about, logoSpace: logoAt ? logoPosName[logoAt] : "" };
       let img: string;
-      if (pEngine.startsWith("puter")) img = await puterPhoto(pEngine, shotImagePrompt({ ...body, aspect, edit: !!prevImg, refs: 1 + more.length }), [...(prevImg ? [prevImg] : []), ref, ...more], aspect);
+      if (eng.startsWith("puter")) img = await puterPhoto(eng, shotImagePrompt({ ...body, aspect, edit: !!prevImg, refs: 1 + more.length }), [...(prevImg ? [prevImg] : []), ref, ...more], aspect);
       else {
-        const r = await fetch("/api/shot", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ step: "image", ...body, engine: pEngine, aspect, image: ref, images: more, prevImage: prevImg }) });
+        const r = await fetch("/api/shot", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ step: "image", ...body, engine: eng, aspect, image: ref, images: more, prevImage: prevImg }) });
         const j = await r.json().catch(() => ({ error: "The server didn't answer. Try again." }));
         if (!r.ok || !j.image) throw new Error(j.error || "No photo came back.");
         img = j.image;
@@ -904,8 +929,8 @@ export default function ChatMaker() {
       if (logoAt && logoImg) { img = await stampLogo(raw, logoImg, aspect, logoAt, logoK); putImage(id + ":raw", raw); }
       putImage(id, img);
       photos.current = [img, ...photos.current];
-      say({ id, role: "bot", kind: "shot", img, aspect, raw: !!(logoAt && logoImg), brief: plan.brief, ask: edit ? prev!.ask : ask, engine: pEngine, text: edit ? "Done. Tell me what else to change." : "Here's your photo. Ask for any change, like “warmer light” or “add a marble surface”." });
-    } catch (e) { unsay(th2); say({ role: "bot", kind: "text", tone: "bad", text: (e as Error).message }); }
+      say({ id, role: "bot", kind: "shot", img, aspect, raw: !!(logoAt && logoImg), brief: plan.brief, ask: edit ? prev!.ask : ask, engine: eng, text: edit ? (eng !== pEngine ? "Done, with the free engine (no credits). Tell me what else to change." : "Done. Tell me what else to change.") : "Here's your photo. Ask for any change, like “warmer light” or “add a marble surface”." });
+    } catch (e) { unsay(th2); say({ role: "bot", kind: "text", tone: "bad", text: (e as Error).message + (eng !== pEngine ? " (That was the free engine. Say “use GPT for this” to do it with GPT Image instead.)" : "") }); }
     setBusy("");
   }
   // A product photo in another size, free: the background is continued (Cloudflare), the photo itself isn't redrawn,

@@ -161,3 +161,43 @@ export async function cutFlatBg(src: string): Promise<string> {
     return t.toDataURL("image/png");
   } catch { return src; }
 }
+
+// Light and colour tweaks done right here, free and instant, no AI: the photo itself doesn't change at all
+// ("warmer light", "cooler", "brighter", "darker", "more contrast", "more vibrant"). null = not a simple tweak.
+export function lightTweak(t: string): { warm: number; bright: number; contrast: number; sat: number; label: string } | null {
+  const s = t.toLowerCase();
+  const more = /\b(much|lot|very|way|really)\b/.test(s) ? 1.8 : /\b(slightly|bit|little|touch)\b/.test(s) ? 0.5 : 1;
+  const o = { warm: 0, bright: 0, contrast: 0, sat: 0, label: "" };
+  if (/\b(warm(er)?|golden|sunset glow)\b/.test(s)) { o.warm = 1; o.label = "warmer"; }
+  else if (/\b(cool(er)?|colder|bluer)\b/.test(s)) { o.warm = -1; o.label = "cooler"; }
+  if (/\b(bright(er|en)?|lighter|lift)\b/.test(s) && !/\blight(ing)? (from|on|behind)\b/.test(s)) { o.bright = 1; o.label ||= "brighter"; }
+  else if (/\b(dark(er|en)?|moodier|dimmer)\b/.test(s)) { o.bright = -1; o.label ||= "darker"; }
+  if (/\b(more contrast|punchier|crisper|contrast(y)?)\b/.test(s)) { o.contrast = 1; o.label ||= "punchier"; }
+  else if (/\b(softer|less contrast|flatter|matte)\b/.test(s)) { o.contrast = -1; o.label ||= "softer"; }
+  if (/\b(vibrant|saturat\w*|more colou?r|richer colou?rs?|pop)\b/.test(s)) { o.sat = 1; o.label ||= "more vibrant"; }
+  else if (/\b(muted|desaturat\w*|less colou?r)\b/.test(s)) { o.sat = -1; o.label ||= "more muted"; }
+  if (!o.label) return null;
+  // anything else in the message (a surface, a prop, a person) needs the AI
+  const rest = s.replace(/[^a-z\s]/g, " ").split(/\s+/).filter((w) => w && !TWEAK_WORDS.has(w));
+  if (rest.length) return null;
+  o.warm *= more; o.bright *= more; o.contrast *= more; o.sat *= more;
+  return o;
+}
+const TWEAK_WORDS = new Set("make it the a an light lighting tone tones colour color colours colors image photo picture pic bit little slightly touch much lot very way really more less please pls plz and with a abit warm warmer golden cool cooler colder bluer bright brighter brighten lighter lift dark darker darken moodier dimmer contrast contrasty punchier crisper softer flatter matte vibrant saturated saturate saturation desaturate desaturated muted pop richer give add slight overall feel look mood".split(" "));
+export async function applyTweak(src: string, o: { warm: number; bright: number; contrast: number; sat: number }): Promise<string> {
+  const a = await loadImg(src);
+  const cv = document.createElement("canvas"); cv.width = a.naturalWidth; cv.height = a.naturalHeight;
+  const cx = cv.getContext("2d", { willReadFrequently: true })!; cx.drawImage(a, 0, 0);
+  const im = cx.getImageData(0, 0, cv.width, cv.height), d = im.data;
+  const rK = 1 + 0.07 * o.warm, gK = 1 + 0.02 * o.warm, bK = 1 - 0.09 * o.warm;
+  const br = 14 * o.bright, ct = 1 + 0.12 * o.contrast, st = 1 + 0.2 * o.sat;
+  const lut = (v: number) => Math.max(0, Math.min(255, (v - 128) * ct + 128 + br));
+  for (let i = 0; i < d.length; i += 4) {
+    let r = d[i] * rK, g = d[i + 1] * gK, b = d[i + 2] * bK;
+    const l = 0.299 * r + 0.587 * g + 0.114 * b;
+    r = l + (r - l) * st; g = l + (g - l) * st; b = l + (b - l) * st;
+    d[i] = lut(r); d[i + 1] = lut(g); d[i + 2] = lut(b);
+  }
+  cx.putImageData(im, 0, 0);
+  return cv.toDataURL("image/jpeg", 0.94);
+}
