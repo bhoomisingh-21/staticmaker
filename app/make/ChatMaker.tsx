@@ -177,6 +177,7 @@ export default function ChatMaker() {
   const [theme, setTheme] = useState<"light" | "dark">("light");
   const [note, setNote] = useState("");          // a small "Copied" toast
   type Pic = { id: string; src: string; caption: string; kind: "design" | "shot"; chat?: string };
+  const [sizeAsk, setSizeAsk] = useState<{ id: string; z: Size } | null>(null); // AI ad size change: extend or redesign
   const [viewer, setViewer] = useState<{ list: Pic[]; i: number } | null>(null); // full-screen image, like ChatGPT
   const [tw, setTw] = useState(640); // chat column width, for sizing the live ad
   const [scene, setScene] = useState(SCENES[0]);
@@ -850,6 +851,29 @@ export default function ChatMaker() {
     } catch { unsay(th); say({ role: "bot", kind: "text", tone: "bad", text: "Couldn't resize this one. Try again." }); }
     setBusy("");
   }
+  // The same ad re-arranged for a new size by the image AI (keeps every word and the product)
+  async function relayout(m: Extract<Msg, { kind: "design" }>, z: Size) {
+    if (busy) return;
+    setBusy("design");
+    const th = say({ role: "bot", kind: "thinking", text: `Re-laying out your ad for ${z}…` });
+    try {
+      const ad = await shrink(m.img, 1280, 0.92);
+      let img = "";
+      if (dEngine.startsWith("puter")) {
+        const { relayoutPrompt } = await import("@/lib/templates/relayout");
+        img = await puterPhoto(dEngine, relayoutPrompt(z), [ad], z);
+      } else {
+        const r = await fetch("/api/design", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ step: "relayout", adImage: ad, aspect: z, engine: dEngine }) });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok || !j.image) throw new Error(j.error || "The image engine didn't answer.");
+        img = j.image;
+      }
+      unsay(th);
+      const id = uid(); putImage(id, img); up({ size: z });
+      say({ id, role: "bot", kind: "design", img, aspect: z, copy: m.copy, ask: m.ask, engine: dEngine, text: `Here's the ${z} layout. Check the words and price before you post.` });
+    } catch (e) { unsay(th); say({ role: "bot", kind: "text", tone: "bad", text: "Couldn't redesign it: " + (e as Error).message }); }
+    setBusy("");
+  }
   async function direct(ask: string, o: { fresh?: boolean; refImage?: string; single?: boolean } = {}) {
     if (!s.product.image) { say({ role: "bot", kind: "text", text: "I need your product photo first. Paste the product link or tap 📎." }); return; }
     const paid = paidEngine();
@@ -1185,7 +1209,12 @@ export default function ChatMaker() {
           {latest && <button className={fix ? "on" : ""} onClick={() => { setDEdit(null); setFix(fix ? null : { swaps: [] }); }}><Ico n="type" />Edit words</button>}
           {latest && <button onClick={() => { say({ role: "user", text: "Make a new version" }); runDesign(m.ask, { fresh: true, aspect: m.aspect }); }} disabled={!!busy}><Ico n="redo" />New version</button>}
         </div>
-        {latest && sizes(m.aspect, (z) => { say({ role: "user", text: `Make it ${z}` }); resizeDesign(m, z); })}
+        {latest && sizes(sizeAsk?.id === m.id ? sizeAsk.z : m.aspect, (z) => setSizeAsk(sizeAsk?.id === m.id && sizeAsk.z === z ? null : { id: m.id, z }))}
+        {latest && sizeAsk?.id === m.id && <div className="cm-sizeask">
+          <span>Make it {sizeAsk.z}:</span>
+          <button onClick={() => { const z = sizeAsk.z; setSizeAsk(null); say({ role: "user", text: `Make it ${z}, extend the background` }); resizeDesign(m, z); }} disabled={!!busy}><b>Extend background</b><small>Free · same ad, scene filled in</small></button>
+          <button onClick={() => { const z = sizeAsk.z; setSizeAsk(null); say({ role: "user", text: `Redesign the layout for ${z}` }); relayout(m, z); }} disabled={!!busy}><b>Redesign layout</b><small>Uses 1 image · elements re-arranged for {sizeAsk.z}</small></button>
+        </div>}
         {fix && (fix.id ? fix.id === m.id : latest) && <TextFix key={"fix" + m.id} img={m.img} swaps={fix.swaps} onCancel={() => setFix(null)} onApply={(out, words) => {
           const id = uid(); putImage(id, out); setFix(null);
           say({ id, role: "bot", kind: "design", img: out, aspect: m.aspect, copy: m.copy, ask: m.ask, engine: m.engine, text: `Changed the words to “${words}”. The picture stayed the same, and no credits were used.` });

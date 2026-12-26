@@ -74,9 +74,13 @@ export async function extendFrame(img: string, to: string, max = 512): Promise<s
   const a = await loadImg(img);
   const [W0, H0] = DIM[to] || DIM["1:1"], s = max / Math.max(W0, H0), W = Math.round(W0 * s), H = Math.round(H0 * s);
   const cv = document.createElement("canvas"); cv.width = W; cv.height = H; const cx = cv.getContext("2d")!;
-  const cover = Math.max(W / a.naturalWidth, H / a.naturalHeight);
-  cx.filter = "blur(18px)"; cx.drawImage(a, (W - a.naturalWidth * cover) / 2, (H - a.naturalHeight * cover) / 2, a.naturalWidth * cover, a.naturalHeight * cover); cx.filter = "none";
-  const p = placeIn(a, W, H); cx.drawImage(a, p.x, p.y, p.w, p.h);
+  const p = placeIn(a, W, H), aw = a.naturalWidth, ah = a.naturalHeight, e = 0.03;
+  // stand-in for the new area: the ad's own edge pixels stretched outward (so the AI continues real colours, not blur)
+  cx.filter = "blur(4px)";
+  if (p.y > 1) { cx.drawImage(a, 0, 0, aw, ah * e, p.x, 0, p.w, p.y + 2); cx.drawImage(a, 0, ah * (1 - e), aw, ah * e, p.x, p.y + p.h - 2, p.w, H - p.y - p.h + 2); }
+  if (p.x > 1) { cx.drawImage(a, 0, 0, aw * e, ah, 0, p.y, p.x + 2, p.h); cx.drawImage(a, aw * (1 - e), 0, aw * e, ah, p.x + p.w - 2, p.y, W - p.x - p.w + 2, p.h); }
+  cx.filter = "none";
+  cx.drawImage(a, p.x, p.y, p.w, p.h);
   return cv.toDataURL("image/jpeg", 0.9);
 }
 export async function extendCompose(ai: string, img: string, to: string): Promise<string> {
@@ -88,7 +92,7 @@ export async function extendCompose(ai: string, img: string, to: string): Promis
   // the original with soft edges only on the sides that were extended
   const o = document.createElement("canvas"); o.width = Math.round(p.w); o.height = Math.round(p.h); const ox = o.getContext("2d")!;
   ox.drawImage(a, 0, 0, o.width, o.height);
-  const f = Math.max(8, Math.round(Math.min(o.width, o.height) * 0.035)), sideX = p.x > 1, sideY = p.y > 1;
+  const f = Math.max(14, Math.round(Math.min(o.width, o.height) * 0.07)), sideX = p.x > 1, sideY = p.y > 1;
   ox.globalCompositeOperation = "destination-in";
   const m = document.createElement("canvas"); m.width = o.width; m.height = o.height; const mx = m.getContext("2d")!;
   mx.fillStyle = "#000"; mx.filter = `blur(${f / 2}px)`;

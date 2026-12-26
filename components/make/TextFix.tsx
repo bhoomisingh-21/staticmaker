@@ -81,11 +81,14 @@ function recolorBehind(cx: CanvasRenderingContext2D, W: number, H: number, bx: n
   const id = cx.getImageData(rx, ry, rw, rh), d = id.data;
   const at = (k: number) => [d[k * 4], d[k * 4 + 1], d[k * 4 + 2]];
   const tol = 46, isInk = (c: number[]) => dist(c, ink) < dist(c, bg) && dist(c, ink) < 90;
+  // darker or lighter shades of the shape's own colour (its 3D edge, shadow side) count as the shape too
+  const bl0 = lum(bg) || 1, bn = Math.hypot(bg[0], bg[1], bg[2]) || 1;
+  const shade = (c: number[]) => { const cn = Math.hypot(c[0], c[1], c[2]) || 1, cos = (c[0] * bg[0] + c[1] * bg[1] + c[2] * bg[2]) / (cn * bn), r = lum(c) / bl0; return cos > 0.985 && r > 0.5 && r < 1.3; };
   const m = new Uint8Array(rw * rh), q: number[] = [];
   // seeds: background-coloured pixels just around the words
   for (let y = Math.max(0, by - ry - 4); y < Math.min(rh, by - ry + bh + 4); y++) for (let x2 = Math.max(0, bx - rx - 4); x2 < Math.min(rw, bx - rx + bw + 4); x2++) { const k = y * rw + x2; if (dist(at(k), bg) < tol) { m[k] = 1; q.push(k); } }
   while (q.length) { const k = q.pop()!, x2 = k % rw, y = (k / rw) | 0;
-    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const xx = x2 + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= rw || yy >= rh) continue; const kk = yy * rw + xx; if (m[kk]) continue; const c = at(kk); const ink2 = isInk(c) && xx + rx > bx - lineH * .4 && xx + rx < bx + bw + lineH * .4 && yy + ry > by - lineH * .4 && yy + ry < by + bh + lineH * .4; if (dist(c, bg) < tol || ink2) { m[kk] = ink2 ? 2 : 1; q.push(kk); } } }
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const xx = x2 + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= rw || yy >= rh) continue; const kk = yy * rw + xx; if (m[kk]) continue; const c = at(kk); const ink2 = isInk(c) && xx + rx > bx - lineH * .4 && xx + rx < bx + bw + lineH * .4 && yy + ry > by - lineH * .4 && yy + ry < by + bh + lineH * .4; if (dist(c, bg) < tol || ink2 || (!isInk(c) && shade(c))) { m[kk] = ink2 ? 2 : 1; q.push(kk); } } }
   let n = 0; for (let k = 0; k < m.length; k++) if (m[k]) n++;
   const edgeTouch = [0, rw - 1].some((x2) => { for (let y = 0; y < rh; y++) if (m[y * rw + x2]) return true; return false; }) || [0, rh - 1].some((y) => { for (let x2 = 0; x2 < rw; x2++) if (m[y * rw + x2]) return true; return false; });
   if (n < rw * rh * 0.8 && !edgeTouch) {
@@ -95,7 +98,11 @@ function recolorBehind(cx: CanvasRenderingContext2D, W: number, H: number, bx: n
       d[k * 4] = Math.min(255, to[0] * r); d[k * 4 + 1] = Math.min(255, to[1] * r); d[k * 4 + 2] = Math.min(255, to[2] * r);
     }
     // soften the outline: half-blend pixels that touch the shape
-    for (let y = 1; y < rh - 1; y++) for (let x2 = 1; x2 < rw - 1; x2++) { const k = y * rw + x2; if (m[k]) continue; if (m[k - 1] === 1 || m[k + 1] === 1 || m[k - rw] === 1 || m[k + rw] === 1) { const c = at(k); if (dist(c, bg) < tol * 2) for (let ch = 0; ch < 3; ch++) d[k * 4 + ch] = (d[k * 4 + ch] + to[ch]) / 2; } }
+    for (let pass = 0; pass < 2; pass++) {
+      const near = new Uint8Array(m.length);
+      for (let y = 1; y < rh - 1; y++) for (let x2 = 1; x2 < rw - 1; x2++) { const k = y * rw + x2; if (!m[k] && (m[k - 1] || m[k + 1] || m[k - rw] || m[k + rw] || m[k - rw - 1] || m[k + rw + 1])) near[k] = 1; }
+      for (let k = 0; k < m.length; k++) { if (!near[k]) continue; const c = at(k), w = Math.max(0, Math.min(1, 1 - dist(c, bg) / (tol * 3))); if (w <= 0) continue; for (let ch = 0; ch < 3; ch++) d[k * 4 + ch] = d[k * 4 + ch] * (1 - w) + to[ch] * w; m[k] = 3; }
+    }
     cx.putImageData(id, rx, ry);
   } else {
     // no shape behind the words: add a pill
@@ -132,6 +139,9 @@ export async function swapText(src: string, b: Block, text: string, o: { font?: 
     const far = inside.filter((c) => dist(c, bg) > 80);
     ink = far.length > inside.length * 0.02 ? med(far) : lum(bg) > 140 ? [20, 20, 20] : [255, 255, 255];
   }
+  // words on a button / badge / price tag: the shape's colour is what's behind the letters inside the box
+  const onShape = b.on === "button" || ["cta", "price", "badge", "offer"].includes(b.role);
+  if (onShape) { const behind = inside.filter((c) => dist(c, ink!) > 90); if (behind.length > inside.length * 0.15) bg.splice(0, 3, ...med(behind)); }
   if (o.bg) {
     recolorBehind(cx, W, H, bx, by, bw, bh, lineH, bg, ink, hex(o.bg));
     // read the region again: the letters now sit on the new colour
@@ -175,12 +185,12 @@ export async function swapText(src: string, b: Block, text: string, o: { font?: 
     const total = cx.measureText(b.text.replace(/\s+/g, " ")).width || 100;
     size = Math.min(lineH * 1.45, Math.max(lineH * 0.75, (bw * b.lines * 0.97 / total) * 100));
   }
-  const room = bw * (b.on === "button" ? 1.06 : 1.2); // a button only has so much room
+  const room = bw * (onShape ? 1.06 : 1.2); // a button only has so much room
   const words = text.trim().split(/\s+/);
   let lines: string[] = [], s = size;
-  for (; s > size * 0.5; s *= 0.95) {
+  for (; s > size * (onShape ? 0.4 : 0.5); s *= 0.95) {
     cx.font = `${f.weight} ${s}px ${fam}`; lines = wrap(cx, words, room);
-    if (lines.length <= b.lines + (s < size * 0.8 ? 1 : 0) && lines.every((l) => cx.measureText(l).width <= room)) break;
+    if (lines.length <= b.lines + (!onShape && s < size * 0.8 ? 1 : 0) && lines.every((l) => cx.measureText(l).width <= room)) break;
   }
   cx.font = `${f.weight} ${s}px ${fam}`;
   cx.fillStyle = o.color || `rgb(${ink.map(Math.round).join(",")})`; cx.textBaseline = "middle";

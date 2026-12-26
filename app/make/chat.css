@@ -339,3 +339,11 @@
 html:has(.cm),body:has(.cm){margin:0;padding:0;overflow:hidden;background:#fff}
 html:has(.cm[data-theme=dark]),body:has(.cm[data-theme=dark]){background:#262624;color-scheme:dark}
 .cm-thread,.cm-list,.cm-page,.cm-search-l,.tf-layers{scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+/* size change on an AI ad: extend (free) or redesign */
+.cm-sizeask{display:flex;flex-wrap:wrap;align-items:stretch;gap:8px;animation:cmIn .2s ease-out both}
+.cm-sizeask>span{align-self:center;font-size:13px;color:var(--mute);margin-right:2px}
+.cm-sizeask button{display:flex;flex-direction:column;align-items:flex-start;gap:1px;border:1px solid var(--line);background:var(--card);border-radius:10px;padding:8px 12px;text-align:left}
+.cm-sizeask button:hover{border-color:var(--mute);background:var(--hover)}
+.cm-sizeask b{font-weight:500;font-size:13.5px;color:var(--ink)}
+.cm-sizeask small{font-size:12px;color:var(--mute)}
+.cm-sizeask button:disabled{opacity:.5}

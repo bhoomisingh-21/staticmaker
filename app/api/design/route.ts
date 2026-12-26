@@ -9,6 +9,7 @@ import { copyJsonStrict, geminiJsonStrict, hasCopywriter, hasGemini } from "@/li
 import { designCopyPrompt, designPrompt, type DesignIn } from "@/lib/templates/prompts";
 import { cleanLayout, cleanPlan, directorPrompt, directorSchema, type DesignCopy } from "@/lib/templates/director";
 import { guard, resolveImage } from "@/lib/maker/serverInputs";
+import { relayoutPrompt } from "@/lib/templates/relayout";
 
 export const runtime = "nodejs";
 export const maxDuration = 180;
@@ -34,7 +35,7 @@ function cleanCopy(c: Record<string, unknown>): DesignCopy {
 
 export async function POST(req: Request) {
   const b = await req.json().catch(() => ({}));
-  const step = b.step === "image" ? "image" : b.step === "plan" ? "plan" : "copy";
+  const step = b.step === "image" || b.step === "relayout" ? "image" : b.step === "plan" ? "plan" : "copy";
   const no = guard(req, step === "image" ? 1 : 0); if (no) return NextResponse.json({ error: no }, { status: 429 });
   const i = input(b);
 
@@ -64,6 +65,14 @@ export async function POST(req: Request) {
   if (!picked) return NextResponse.json({ error: "GPT Image only works for the emails in OPENAI_ALLOWED_EMAILS (Vercel → Settings → Environment Variables, Production). Check your sign-in email is listed exactly, then redeploy. Or pick a Free test engine." }, { status: 403 });
   const engine: Engine = picked;
   const aspect: Aspect = ["1:1", "4:5", "9:16"].includes(b.aspect) ? b.aspect : "1:1";
+  if (b.step === "relayout") { // the same ad, re-arranged for a new size (every word and the product kept)
+    const ad = await resolveImage(b.adImage);
+    if (!ad) return NextResponse.json({ error: "No ad to resize." }, { status: 400 });
+    try {
+      const out = await generate(engine, relayoutPrompt(aspect), [ad], aspect);
+      return NextResponse.json({ image: `data:${out.mime};base64,${out.b64}`, engine: out.engine, model: out.model });
+    } catch (e) { return NextResponse.json({ error: String((e as Error).message || e).slice(0, 240), engine }, { status: 502 }); }
+  }
   const product = await resolveImage(b.image);
   if (!product) return NextResponse.json({ error: "Add a product photo first." }, { status: 400 });
   const prevImg = b.edit ? await resolveImage(b.prevImage) : null;
