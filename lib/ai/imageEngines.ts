@@ -17,7 +17,7 @@ const O_BASE = () => process.env.OPENAI_API_BASE || "https://api.openai.com";
 const G_MODEL = () => process.env.GEMINI_IMAGE_MODEL || "gemini-nano-banana-3";
 const G_SIZE = () => (/^(1K|2K|4K)$/.test(process.env.GEMINI_IMAGE_SIZE || "") ? process.env.GEMINI_IMAGE_SIZE! : "2K");
 const O_MODEL = () => process.env.OPENAI_IMAGE_MODEL || "gpt-image-2.6-sunburst";
-const O_QUALITY = () => process.env.OPENAI_IMAGE_QUALITY || "high";
+const O_QUALITY = () => process.env.OPENAI_IMAGE_QUALITY || "medium"; // "high" costs about 4x more per image
 
 // Server-side (paid) engines. A free Gemini key can't make images, so Nano Banana on your own key
 // only appears once you turn it on with GEMINI_IMAGES=on (after enabling billing).

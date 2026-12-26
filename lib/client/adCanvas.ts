@@ -201,3 +201,39 @@ export async function applyTweak(src: string, o: { warm: number; bright: number;
   cx.putImageData(im, 0, 0);
   return cv.toDataURL("image/jpeg", 0.94);
 }
+
+// A new size by cropping around the product (box = [x, y, w, h] as 0-1 fractions). The photo isn't redrawn at all.
+// null when the product wouldn't fit inside the new shape (then the background is extended instead).
+export async function cropTo(img: string, to: string, box: number[] | null): Promise<string | null> {
+  const a = await loadImg(img);
+  const [W, H] = DIM[to] || DIM["1:1"], iw = a.naturalWidth, ih = a.naturalHeight;
+  const r = W / H; let cw = iw, ch = iw / r; if (ch > ih) { ch = ih; cw = ih * r; }
+  if (cw >= iw - 1 && ch >= ih - 1) return null; // nothing to crop
+  const bx = box ? box[0] * iw : iw * 0.3, by = box ? box[1] * ih : ih * 0.3, bw = box ? box[2] * iw : iw * 0.4, bh = box ? box[3] * ih : ih * 0.4;
+  const m = 0.03; // keep a little room around the product
+  if (bw * (1 + m * 2) > cw || bh * (1 + m * 2) > ch) return null;
+  const cxm = bx + bw / 2, cym = by + bh / 2;
+  const x = Math.max(0, Math.min(iw - cw, cxm - cw / 2)), y = Math.max(0, Math.min(ih - ch, cym - ch / 2));
+  const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+  const cx = cv.getContext("2d")!; cx.imageSmoothingQuality = "high";
+  cx.drawImage(a, x, y, cw, ch, 0, 0, W, H);
+  return cv.toDataURL("image/jpeg", 0.94);
+}
+
+// Did the AI really paint the new area, or just hand back the stand-in? (FLUX sometimes copies the stretched edges)
+export async function extendLooksReal(ai: string, frame: string, img: string, to: string): Promise<boolean> {
+  try {
+    const [b, f, a] = await Promise.all([loadImg(ai), loadImg(frame), loadImg(img)]);
+    const W = 96, H = Math.round(96 * (DIM[to] || DIM["1:1"])[1] / (DIM[to] || DIM["1:1"])[0]);
+    const grab = (im: HTMLImageElement) => { const c = document.createElement("canvas"); c.width = W; c.height = H; const x = c.getContext("2d", { willReadFrequently: true })!; x.drawImage(im, 0, 0, W, H); return x.getImageData(0, 0, W, H).data; };
+    const B = grab(b), F = grab(f), p = placeIn(a, W, H);
+    let diff = 0, n = 0;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      if (x >= p.x && x < p.x + p.w && y >= p.y && y < p.y + p.h) continue; // only the new area
+      const k = (y * W + x) * 4; diff += Math.abs(B[k] - F[k]) + Math.abs(B[k + 1] - F[k + 1]) + Math.abs(B[k + 2] - F[k + 2]); n++;
+    }
+    if (!n) return true;
+    // also: no hard seam where the new area meets the photo
+    return diff / n / 3 > 10;
+  } catch { return false; }
+}

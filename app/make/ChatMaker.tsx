@@ -13,12 +13,13 @@ import { dropImage, getImage, putImage } from "@/lib/client/imageStore";
 import { cleanPlan, directorPrompt, type DirectorPlan } from "@/lib/templates/director";
 import { fileToData, proxied, saveAs, shrink } from "@/lib/client/images";
 import { cutout } from "@/lib/client/cutout";
-import { applyTweak, lightTweak, cutFlatBg, extendCompose, extendFrame, logoLikeness, logoPosFrom, logoPosName, refit, stampLogo, type LogoPos } from "@/lib/client/adCanvas";
+import { applyTweak, lightTweak, cutFlatBg, cropTo, extendLooksReal, extendCompose, extendFrame, logoLikeness, logoPosFrom, logoPosName, refit, stampLogo, type LogoPos } from "@/lib/client/adCanvas";
 import TextFix, { type Swap } from "@/components/make/TextFix";
 import WaitBox from "@/components/make/WaitBox";
 import { puterJson, puterPhoto, puterReady } from "@/lib/client/puter";
 import { SHOT_PRESETS, cleanShotPlan, isPhotoAsk, localShotPlan, shotImagePrompt, shotPlanPrompt, type ShotPlan } from "@/lib/photo/shots";
-import type { Facts } from "@/lib/photo/recipes";
+import { matchRecipe, type Facts } from "@/lib/photo/recipes";
+import { SCENE_GROUPS, scenesFor, type Scene } from "@/lib/photo/scenes";
 import type { BrandKit, Product as KitProduct } from "@/lib/maker/brandParse";
 import type { PageProduct } from "@/lib/maker/productParse";
 import { deleteStudio, getStudio, listStudio, studioPieces, type OldChat } from "@/lib/client/studioHistory";
@@ -69,6 +70,7 @@ const COPY_REF = "📋 Copy this ad's layout", AS_PRODUCT = "📦 It's my produc
 const ANGLES = ["the problem it solves, with a bold question headline", "a gift or occasion angle, warm and emotional", "the offer and urgency, price-first"];
 const AS_LOGO = "🏷️ It's my logo";
 const UP_LOGO = "🏷️ Upload my logo";
+const PICK_SCENE = "🎬 Pick a scene";
 // Sizes from their words
 const PEOPLE_RE = /\b(girl|woman|women|lady|man|men|boy|model|person|people|wear(s|ing)?|worn|hands?|holding|bride)\b/i;
 const SIZE_WORDS = /\b(1:1|4:5|9:16|1x1|4x5|9x16|square|portrait|story|stories|reel|reels|vertical|tall)\b/i;
@@ -137,6 +139,9 @@ export default function ChatMaker() {
   const endRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const logoRef = useRef<HTMLInputElement>(null); // "upload the right logo"
+  const [scenesOpen, setScenesOpen] = useState(false);
+  const [scenePick, setScenePick] = useState<string[]>([]);
+  const [sceneGroup, setSceneGroup] = useState("For you");
   const logoAsked = useRef(false);
   const named = useRef<Record<string, boolean>>({}); // chats we've already asked a name for
   const threadRef = useRef<HTMLDivElement>(null);
@@ -653,7 +658,7 @@ export default function ChatMaker() {
     if (tp && !s.msgs.some((m) => m.role === "bot" && m.kind === "ad")) { up({ tplId: tp.id, mode: "template" }); writeCopy("", lang || s.lang, { tpl: tp, product: pr, brand: br, about, first: true }); return; }
     if (mode === "photo") { // listing photos: no ad goals, just the look
       if (pendingShot.current) { const ask = pendingShot.current; pendingShot.current = ""; shoot(ask, { fresh: true, imgs: pr.image ? [pr.image] : undefined }); return; }
-      say({ role: "bot", kind: "text", text: "Got your product. Say the look, like **“beige background, minimal props”**, or tap one:", chips: SHOT_PRESETS.slice(0, 5).map((p) => p.label) });
+      say({ role: "bot", kind: "text", text: "Got your product. Say the look, like **“beige background, minimal props”**, pick a ready-made scene, or tap one:", chips: [PICK_SCENE, ...SHOT_PRESETS.slice(0, 5).map((p) => p.label)] });
       return;
     }
     askGoal();
@@ -750,7 +755,7 @@ export default function ChatMaker() {
       up({ product: { ...s.product, image: ds[0], name: s.product.name || "" }, pics: ds.slice(1), images: [...ds, ...s.images] });
       const ask = text || pendingShot.current; pendingShot.current = "";
       if (ask && !looksLikeLink(ask)) { shoot(ask, { fresh: true, imgs: ds, logo }); return; }
-      say({ role: "bot", kind: "text", text: `Got ${ds.length > 1 ? `your ${ds.length} photos. I'll use them all together` : "it"}. Now say the look, like **“beige background, minimal props”**, or tap one:`, chips: SHOT_PRESETS.slice(0, 5).map((p) => p.label) });
+      say({ role: "bot", kind: "text", text: `Got ${ds.length > 1 ? `your ${ds.length} photos. I'll use them all together` : "it"}. Now say the look, like **“beige background, minimal props”**, pick a ready-made scene, or tap one:`, chips: [PICK_SCENE, ...SHOT_PRESETS.slice(0, 5).map((p) => p.label)] });
       return;
     }
     if (text) setInput(text); // other modes: the photo first, their words stay in the box for the next step
@@ -941,21 +946,46 @@ export default function ChatMaker() {
     setWaitZ(z); const th = say({ role: "bot", kind: "thinking", text: `Making it ${z}…` });
     try {
       const base = (m.raw && (await getImage(m.id + ":raw"))) || m.img;
-      let img = "", extended = false;
+      let img = "", extended = false, cropped = false;
+      // 1. crop around the product (free, the photo isn't redrawn, full quality)
       try {
-        const r = await fetch("/api/design/extend", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ image: await extendFrame(base, z), aspect: z }) });
+        const r = await fetch("/api/design/box", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ image: await shrink(base, 768, 0.85) }) });
         const j = await r.json().catch(() => ({}));
-        if (r.ok && j.image) { img = await extendCompose(j.image, base, z); extended = true; }
-      } catch { /* fall back below */ }
+        const c = await cropTo(base, z, j.box || null);
+        if (c) { img = c; cropped = true; }
+      } catch { /* next */ }
+      // 2. the product wouldn't fit: extend the background (free Cloudflare), only if it really painted it
+      if (!img) img = await extendFree(base, z).then((x) => { extended = !!x; return x; });
       if (!img) img = await refit(base, z);
       const id = uid(), raw = img;
       const at = s.showLogo ? s.logoAt : undefined;
       if (m.raw && at && s.brand.logo) { img = await stampLogo(raw, s.brand.logo, z, at, s.logoK || 1); putImage(id + ":raw", raw); }
       putImage(id, img); unsay(th);
-      say({ ...m, id, img, aspect: z, raw: !!(m.raw && at && s.brand.logo), text: extended ? `Here it is in ${z}, free. Same photo; only the background was extended. Want it reshot for ${z} instead? Say “reshoot it in ${z}”.` : `Here it is in ${z}, free. Want it reshot for ${z} instead? Say “reshoot it in ${z}”.` });
+      say({ ...m, id, img, aspect: z, raw: !!(m.raw && at && s.brand.logo), text: `Here it is in ${z}, free: ${cropped ? "the same photo, cropped around your product" : extended ? "the same photo with the background extended" : "the same photo on a matching background"}. Want it reshot for ${z} instead? Say “reshoot it in ${z}”.` });
     } catch { unsay(th); say({ role: "bot", kind: "text", tone: "bad", text: "Couldn't resize this one. Try again." }); }
     setBusy("");
   }
+  // The background continued to a new size by the free Cloudflare engine; "" if it failed or just copied the edges
+  async function extendFree(src: string, z: Size): Promise<string> {
+    try {
+      const frame = await extendFrame(src, z);
+      const r = await fetch("/api/design/extend", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ image: frame, aspect: z }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.image || !(await extendLooksReal(j.image, frame, src, z))) return "";
+      return await extendCompose(j.image, src, z);
+    } catch { return ""; }
+  }
+  // Ready-made scenes: each picked scene becomes one photo of their product, one after another
+  async function runScenes(list: Scene[]) {
+    setScenesOpen(false); setScenePick([]);
+    if (!list.length) return;
+    if (mode !== "photo") up({ mode: "photo" });
+    if (att.length) { send(list[0].ask); return; } // photos waiting in the box: they go with the first scene
+    if (!s.product.image) { say({ role: "bot", kind: "text", text: "Upload your product photo first (📎), then pick a scene." }); return; }
+    for (const sc of list) { say({ role: "user", text: `Scene: ${sc.name}` }); await shoot(sc.ask, { fresh: true }); }
+  }
+  // what kind of product this is, to show the scenes that suit it first
+  const sceneCat = (() => { const f = Object.values(facts.current).pop(); return f?.category || matchRecipe(`${s.product.name} ${s.about}`)?.id || ""; })();
   function shotBack() {
     const list = s.msgs.filter((m) => m.role === "bot" && m.kind === "shot") as Extract<Msg, { kind: "shot" }>[];
     const t = list[list.length - 2];
@@ -1033,11 +1063,7 @@ export default function ChatMaker() {
     try {
       // the free Cloudflare engine continues the background to the new shape; your ad itself is never redrawn
       let img = "", extended = false;
-      try {
-        const r = await fetch("/api/design/extend", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ image: await extendFrame(m.img, z), aspect: z }) });
-        const j = await r.json().catch(() => ({}));
-        if (r.ok && j.image) { img = await extendCompose(j.image, m.img, z); extended = true; }
-      } catch { /* fall back below */ }
+      img = await extendFree(m.img, z); extended = !!img;
       if (!img) img = await refit(m.img, z);
       unsay(th);
       const id = uid(); putImage(id, img); up({ size: z });
@@ -1253,6 +1279,7 @@ export default function ChatMaker() {
   function chip(c: string) {
     if (c === AS_LOGO) { useLogo(); return; }
     if (c === UP_LOGO) { logoRef.current?.click(); return; }
+    if (c === PICK_SCENE) { setScenesOpen(true); return; }
     if (c === "📸 Product photos (no words)") { say({ role: "user", text: "Product photos" }); setMode("photo"); return; }
     const pre = SHOT_PRESETS.find((p) => p.label === c);
     if (pre && att.length) { if (mode !== "photo") up({ mode: "photo" }); send(pre.ask); return; } // photos waiting: send them with this look
@@ -1486,10 +1513,10 @@ export default function ChatMaker() {
 
   addFilesRef.current = addFiles;
   const anyAd = s.msgs.some((m) => m.role === "bot" && (m.kind === "ad" || m.kind === "design"));
-  const suggestions = !hasProduct && mode === "photo" ? (att.length ? SHOT_PRESETS.map((p) => p.label) : ["📎 Upload a photo"])
+  const suggestions = !hasProduct && mode === "photo" ? (att.length ? [PICK_SCENE, ...SHOT_PRESETS.map((p) => p.label)] : ["📎 Upload a photo", PICK_SCENE])
     : !hasProduct
     ? ["Try an example: glowe.in/products/barrier-serum", "📎 Upload a photo", "🗂️ Browse formats"]
-    : mode === "photo" ? (lastShot ? ["Warmer light", "Add a marble surface", "Make the product bigger", "Pure white background", "Story size", "Download", ...SHOT_PRESETS.map((p) => p.label)] : SHOT_PRESETS.map((p) => p.label))
+    : mode === "photo" ? (lastShot ? [PICK_SCENE, "Warmer light", "Add a marble surface", "Make the product bigger", "Pure white background", "Story size", "Download", ...SHOT_PRESETS.map((p) => p.label)] : [PICK_SCENE, ...SHOT_PRESETS.map((p) => p.label)])
     : !anyAd ? []
     : mode === "design" ? ["Make the product bigger", "Center everything", "Show % OFF instead of price", "Make the headline funnier", "More contrast", "Story size", "Download"]
     : ["Make it Christmassy with quirky headlines", "Rewrite for working moms", "Another format", "Story size", "In Hinglish", "Photoshoot on a marble counter", "Download"];
@@ -1640,6 +1667,25 @@ export default function ChatMaker() {
             onDragOver={(e) => { if ([...e.dataTransfer.items].some((x) => x.kind === "file")) { e.preventDefault(); setDropOn(true); } }} onDragLeave={() => setDropOn(false)}
             onDrop={(e) => { e.preventDefault(); setDropOn(false); addFiles([...e.dataTransfer.files]); }}>
             {att.length > 0 && <div className="cm-att">{att.map((x, k) => <span key={k}><img src={x} alt="" /><button type="button" aria-label="Remove this photo" onClick={() => setAtt(att.filter((_, n) => n !== k))}>✕</button></span>)}</div>}
+            {scenesOpen && (() => {
+              const all = scenesFor(sceneCat), groups = [...(sceneCat ? ["For you"] : []), "All", ...SCENE_GROUPS];
+              const g = groups.includes(sceneGroup) ? sceneGroup : groups[0];
+              const list = g === "For you" ? all.filter((x) => x.fits.includes(sceneCat)).concat(all.filter((x) => !x.fits.length)) : g === "All" ? all : all.filter((x) => x.group === g);
+              const max = att.length ? 1 : 4;
+              const toggle = (id: string) => setScenePick((p) => p.includes(id) ? p.filter((x) => x !== id) : max === 1 ? [id] : p.length >= max ? p : [...p, id]);
+              const picked = scenePick.map((id) => all.find((x) => x.id === id)!).filter(Boolean);
+              return <div className="cm-view cm-scn-wrap" onClick={(e) => { if (e.target === e.currentTarget) setScenesOpen(false); }}>
+                <div className="cm-scn" role="dialog" aria-label="Pick a scene">
+                  <div className="cm-scn-h"><b>Pick a scene</b><span>Each scene is one photo of your product{max > 1 ? " · pick up to 4" : ""}</span><button type="button" className="cm-ib" onClick={() => setScenesOpen(false)} aria-label="Close">✕</button></div>
+                  <div className="cm-scn-tabs">{groups.map((x) => <button type="button" key={x} className={x === g ? "on" : ""} onClick={() => setSceneGroup(x)}>{x}</button>)}</div>
+                  <div className="cm-scn-grid">{list.map((x) => <button type="button" key={x.id} className={"cm-scn-c" + (scenePick.includes(x.id) ? " on" : "")} onClick={() => toggle(x.id)} style={{ background: x.tint }}>
+                    <img src={`/api/scenes/${x.id}`} alt="" loading="lazy" onError={(e) => { (e.target as HTMLImageElement).style.visibility = "hidden"; }} />
+                    <span>{x.name}</span>{scenePick.includes(x.id) && <i>{scenePick.indexOf(x.id) + 1}</i>}
+                  </button>)}</div>
+                  <div className="cm-scn-f"><small>{picked.length ? picked.map((x) => x.name).join(" · ") : "Tap a scene"}</small><button type="button" disabled={!picked.length || !!busy} onClick={() => runScenes(picked)}>{picked.length > 1 ? `Shoot ${picked.length} photos` : "Shoot this scene"}</button></div>
+                </div>
+              </div>;
+            })()}
             <input ref={logoRef} type="file" accept="image/png,image/svg+xml,image/webp,image/jpeg" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) logoFile(f); e.target.value = ""; }} />
             <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={(e) => { addFiles([...(e.target.files || [])]); e.target.value = ""; }} />
             <label className="sr" htmlFor="cm-input">Message</label>
@@ -1651,6 +1697,7 @@ export default function ChatMaker() {
                 {pop === "mode" && <div className="cm-menu up wide">{MODES.map(([k, l, d, ic]) => <button key={k} className="cm-opt" onClick={() => { setMode(k); setPop(""); }}><Ico n={ic} /><span><b>{l}</b><small>{d}</small></span>{mode === k && <Ico n="check" />}</button>)}</div>}
               </div>
               <span className="cm-grow" />
+              {mode === "photo" && <button type="button" className="cm-pk-b" onClick={() => setScenesOpen(true)} disabled={!!busy} title="Ready-made scenes"><Ico n="img" />Scenes</button>}
               {engList.length > 0 && <div className="cm-pk" data-pop>
                 <button type="button" className="cm-pk-b quiet" onClick={() => setPop(pop === "model" ? "" : "model")}>{engName(curEng)}<Ico n="chev" /></button>
                 {pop === "model" && <div className="cm-menu up wide right">{engList.map((en) => <button key={en} className="cm-opt" onClick={() => pickEng(en)}><span><b>{engName(en)}</b>{engDesc(en) && <small>{engDesc(en)}</small>}</span>{curEng === en && <Ico n="check" />}</button>)}</div>}
