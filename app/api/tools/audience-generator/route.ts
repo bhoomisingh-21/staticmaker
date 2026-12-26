@@ -23,7 +23,7 @@ Use Google Search: read reviews (Amazon.in, Nykaa, Flipkart, brand sites), Reddi
 
 Then describe 4 buyer segments that are REALLY different from each other: different reasons to buy, different moments, different budgets. Not the same person at two ages. Include at least one segment people usually miss (gifting, a business or bulk buyer, a parent buying for family, a switcher from a competitor or home remedy).
 For each:
-- name (2 to 4 words, vivid, e.g. "Monsoon frizz fighters"), emoji, who (age range, life stage, city tier, one line), size: "niche", "medium" or "broad"
+- name (2 to 4 words, vivid, e.g. "Monsoon frizz fighters"), who (age range, life stage, city tier, one line), size: "niche", "medium" or "broad"
 - why: one line on what you found that shows this group exists (e.g. "lots of Nykaa reviews mention postpartum hair fall")
 - pains (3 to 4), desires (3), moments (3 everyday moments when they need it), objections (3, in their words), words (4 short phrases in the buyers' own words, from reviews)
 - hangouts (4: kinds of creators, apps, communities), interests (5 Meta interest ideas to test, real interests that usually exist in Meta Ads Manager)
@@ -38,13 +38,13 @@ ${templates.map((t) => `${t.id}: ${t.name}`).join("\n")}
 ${RULES}
 
 Reply with ONLY this JSON:
-{"category":"","segments":[{"name":"","emoji":"","who":"","size":"medium","why":"","pains":[""],"desires":[""],"moments":[""],"objections":[""],"words":[""],"hangouts":[""],"interests":[""],"setup":{"age":"","gender":"","places":""},"angle":"","hook":"","format":""}],"avoid":[""],"competitors":[{"name":"","targets":""}]}`;
+{"category":"","segments":[{"name":"","who":"","size":"medium","why":"","pains":[""],"desires":[""],"moments":[""],"objections":[""],"words":[""],"hangouts":[""],"interests":[""],"setup":{"age":"","gender":"","places":""},"angle":"","hook":"","format":""}],"avoid":[""],"competitors":[{"name":"","targets":""}]}`;
     const r = await researchOrWrite<{ category?: string; segments?: Partial<Segment>[]; avoid?: string[]; competitors?: { name?: string; targets?: string }[] }>(prompt, 0.8);
     const segments: Segment[] = (r.data.segments || []).slice(0, 4).map((s) => ({
-      name: clip(s?.name, 50), emoji: clip(s?.emoji, 4) || "🎯", who: clip(s?.who, 200), size: pick(String(s?.size), ["niche", "medium", "broad"] as const, "medium"),
+      name: clip(s?.name, 50), who: clip(s?.who, 200), size: pick(String(s?.size), ["niche", "medium", "broad"] as const, "medium"),
       pains: list(s?.pains, 4), desires: list(s?.desires, 3), moments: list(s?.moments, 3), objections: list(s?.objections, 3), words: list(s?.words, 4, 100),
       hangouts: list(s?.hangouts, 4, 80), interests: list(s?.interests, 5, 50), angle: clip(s?.angle, 200), hook: clip(s?.hook, 140),
-      why: clip(s?.why, 220),
+      why: r.offline ? "" : clip(s?.why, 220), // "reviews say…" is only true if it searched
       setup: s?.setup ? { age: clip(s.setup.age, 20), gender: clip(s.setup.gender, 20), places: clip(s.setup.places, 60) } : undefined,
       format: templateById(clip(s?.format, 40))?.id, formatName: templateById(clip(s?.format, 40))?.name,
     })).filter((s) => s.name);

@@ -1,14 +1,15 @@
 // Every free tool, in the order the hub shows them. `live: false` shows as "coming soon".
-export type ToolInfo = { slug: string; name: string; emoji: string; blurb: string; color: string; live: boolean; ai?: boolean };
+export type ToolIcon = "hook" | "calc" | "angles" | "people" | "grid" | "map" | "plan" | "tag";
+export type ToolInfo = { slug: string; name: string; icon: ToolIcon; color: string; group: "research" | "numbers" | "plan"; blurb: string; live: boolean; ai?: boolean };
 
 export const TOOLS: ToolInfo[] = [
-  { slug: "hook-generator", name: "Ad hook generator", emoji: "🪝", blurb: "Researches your competitors on Google first, then writes hooks that say what they don't.", color: "#FFC2E2", live: true, ai: true },
-  { slug: "roas-calculator", name: "Break-even ROAS & budget", emoji: "🧮", blurb: "Your real break-even ROAS with COD and RTO, plus how much to spend on a new ad account.", color: "#E6FF8A", live: true },
-  { slug: "creative-machine", name: "Creative strategy machine", emoji: "🎰", blurb: "Product in, a full creative plan out: angles, hooks, primary text and headlines in the mood you pick.", color: "#FFE07A", live: true, ai: true },
-  { slug: "audience-generator", name: "Target audience generator", emoji: "🎯", blurb: "Who really buys products like yours, researched from reviews, Reddit and competitors.", color: "#CFEFFF", live: true, ai: true },
-  { slug: "moodboard", name: "Ad mood board generator", emoji: "🎨", blurb: "Your product link or photo in, 6 photoshoot mood boards of your real product out. 9 photos each.", color: "#FFD6C2", live: true },
-  { slug: "avatar-map", name: "Customer avatar mind map", emoji: "🧠", blurb: "Your ideal buyer mapped out: their day, fears, desires, objections and the words they use.", color: "#E4DCFF", live: true, ai: true },
-  { slug: "beginner-guide", name: "Ads guide for your niche", emoji: "🧭", blurb: "A step-by-step plan for your first Meta ads, written for your category in India.", color: "#D6F5E3", live: true, ai: true },
-  { slug: "discount-calculator", name: "Discount line maker", emoji: "🏷️", blurb: "Your MRP and sale price, turned into offer lines for your ad.", color: "#FFF1B8", live: true },
+  { slug: "roas-calculator", name: "Break-even ROAS & CAC", icon: "calc", color: "#D7FF3A", group: "numbers", blurb: "The ROAS and CAC you need to not lose money, with GST, COD and RTO counted.", live: true },
+  { slug: "discount-calculator", name: "Discount line maker", icon: "tag", color: "#FF8CC6", group: "numbers", blurb: "Your MRP and sale price, turned into offer lines that are actually true.", live: true },
+  { slug: "hook-generator", name: "Ad hook generator", icon: "hook", color: "#5CC8FF", group: "research", blurb: "Looks up your competitors first, then writes 12 hooks that say what they don't.", live: true, ai: true },
+  { slug: "creative-machine", name: "Creative strategy machine", icon: "angles", color: "#FFC21A", group: "research", blurb: "Three full ad angles: hooks, primary text, headlines and what the ad should show.", live: true, ai: true },
+  { slug: "audience-generator", name: "Target audience generator", icon: "people", color: "#7FE3AE", group: "research", blurb: "Four kinds of people who buy products like yours, with a Meta setup for each.", live: true, ai: true },
+  { slug: "avatar-map", name: "Customer avatar map", icon: "map", color: "#BBA6FF", group: "research", blurb: "Four buyers mapped out: their day, fears, objections and the words they use.", live: true, ai: true },
+  { slug: "moodboard", name: "Ad mood board generator", icon: "grid", color: "#FFB199", group: "plan", blurb: "Six photoshoot directions for your real product, nine photos each.", live: true },
+  { slug: "beginner-guide", name: "First month ads plan", icon: "plan", color: "#FF7A3D", group: "plan", blurb: "A week-by-week Meta ads plan for your category, budget and price.", live: true, ai: true },
 ];
 export const toolBySlug = (s: string) => TOOLS.find((t) => t.slug === s)!;

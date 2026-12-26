@@ -11,9 +11,8 @@ export const metadata: Metadata = {
 
 export default function Page() {
   return (
-    <ToolShell slug="hook-generator" title={<>Hooks that say what your <em>competitors don't.</em></>}
-      sub="burrow searches Google for your category first: competitor ads, reviews, Reddit threads. Then it writes 12 hooks from what it found."
-      badges={["Researched live on Google", "12 hooks, 7 styles", "English · Hinglish · हिंदी"]}>
+    <ToolShell slug="hook-generator" title={<>Hooks that say what your <em>competitors don’t.</em></>}
+      sub="burrow looks up your category on Google first: who sells it, what they promise, what buyers complain about. Then it writes 12 hooks." note="The first run is free without an account. After that, sign in and keep going for free.">
       <HookGenerator />
     </ToolShell>
   );

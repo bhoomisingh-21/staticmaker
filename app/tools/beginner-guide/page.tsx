@@ -8,7 +8,8 @@ export const metadata: Metadata = { title: "Meta ads guide for your niche · bur
 
 export default function Page() {
   return (
-    <ToolShell slug="beginner-guide" title={<>Your first month of <em>Meta ads</em>, planned.</>} sub="Tell it your category, budget and price. It researches what works for your niche in India right now, then writes a week-by-week plan in plain words." badges={["Researched for your niche", "Week-by-week plan", "Launch checklist"]}>
+    <ToolShell slug="beginner-guide" title={<>Your first month of <em>Meta ads</em>, planned.</>}
+      sub="Tell it your category, budget and price. You get a week-by-week plan in plain words." note="The first run is free without an account. After that, sign in and keep going for free.">
       <Guide />
     </ToolShell>
   );

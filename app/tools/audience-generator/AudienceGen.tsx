@@ -1,59 +1,46 @@
 "use client";
-// Target audience generator: researched buyer segments, one tab per segment.
+// Target audience generator: buyer segments, one tab per segment.
 import Link from "next/link";
 import { useState } from "react";
-import { Copy, Gate, Seg, Sources, Steps, useToolRun } from "@/components/tools/kit";
+import { Copy, Gate, NotResearched, Seg, Sources, Steps, WhatYouGet, useDraft, useToolRun } from "@/components/tools/kit";
 import type { AudienceResult, Segment } from "@/lib/tools/types";
 
 const WHERE = [{ id: "own site", label: "My website" }, { id: "Amazon / Flipkart", label: "Marketplaces" }, { id: "website and marketplaces", label: "Both" }];
-const SIZE: Record<string, string> = { niche: "Niche · small but keen", medium: "Medium", broad: "Broad · lots of people" };
-const TINTS = ["#FFC2E2", "#CFEFFF", "#E6FF8A", "#FFE07A"];
+const SIZE: Record<string, string> = { niche: "Small but keen", medium: "Medium", broad: "Lots of people" };
 
 export default function AudienceGen() {
-  const [product, setProduct] = useState("");
-  const [price, setPrice] = useState("");
-  const [where, setWhere] = useState("own site");
-  const [notes, setNotes] = useState("");
+  const { v: f, set, setAll } = useDraft("audience", { product: "", price: "", where: "own site", notes: "" });
   const [tab, setTab] = useState(0);
-  const steps = ["Searching Google for products like yours", "Reading Amazon, Nykaa and Flipkart reviews", "Reading Reddit and Quora threads", "Checking who competitors' ads speak to", "Grouping buyers into segments", "Picking Meta interests to test"];
+  const steps = ["Searching Google for products like yours", "Looking for reviews and discussions", "Checking who competitors speak to", "Grouping buyers", "Picking Meta interests to test"];
   const t = useToolRun<AudienceResult>("audience-generator", steps);
+  const can = f.product.trim().length >= 3, r = t.res;
 
   return (
     <div className="hg">
-      <form className="tl-panel hg-form" onSubmit={(e) => { e.preventDefault(); setTab(0); if (product.trim().length >= 3) t.run({ product, price, where, notes }); }}>
-        <label className="tl-f"><span>What are you selling?</span><textarea rows={3} maxLength={400} value={product} onChange={(e) => setProduct(e.target.value)} placeholder="e.g. Sulphate-free onion hair oil for hair fall, 200 ml" /></label>
-        <label className="tl-f"><span>Price <small>optional</small></span><input value={price} onChange={(e) => setPrice(e.target.value)} placeholder="e.g. ₹499" /></label>
-        <div className="tl-f"><span>Where do you sell?</span><Seg value={where} set={setWhere} items={WHERE} /></div>
-        <label className="tl-f"><span>Anything else? <small>optional</small></span><input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="e.g. our buyers are mostly women 25–35" /></label>
-        <button className="tl-btn wide" type="submit" disabled={t.busy || product.trim().length < 3}>{t.busy ? "Researching…" : "🎯 Find my buyers"}</button>
-        <button type="button" className="tl-ghost" onClick={() => { setProduct("Sulphate-free onion hair oil for hair fall, 200 ml"); setPrice("₹499"); }}>Fill in an example</button>
+      <form className="tl-panel hg-form" onSubmit={(e) => { e.preventDefault(); if (can) { setTab(0); t.run(f); } }}>
+        <label className="tl-f"><span>What are you selling?</span><textarea rows={3} maxLength={400} value={f.product} onChange={(e) => set("product", e.target.value)} placeholder="e.g. Sulphate-free onion hair oil for hair fall, 200 ml" /></label>
+        <label className="tl-f"><span>Price <small>optional</small></span><input value={f.price} maxLength={60} onChange={(e) => set("price", e.target.value)} placeholder="e.g. ₹499" /></label>
+        <div className="tl-f"><span>Where do you sell?</span><Seg label="Where do you sell?" value={f.where} set={(x) => set("where", x)} items={WHERE} /></div>
+        <label className="tl-f"><span>Anything else? <small>optional</small></span><input value={f.notes} maxLength={200} onChange={(e) => set("notes", e.target.value)} placeholder="e.g. our buyers are mostly women 25–35" /></label>
+        <button className="tl-btn wide" type="submit" disabled={t.busy || !can}>{t.busy ? "Working…" : "Find my buyers"}</button>
+        <button type="button" className="tl-ghost" onClick={() => setAll((o) => ({ ...o, product: "Sulphate-free onion hair oil for hair fall, 200 ml", price: "₹499" }))}>Fill in an example</button>
       </form>
 
       <section className="hg-out" id="tool-out" aria-live="polite">
         {t.busy && <Steps steps={steps} step={t.step} />}
         {t.needSignin && <Gate slug="audience-generator" />}
         {t.err && <p className="tl-err" role="alert">{t.err}</p>}
-        {!t.busy && !t.res && !t.needSignin && !t.err && (
-          <div className="tl-panel hg-empty">
-            <p className="tl-hand">what you get</p>
-            <ol className="hg-how">
-              <li><b>4 different buyer segments,</b> including one most brands miss, with why each one exists.</li>
-              <li><b>Their pains, moments and objections,</b> plus the exact words they use in reviews.</li>
-              <li><b>A Meta setup for each:</b> age, gender, places and interests, plus the angle, a hook and the ad format that suits them.</li>
-            </ol>
-          </div>
-        )}
-        {t.res && (
+        {!t.busy && !r && !t.needSignin && !t.err && <WhatYouGet items={[["4 kinds of buyers", "Different reasons to buy, including one group most brands miss."], ["How they think", "What bothers them, when they need it, why they'd say no."], ["A Meta setup for each", "Age, gender, places and interests to test, plus an angle and a hook."]]} />}
+        {r && (
           <>
-            <div className="au-tabs" role="tablist">
-              {t.res.segments.map((s, i) => <button key={s.name} role="tab" aria-selected={tab === i} className={tab === i ? "on" : ""} style={{ ["--c" as string]: TINTS[i % 4] }} onClick={() => setTab(i)}><i>{s.emoji}</i><span><b>{s.name}</b><small>{SIZE[s.size]}</small></span></button>)}
+            <NotResearched offline={r.offline} />
+            <Tabs items={r.segments.map((s) => [s.name, SIZE[s.size]])} at={tab} set={setTab} />
+            {r.segments[tab] && <Card s={r.segments[tab]} offline={r.offline} />}
+            <div className="cols pair">
+              {!!r.avoid.length && <div className="tl-panel fd"><h2>Not worth your money</h2><ul>{r.avoid.map((x) => <li key={x}>{x}</li>)}</ul></div>}
+              {!!r.competitors.length && <div className="tl-panel fd"><h2>Who competitors target</h2><dl className="kv one">{r.competitors.map((c) => <div key={c.name}><dt>{c.name}</dt><dd>{c.targets}</dd></div>)}</dl></div>}
             </div>
-            {t.res.segments[tab] && <Seg1 s={t.res.segments[tab]} tint={TINTS[tab % 4]} />}
-            <div className="au-foot">
-              {!!t.res.avoid.length && <div className="tl-panel"><h3>🚫 Don't waste money on</h3><ul className="au-ul">{t.res.avoid.map((x) => <li key={x}>{x}</li>)}</ul></div>}
-              {!!t.res.competitors.length && <div className="tl-panel"><h3>👀 Who competitors target</h3><ul className="au-ul">{t.res.competitors.map((c) => <li key={c.name}><b>{c.name}:</b> {c.targets}</li>)}</ul></div>}
-            </div>
-            <Sources sources={t.res.sources} searches={t.res.searches} offline={t.res.offline} />
+            <Sources sources={r.sources} searches={r.searches} />
           </>
         )}
       </section>
@@ -61,28 +48,34 @@ export default function AudienceGen() {
   );
 }
 
-function Seg1({ s, tint }: { s: Segment; tint: string }) {
-  const box = (title: string, items: string[], cls = "") => items.length ? <div className={"au-box " + cls}><h4>{title}</h4><ul>{items.map((x) => <li key={x}>{x}</li>)}</ul></div> : null;
+export function Tabs({ items, at, set }: { items: string[][]; at: number; set: (i: number) => void }) {
+  return <div className="tb" role="group" aria-label="Buyers">{items.map(([a, b], i) => <button key={i} aria-pressed={at === i} onClick={() => set(i)}><b>{a}</b><small>{b}</small></button>)}</div>;
+}
+
+function Card({ s, offline }: { s: Segment; offline?: boolean }) {
+  const box = (title: string, items: string[]) => (items.length ? <div><h3>{title}</h3><ul>{items.map((x) => <li key={x}>{x}</li>)}</ul></div> : null);
   return (
-    <article className="tl-panel au-seg">
-      <header className="au-head" style={{ background: tint }}>
-        <span className="au-emoji">{s.emoji}</span>
-        <div><h3>{s.name}</h3><p>{s.who}</p>{s.why && <p className="au-why">🔎 {s.why}</p>}</div>
-      </header>
-      {s.setup && (s.setup.age || s.setup.places) && <div className="au-setup"><b>Meta setup to start with</b><span>👥 {s.setup.age || "18-65+"}</span><span>⚧ {s.setup.gender || "All"}</span><span>📍 {s.setup.places || "All India"}</span></div>}
-      <div className="au-grid">
-        {box("😣 Pains", s.pains)}
-        {box("🌈 What they want", s.desires)}
-        {box("⏰ Moments they need it", s.moments)}
-        {box("🙅 Why they'd say no", s.objections)}
+    <article className="tl-panel fd">
+      <h2>{s.name}</h2>
+      <p>{s.who}</p>
+      {s.why && <p className="tl-fine">Why this group: {s.why}</p>}
+      {s.angle && <p className="fd-gap"><b>The angle that wins them</b>{s.angle}</p>}
+      {s.hook && <div className="hook"><p>“{s.hook}”</p><Copy text={s.hook} /><Link className="tl-link" href={`/make?${s.format ? `t=${s.format}&` : ""}hook=${encodeURIComponent(s.hook)}`}>{s.formatName ? `Make it as “${s.formatName.replace(/[“”"]/g, "")}”` : "Make the ad"} →</Link></div>}
+      <h3>Meta setup to start with</h3>
+      <dl className="kv">
+        <div><dt>Age</dt><dd>{s.setup?.age || "18–65+"}</dd></div>
+        <div><dt>Gender</dt><dd>{s.setup?.gender || "All"}</dd></div>
+        <div><dt>Places</dt><dd>{s.setup?.places || "All India"}</dd></div>
+        {!!s.interests.length && <div><dt>Interests</dt><dd>{s.interests.join(", ")}<small>Check each one exists in Ads Manager. On a new account, broad targeting often does better.</small></dd></div>}
+      </dl>
+      <div className="cols">
+        {box("What bothers them", s.pains)}
+        {box("What they want", s.desires)}
+        {box("When they need it", s.moments)}
+        {box("Why they'd say no", s.objections)}
+        {box(offline ? "How they might put it" : "How they put it", s.words.map((w) => `“${w.replace(/^["“”]+|["“”]+$/g, "")}”`))}
+        {box("Where to find them", s.hangouts)}
       </div>
-      {!!s.words.length && <div className="au-words"><h4>💬 In their own words</h4><div>{s.words.map((w) => <q key={w}>{w}</q>)}</div></div>}
-      <div className="au-grid two">
-        {box("📱 Where they hang out", s.hangouts)}
-        {!!s.interests.length && <div className="au-box"><h4>🎯 Meta interests to test</h4><div className="au-chips">{s.interests.map((x) => <span key={x}>{x}</span>)}</div><small>Check each one exists in Ads Manager. With a new account, broad targeting often beats interests.</small></div>}
-      </div>
-      <div className="hg-gap"><b>The angle that wins them</b><p>{s.angle}</p></div>
-      {s.hook && <div className="au-hook"><span>“{s.hook}”</span><Copy text={s.hook} /><Link href={s.format ? `/make?t=${s.format}` : `/make?hook=${encodeURIComponent(s.hook)}`}>{s.formatName ? `Make it as a “${s.formatName.replace(/[“”"]/g, "")}” →` : "Make an ad →"}</Link></div>}
     </article>
   );
 }

@@ -4,29 +4,31 @@ import BackButton from "@/components/site/BackButton";
 import type { ReactNode } from "react";
 import { SiteFooter, SiteNav } from "@/components/site/SiteChrome";
 import { TOOLS, toolBySlug } from "@/lib/tools/list";
+import { Scene } from "./Bunny";
 
-type Props = { slug: string; title: ReactNode; sub: ReactNode; badges?: string[]; children: ReactNode };
+type Props = { slug: string; title: ReactNode; sub: ReactNode; note?: string; children: ReactNode };
 
-export default function ToolShell({ slug, title, sub, badges = [], children }: Props) {
+export default function ToolShell({ slug, title, sub, note, children }: Props) {
   const t = toolBySlug(slug);
-  const more = TOOLS.filter((x) => x.slug !== slug).sort((a, b) => Number(b.live) - Number(a.live)).slice(0, 4);
+  // the same kind of tool first, then the rest
+  const more = TOOLS.filter((x) => x.live && x.slug !== slug).sort((a, b) => Number(b.group === t.group) - Number(a.group === t.group)).slice(0, 3);
   return (
-    <div className="tl">
+    <div className="tl" style={{ ["--c" as string]: t.color }}>
       <SiteNav active="tools" />
-      <main className="tl-wrap">
-        <div className="back-row tl-crumb"><BackButton fallback="/tools" /><nav aria-label="Breadcrumb" style={{ display: "flex", gap: 8 }}><Link href="/tools">Free tools</Link><span>/</span>{t.name}</nav></div>
+      <div className="band"><div className="tl-wrap band-in"><div>
+        <div className="tl-crumb"><BackButton fallback="/tools" /><nav aria-label="Breadcrumb"><Link href="/tools">Free tools</Link><span aria-hidden="true">/</span><span>{t.name}</span></nav></div>
         <header className="tl-head">
-          <span className="tl-emoji" style={{ background: t.color }} aria-hidden="true">{t.emoji}</span>
-          <div>
-            <h1>{title}</h1>
-            <p>{sub}</p>
-            {!!badges.length && <ul className="tl-badges">{badges.map((b) => <li key={b}>{b}</li>)}</ul>}
-          </div>
-        </header>
+          <h1>{title}</h1>
+          <p>{sub}</p>
+          {note && <p className="tl-fine">{note}</p>}
+        </header></div>
+        <Scene act={t.icon} />
+      </div></div>
+      <main className="tl-wrap tl-body">
         {children}
         <section className="tl-more">
           <h2>More free tools</h2>
-          <div className="tl-cards">{more.map((x) => <ToolCard key={x.slug} slug={x.slug} />)}</div>
+          <div className="tc-g three">{more.map((x) => <ToolCard key={x.slug} slug={x.slug} />)}</div>
         </section>
       </main>
       <SiteFooter />
@@ -34,20 +36,9 @@ export default function ToolShell({ slug, title, sub, badges = [], children }: P
   );
 }
 
-export function ToolCard({ slug, big }: { slug: string; big?: boolean }) {
+export function ToolCard({ slug }: { slug: string }) {
   const t = toolBySlug(slug);
-  const inner = (
-    <>
-      <span className="tc-emoji" style={{ background: t.color }} aria-hidden="true">{t.emoji}</span>
-      <b>{t.name}</b>
-      <span className="tc-blurb">{t.blurb}</span>
-      <span className="tc-foot">
-        {t.live ? <><i className="tc-free">Free</i>{t.ai && <i className="tc-ai">researches live</i>}</> : <i className="tc-soon">Coming soon</i>}
-        {t.live && <span className="tc-go">Open →</span>}
-      </span>
-    </>
-  );
-  return t.live
-    ? <Link href={`/tools/${t.slug}`} className={"tc" + (big ? " big" : "")} style={{ ["--c" as string]: t.color }}>{inner}</Link>
-    : <div className="tc soon" style={{ ["--c" as string]: t.color }} aria-disabled="true">{inner}</div>;
+  const inner = <><span className="tc-t"><b>{t.name}</b><span>{t.live ? t.blurb : "Coming soon"}</span></span><Scene act={t.icon} /></>;
+  const p = { className: "tc", style: { ["--c" as string]: t.color } };
+  return t.live ? <Link href={`/tools/${t.slug}`} {...p}>{inner}</Link> : <div {...p} aria-disabled="true">{inner}</div>;
 }

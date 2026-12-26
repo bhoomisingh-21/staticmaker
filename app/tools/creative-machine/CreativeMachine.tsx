@@ -2,65 +2,51 @@
 // Creative strategy machine: product (and photo) + a mood → 3 full angles, one per funnel stage.
 import Link from "next/link";
 import { useState } from "react";
-import { Copy, Gate, ImageDrop, LANGS, Seg, Sources, Steps, useToolRun } from "@/components/tools/kit";
+import { Copy, Gate, ImageDrop, LANGS, NotResearched, Seg, Sources, Steps, WhatYouGet, useDraft, useToolRun } from "@/components/tools/kit";
 import { CM_MOODS, type CmAngle, type CmResult } from "@/lib/tools/types";
 
-const STAGE: Record<string, { label: string; color: string }> = {
-  tofu: { label: "TOFU · strangers", color: "#FF8CC6" },
-  mofu: { label: "MOFU · considering", color: "#FFC21A" },
-  bofu: { label: "BOFU · ready to buy", color: "#D7FF3A" },
-};
+const STAGE: Record<string, string> = { tofu: "For strangers (TOFU)", mofu: "For people comparing (MOFU)", bofu: "For people ready to buy (BOFU)" };
 
 export default function CreativeMachine() {
-  const [product, setProduct] = useState("");
+  const { v: f, set } = useDraft("creative", { product: "", mood: "quirky", audience: "", offer: "", lang: "en" });
   const [photo, setPhoto] = useState("");
-  const [mood, setMood] = useState<string>("quirky");
-  const [audience, setAudience] = useState("");
-  const [offer, setOffer] = useState("");
-  const [lang, setLang] = useState("en");
-  const steps = ["Looking at your product", "Searching Google for your competitors", "Finding the gap nobody fills", `Writing 3 ${CM_MOODS.find((m) => m.id === mood)?.label.toLowerCase()} angles`, "Writing hooks, primary text and headlines", "Matching each angle to a format"];
+  const mood = CM_MOODS.find((m) => m.id === f.mood) || CM_MOODS[0];
+  const steps = ["Looking at your product", "Searching Google for your competitors", "Finding the gap", "Writing 3 angles", "Writing primary text and headlines", "Matching each angle to a format"];
   const t = useToolRun<CmResult>("creative-machine", steps);
-  const can = product.trim().length >= 3 || !!photo;
+  const can = f.product.trim().length >= 3 || !!photo;
 
   return (
     <div className="hg">
-      <form className="tl-panel hg-form" onSubmit={(e) => { e.preventDefault(); if (can) t.run({ product, photo, mood, audience, offer, lang }); }}>
+      <form className="tl-panel hg-form" onSubmit={(e) => { e.preventDefault(); if (can) t.run({ ...f, photo }); }}>
         <label className="tl-f"><span>What are you selling?</span>
-          <textarea rows={3} maxLength={400} value={product} onChange={(e) => setProduct(e.target.value)} placeholder="e.g. Cherry Pop: fizzy cherry soda, no added sugar, ₹60 a can" />
+          <textarea rows={3} maxLength={400} value={f.product} onChange={(e) => set("product", e.target.value)} placeholder="e.g. Cherry Pop: fizzy cherry soda, no added sugar, ₹60 a can" />
         </label>
-        <ImageDrop value={photo} onChange={setPhoto} label="Product photo (optional)" hint="It looks at your packaging and colours too" />
+        <ImageDrop value={photo} onChange={setPhoto} label="Product photo (optional)" hint="So it can see your packaging" />
         <div className="tl-f"><span>Mood</span>
-          <div className="cm-moods">{CM_MOODS.map((m) => <button type="button" key={m.id} className={mood === m.id ? "on" : ""} onClick={() => setMood(m.id)}><i>{m.emoji}</i><b>{m.label}</b><small>{m.line}</small></button>)}</div>
+          <div className="tl-chips">{CM_MOODS.map((m) => <button type="button" key={m.id} aria-pressed={f.mood === m.id} onClick={() => set("mood", m.id)}>{m.label}</button>)}</div>
+          <small className="hint">{mood.line}</small>
         </div>
-        <label className="tl-f"><span>Who is it for? <small>optional</small></span><input value={audience} onChange={(e) => setAudience(e.target.value)} placeholder="e.g. college students, young office workers" /></label>
-        <label className="tl-f"><span>Price or offer <small>optional</small></span><input value={offer} onChange={(e) => setOffer(e.target.value)} placeholder="e.g. Pack of 6 for ₹299" /></label>
-        <div className="tl-f"><span>Language</span><Seg value={lang} set={setLang} items={LANGS} /></div>
-        <button className="tl-btn wide" type="submit" disabled={t.busy || !can}>{t.busy ? "Spinning…" : "🎰 Pull the lever"}</button>
+        <label className="tl-f"><span>Who is it for? <small>optional</small></span><input value={f.audience} maxLength={200} onChange={(e) => set("audience", e.target.value)} placeholder="e.g. young office workers" /></label>
+        <label className="tl-f"><span>Price or offer <small>optional</small></span><input value={f.offer} maxLength={120} onChange={(e) => set("offer", e.target.value)} placeholder="e.g. Pack of 6 for ₹299" /></label>
+        <div className="tl-f"><span>Language</span><Seg label="Language" value={f.lang} set={(x) => set("lang", x)} items={LANGS} /></div>
+        <button className="tl-btn wide" type="submit" disabled={t.busy || !can}>{t.busy ? "Working…" : "Write 3 angles"}</button>
       </form>
 
       <section className="hg-out" id="tool-out" aria-live="polite">
-        {t.busy && <><div className="cm-reels" aria-hidden="true">{[0, 1, 2].map((i) => <div key={i} className="cm-reel"><div style={{ animationDelay: `${i * -0.2}s` }}>{["🪝", "💥", "🎯", "😱", "✨", "🤪", "🛒", "🪝"].map((e, j) => <span key={j}>{e}</span>)}</div></div>)}</div><Steps steps={steps} step={t.step} /></>}
+        {t.busy && <Steps steps={steps} step={t.step} />}
         {t.needSignin && <Gate slug="creative-machine" />}
         {t.err && <p className="tl-err" role="alert">{t.err}</p>}
-        {!t.busy && !t.res && !t.needSignin && !t.err && (
-          <div className="tl-panel hg-empty">
-            <p className="tl-hand">what you get</p>
-            <ol className="hg-how">
-              <li><b>3 angles,</b> one for strangers, one for people comparing, one for people ready to buy.</li>
-              <li><b>For each:</b> 3 hooks, short and long primary text, 3 headlines, a description and a CTA.</li>
-              <li><b>What the ad shows,</b> and the burrow format to make it in one click.</li>
-            </ol>
-          </div>
-        )}
+        {!t.busy && !t.res && !t.needSignin && !t.err && <WhatYouGet items={[["3 angles", "One for each stage: strangers, people comparing, people ready to buy."], ["All the words", "3 hooks, short and long primary text, 3 headlines, a description and a button for each."], ["The picture", "What the ad should show, and the burrow format to make it with."]]} />}
         {t.res && (
           <>
-            <div className="tl-panel hg-found">
-              <p className="tl-hand">what we found</p>
-              {t.res.understood && <p className="cm-und">{t.res.understood}</p>}
-              {!!t.res.competitors.length && <ul className="hg-comp">{t.res.competitors.map((c) => <li key={c.name}><b>{c.name}</b><span>{c.angle}</span></li>)}</ul>}
-              {t.res.gap && <div className="hg-gap"><b>Your gap</b><p>{t.res.gap}</p></div>}
+            <NotResearched offline={t.res.offline} />
+            <div className="tl-panel fd">
+              <h2>{t.res.offline ? "Starting point" : "What it found"}</h2>
+              {t.res.understood && <p>{t.res.understood}</p>}
+              {t.res.gap && <p className="fd-gap"><b>Your gap</b>{t.res.gap}</p>}
+              {!!t.res.competitors.length && <dl className="kv">{t.res.competitors.map((c) => <div key={c.name}><dt>{c.name}</dt><dd>{c.angle}</dd></div>)}</dl>}
             </div>
-            <div className="cm-angles">{t.res.angles.map((a, i) => <Angle key={a.name + i} a={a} n={i + 1} />)}</div>
+            {t.res.angles.map((a, i) => <Angle key={a.name + i} a={a} n={i + 1} />)}
             <Sources sources={t.res.sources} searches={t.res.searches} />
           </>
         )}
@@ -70,24 +56,23 @@ export default function CreativeMachine() {
 }
 
 function Angle({ a, n }: { a: CmAngle; n: number }) {
-  const [long, setLong] = useState(false);
-  const all = [`ANGLE ${n}: ${a.name}`, a.insight, "", "Hooks:", ...a.hooks.map((h) => "- " + h), "", "Primary text:", a.primaryLong || a.primaryShort, "", "Headlines:", ...a.headlines.map((h) => "- " + h), "", `Description: ${a.description}`, `CTA: ${a.cta}`, "", `Visual: ${a.visual}`].join("\n");
+  const [long, setLong] = useState(!a.primaryShort);
+  const text = long ? a.primaryLong : a.primaryShort;
+  const all = [`ANGLE ${n}: ${a.name}`, a.insight, "", "Hooks:", ...a.hooks.map((h) => "- " + h), "", "Primary text (short):", a.primaryShort, "", "Primary text (long):", a.primaryLong, "", "Headlines:", ...a.headlines.map((h) => "- " + h), "", `Description: ${a.description}`, `Button: ${a.cta}`, "", `Visual: ${a.visual}`].join("\n");
   return (
-    <article className="tl-panel cm-angle">
-      <header className="cm-ah">
-        <span className="cm-n">{n}</span>
-        <div><span className="hg-chip" style={{ background: STAGE[a.stage].color }}>{STAGE[a.stage].label}</span><h3>{a.name}</h3><p>{a.insight}</p></div>
-        <Copy text={all} label="Copy all" />
-      </header>
-      <div className="cm-sec"><h4>Hooks</h4><ul className="cm-list">{a.hooks.map((h) => <li key={h}><span>{h}</span><Copy text={h} /></li>)}</ul></div>
-      <div className="cm-sec">
-        <h4>Primary text <span className="tl-seg sm"><button type="button" className={!long ? "on" : ""} onClick={() => setLong(false)}>Short</button><button type="button" className={long ? "on" : ""} onClick={() => setLong(true)}>Long</button></span></h4>
-        <div className="cm-primary"><p>{long ? a.primaryLong : a.primaryShort}</p><Copy text={long ? a.primaryLong : a.primaryShort} /></div>
-      </div>
-      <div className="cm-sec"><h4>Headlines</h4><div className="cm-heads">{a.headlines.map((h) => <span key={h}>{h}<Copy text={h} label="⧉" className="kc tiny" /></span>)}</div></div>
-      <div className="cm-row"><div><h4>Description</h4><p>{a.description}</p></div><div><h4>Button</h4><p className="cm-cta">{a.cta}</p></div></div>
-      <div className="cm-visual"><h4>🎨 What the ad shows</h4><p>{a.visual}</p></div>
-      {a.format && <Link className="cm-make" href={`/make?t=${a.format}&hook=${encodeURIComponent(a.hooks[0] || "")}`}>Make it as “{a.formatName}” in burrow →</Link>}
+    <article className="tl-panel an">
+      <header><div><span>{STAGE[a.stage]}</span><h2>{a.name}</h2><p>{a.insight}</p></div><Copy text={all} label="Copy angle" /></header>
+      <h3>Hooks</h3><ul className="ls">{a.hooks.map((h) => <li key={h}><span>{h}</span><Copy text={h} /></li>)}</ul>
+      {(a.primaryShort || a.primaryLong) && <>
+        <h3>Primary text {a.primaryShort && a.primaryLong && <Seg label="Length" value={long ? "l" : "s"} set={(x) => setLong(x === "l")} items={[{ id: "s", label: "Short" }, { id: "l", label: "Long" }]} />}</h3>
+        <div className="an-p"><p>{text}</p><Copy text={text} /></div></>}
+      {!!a.headlines.length && <><h3>Headlines</h3><ul className="ls">{a.headlines.map((h) => <li key={h}><span>{h}</span><Copy text={h} /></li>)}</ul></>}
+      <dl className="kv">
+        {a.description && <div><dt>Description</dt><dd>{a.description}</dd></div>}
+        <div><dt>Button</dt><dd>{a.cta}</dd></div>
+        {a.visual && <div><dt>What the ad shows</dt><dd>{a.visual}</dd></div>}
+      </dl>
+      {a.format && <Link className="tl-link" href={`/make?t=${a.format}&hook=${encodeURIComponent(a.hooks[0] || "")}`}>Make it as “{a.formatName.replace(/[“”"]/g, "")}” →</Link>}
     </article>
   );
 }

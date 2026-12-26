@@ -8,7 +8,8 @@ export const metadata: Metadata = { title: "Customer avatar mind map · burrow",
 
 export default function Page() {
   return (
-    <ToolShell slug="avatar-map" title={<>Meet the people <em>you're selling to.</em></>} sub="Built from real reviews and Reddit threads: 4 different kinds of buyers for your product (including the ones you didn't think of), each mapped into 8 branches with ad hooks." badges={["Researched live on Google", "8 branches + hooks", "Download as an image"]}>
+    <ToolShell slug="avatar-map" title={<>Meet the people <em>you’re selling to.</em></>}
+      sub="Four different buyers for your product, including ones you may not have thought of. Each is mapped out with hooks you can use." note="The first run is free without an account. After that, sign in and keep going for free.">
       <AvatarMap />
     </ToolShell>
   );

@@ -1,0 +1,56 @@
+/* Burrow's kitchen: everything the bunny does on the free tools */
+.sc{display:block;width:100%;height:auto;overflow:visible}
+.sc g,.sc path,.sc circle{transform-box:fill-box}
+.b-body .ears{transform-box:view-box;transform-origin:80px 95px;animation:bEars 6s ease-in-out infinite}
+.b-body .eyes{transform-origin:50% 50%;animation:bBlink 4s infinite}
+@keyframes bEars{0%,58%,82%,100%{transform:none}64%{transform:rotate(-7deg)}70%{transform:rotate(5deg)}76%{transform:rotate(-3deg)}}
+@keyframes bBlink{0%,92%,100%{transform:none}95%{transform:scaleY(.1)}}
+.b-pop{animation:bPop .9s cubic-bezier(.3,1.45,.5,1) both}
+@keyframes bPop{from{transform:translateY(230px)}}
+.b-toss{animation:bToss 1.8s cubic-bezier(.3,0,.7,1) infinite}
+@keyframes bToss{0%,12%,100%{transform:translateY(12px);animation-timing-function:cubic-bezier(.1,.6,.4,1)}55%{transform:translateY(-104px);animation-timing-function:cubic-bezier(.6,0,.9,.4)}}
+.b-flip{transform-origin:50% 50%;animation:bFlip .45s linear infinite}
+@keyframes bFlip{50%{transform:scaleX(.12)}}
+.b-swing{transform-origin:50% 0;animation:bSwing 2.4s ease-in-out infinite alternate}
+@keyframes bSwing{from{transform:rotate(-13deg)}to{transform:rotate(13deg)}}
+.b-rod{transform-origin:0 100%;animation:bRod 3.2s ease-in-out infinite}
+@keyframes bRod{0%,60%,100%{transform:none}72%{transform:rotate(-9deg)}80%{transform:rotate(3deg)}}
+.b-jug,.b-unjug{animation:bJug 4.5s linear infinite}
+.sc .b-jug{transform-box:view-box;transform-origin:0 0}.b-unjug{transform-origin:50% 50%;animation-direction:reverse}
+@keyframes bJug{to{transform:rotate(360deg)}}
+.b-up{animation:bUp .75s ease-in-out infinite alternate}.b-up.two{animation-delay:-.75s}
+@keyframes bUp{to{transform:translateY(-12px)}}
+.b-scan{transform-origin:50% 100%;animation:bScan 5s ease-in-out infinite}
+@keyframes bScan{0%,20%,100%{transform:rotate(-7deg)}45%,75%{transform:rotate(7deg)}}
+.b-look{animation:bLook 4.5s ease-in-out infinite}
+@keyframes bLook{0%,55%,100%{transform:none}70%,85%{transform:translate(6px,5px) rotate(4deg)}}
+.b-flash{transform-origin:50% 50%;animation:bFlash 3s infinite}
+@keyframes bFlash{0%,68%,86%,100%{transform:scale(0);opacity:0}72%{transform:scale(1.7);opacity:1}80%{transform:scale(2.1) rotate(20deg);opacity:0}}
+.b-tick{stroke-dasharray:1;animation:bTick 4.4s infinite both}
+@keyframes bTick{0%{stroke-dashoffset:1}10%,85%{stroke-dashoffset:0;opacity:1}95%,100%{stroke-dashoffset:0;opacity:0}}
+.b-fl{transform-origin:50% 100%;animation:bFl .38s ease-in-out infinite alternate}
+@keyframes bFl{from{transform:scale(.8,.72)}to{transform:scale(1.08,1.25)}}
+.b-glow{animation:bGlow 1.4s ease-in-out infinite alternate}
+@keyframes bGlow{from{opacity:.65}}
+.b-st{animation:bSt 3.3s ease-out infinite;opacity:0}
+@keyframes bSt{0%{transform:translateY(14px);opacity:0}35%{opacity:.55}100%{transform:translateY(-34px);opacity:0}}
+.b-pan{transform-origin:100% 60%;animation:bPan 2.2s infinite}
+@keyframes bPan{0%,22%,78%,100%{transform:none}8%{transform:rotate(3deg)}15%{transform:translateY(-10px) rotate(-5deg)}70%{transform:translateY(3px)}}
+.b-hop{animation:bHop 2.2s infinite}
+@keyframes bHop{0%,12%,72%,100%{transform:none;animation-timing-function:cubic-bezier(.15,.6,.4,1)}42%{transform:translateY(-112px);animation-timing-function:cubic-bezier(.6,0,.85,.4)}}
+.b-spin{transform-origin:50% 50%;animation:bSpin 2.2s infinite}
+@keyframes bSpin{0%,12%{transform:none}72%,100%{transform:rotate(360deg)}}
+.b-ladle{transform-origin:0 100%;animation:bLadle 1.5s ease-in-out infinite alternate}
+@keyframes bLadle{from{transform:translateX(-34px) rotate(-7deg)}to{transform:translateX(8px) rotate(5deg)}}
+.b-drop{animation:bDrop 1.1s cubic-bezier(.5,0,.8,.5) both}
+@keyframes bDrop{0%{transform:translateY(-140px) rotate(-60deg);opacity:0}15%{opacity:1}80%{transform:translateY(24px) rotate(40deg);opacity:1}100%{transform:translateY(46px) rotate(60deg);opacity:0}}
+.b-bub{transform-origin:50% 100%;animation:bBub 1.2s ease-in-out infinite alternate}
+@keyframes bBub{from{transform:scale(.4)}to{transform:scale(1.15)}}
+.md-y{transition:transform .55s cubic-bezier(.3,1.4,.5,1)}
+.md.ok .md-y{transform:translateY(46px)}
+.md.hiding .md-y{transform:translateY(112px)}
+.md.happy .md-hop{animation:mdHop 1.1s infinite}
+@keyframes mdHop{0%,55%,100%{transform:none;animation-timing-function:cubic-bezier(.2,.6,.4,1)}26%{transform:translateY(-16px);animation-timing-function:cubic-bezier(.6,0,.8,.4)}}
+.md.hiding .md-hop{animation:mdShiver .16s linear infinite alternate}
+@keyframes mdShiver{from{transform:translateX(-1.2px)}to{transform:translateX(1.2px)}}
+@media (prefers-reduced-motion:reduce){.sc *{animation:none!important;transition:none!important}.b-flash{opacity:0}.b-st{opacity:.4}.b-drop{opacity:0}}

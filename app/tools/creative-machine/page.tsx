@@ -8,7 +8,8 @@ export const metadata: Metadata = { title: "Creative strategy machine for Meta a
 
 export default function Page() {
   return (
-    <ToolShell slug="creative-machine" title={<>Product in. <em>A whole creative plan out.</em></>} sub="Pick a mood. It researches your competitors, then writes three angles (one per funnel stage) with hooks, primary text, headlines and what the ad should show." badges={["Researched live on Google", "3 angles, every field", "7 moods"]}>
+    <ToolShell slug="creative-machine" title={<>Product in. <em>Three ad angles out.</em></>}
+      sub="One angle for strangers, one for people comparing, one for people ready to buy. Each comes with hooks, text, headlines and what the ad should show." note="The first run is free without an account. After that, sign in and keep going for free.">
       <CreativeMachine />
     </ToolShell>
   );

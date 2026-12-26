@@ -8,7 +8,8 @@ export const metadata: Metadata = { title: "Ad mood board generator · burrow", 
 
 export default function Page() {
   return (
-    <ToolShell slug="moodboard" title={<>Your product. <em>Six photoshoots.</em></>} sub="Paste your product link or upload a photo. You get 6 mood boards of your real product, each a 3×3 grid of nine photos in one lighting and styling direction. Pick a look before you shoot or brief an ad." badges={["Your real product", "9 photos per board", "2 boards free, no sign-up"]}>
+    <ToolShell slug="moodboard" title={<>Your product. <em>Six photoshoots.</em></>}
+      sub="See your real product in six looks, nine photos each, before you book a shoot or brief an ad." note="The first 2 boards are free without an account. Sign in to see all 6, still free.">
       <Moodboard />
     </ToolShell>
   );

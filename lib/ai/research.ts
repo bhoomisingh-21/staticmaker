@@ -23,12 +23,14 @@ export async function geminiResearch<T>(prompt: string, temperature = 0.8, image
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new Error("The free AI tools need GEMINI_API_KEY in Vercel (aistudio.google.com/apikey).");
   let last = "";
+  const began = Date.now();
+  let unsearched: Researched<T> | null = null; // the model sometimes answers without searching at all
   for (const model of MODELS) {
     for (let attempt = 0; attempt < 2; attempt++) {
       const r = await fetch(`${process.env.GEMINI_API_BASE || "https://generativelanguage.googleapis.com"}/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-        body: JSON.stringify({ contents: [{ role: "user", parts: [...images.map((im) => ({ inline_data: { mime_type: im.mime, data: im.b64 } })), { text: prompt }] }], tools: [{ google_search: {} }], generationConfig: { temperature } }),
+        body: JSON.stringify({ contents: [{ role: "user", parts: [...images.map((im) => ({ inline_data: { mime_type: im.mime, data: im.b64 } })), { text: unsearched ? "You MUST run google_search at least 3 times before you answer.\n\n" + prompt : prompt }] }], tools: [{ google_search: {} }], generationConfig: { temperature } }),
       }).catch(() => null);
       if (!r) { last = "network"; break; }
       if (r.ok) {
@@ -40,7 +42,10 @@ export async function geminiResearch<T>(prompt: string, temperature = 0.8, image
           const seen = new Set<string>();
           const sources = (c?.groundingMetadata?.groundingChunks || []).map((g) => ({ title: g.web?.title || "", url: g.web?.uri || "" }))
             .filter((s) => s.url && !seen.has(s.title + s.url) && seen.add(s.title + s.url)).slice(0, 12);
-          return { data, sources, searches: (c?.groundingMetadata?.webSearchQueries || []).slice(0, 8) };
+          const out = { data, sources, searches: (c?.groundingMetadata?.webSearchQueries || []).slice(0, 8) };
+          if (sources.length || out.searches.length) return out;
+          if (unsearched || Date.now() - began > 30_000) return unsearched || out; // asked twice, or no time left
+          unsearched = out; continue;
         } catch { last = "empty"; continue; }
       }
       const body = await r.text().catch(() => "");
@@ -52,6 +57,7 @@ export async function geminiResearch<T>(prompt: string, temperature = 0.8, image
       break;
     }
   }
+  if (unsearched) return unsearched;
   throw new Error(last === "429" ? "Lots of people are using this right now. Try again in a minute." : "The research didn't come back. Please try again.");
 }
 
@@ -62,13 +68,16 @@ export type Answer<T> = Researched<T> & { offline?: boolean };
 export async function researchOrWrite<T>(prompt: string, temperature = 0.8, images: { mime: string; b64: string }[] = []): Promise<Answer<T>> {
   let why: Error | null = null;
   if (process.env.GEMINI_API_KEY) {
-    try { return await researchOnce<T>(prompt, temperature, images); } catch (e) { why = e as Error; }
+    try {
+      const r = await researchOnce<T>(prompt, temperature, images);
+      return r.sources.length || r.searches.length ? r : { ...r, offline: true }; // no search ran, so never call it researched
+    } catch (e) { why = e as Error; }
   }
   const { copyJsonStrict, hasCopywriter } = await import("./text");
   if (!hasCopywriter() || images.length) throw why || new Error("The free AI tools need GEMINI_API_KEY (or Cloudflare keys) in Vercel.");
   const plain = prompt.replace(/Use Google Search[^\n]*\n?/gi, "")
     + "\n\nNOTE: web search is not available right now. Answer from what you know about this kind of product in India. Don't name specific sources, reviews or numbers you can't be sure of.";
-  const data = await copyJsonStrict<T>(plain, { type: "OBJECT" }, temperature);
+  const data = await copyJsonStrict<T>(plain, { type: "OBJECT" }, temperature, 7000);
   return { data, sources: [], searches: [], offline: true };
 }
 // One grounded try that only retries a little, so the fallback kicks in fast

@@ -3,6 +3,7 @@ import type { NextRequest } from "next/server";
 import { researchOrWrite } from "@/lib/ai/research";
 import { RULES, clip, list, pick, runTool } from "@/lib/tools/common";
 import type { GuideResult, GuideWeek } from "@/lib/tools/types";
+import { fitWeeks } from "@/lib/tools/budget";
 import { templates } from "@/lib/templates";
 
 export const dynamic = "force-dynamic";
@@ -50,6 +51,7 @@ Reply with ONLY this JSON:
       kill: list(d.kill, 3, 200), scale: list(d.scale, 3, 200), mistakes: list(d.mistakes, 4, 200), compliance: list(d.compliance, 4, 200), checklist: list(d.checklist, 8, 140),
       sources: r.sources, searches: r.searches, offline: r.offline,
     };
+    fitWeeks(out.weeks.map((w) => w.budget), budget).forEach((b, i) => { out.weeks[i].budget = b; });
     if (!out.weeks.length) throw new Error("The research didn't come back. Please try again.");
     return out;
   });

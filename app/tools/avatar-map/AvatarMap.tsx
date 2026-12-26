@@ -1,47 +1,45 @@
 "use client";
-// Customer avatar mind map: the avatar in the middle, 8 researched branches around it, hooks inside each branch.
+// Customer avatar map: the buyer in the middle, 8 branches around them, hooks inside each branch.
 import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Copy, Gate, LANGS, Seg, Sources, Steps, downloadPng, useToolRun } from "@/components/tools/kit";
+import { Copy, Gate, LANGS, NotResearched, Seg, Sources, Steps, WhatYouGet, downloadPng, useDraft, useToolRun } from "@/components/tools/kit";
+import Icon from "@/components/tools/Icon";
+import { Tabs } from "../audience-generator/AudienceGen";
 import { AV_BRANCHES, type AvatarOne, type AvatarResult } from "@/lib/tools/types";
 
-const TINTS = ["#FFE07A", "#CFEFFF", "#FFC2E2", "#D6F5E3"];
-
 export default function AvatarMap() {
-  const [product, setProduct] = useState("");
-  const [audience, setAudience] = useState("");
-  const [price, setPrice] = useState("");
-  const [lang, setLang] = useState("en");
-  const [saving, setSaving] = useState(false);
+  const { v: f, set, setAll } = useDraft("avatar", { product: "", audience: "", price: "", lang: "en" });
+  const [saving, setSaving] = useState(""); // "" | "busy" | an error
   const [pick, setPick] = useState(0);
-  const steps = ["Searching Google for products like yours", "Reading reviews and Reddit threads", "Finding 4 different kinds of buyers", "Building each customer's day", "Mapping fears, goals and objections", "Collecting the words they use", "Writing hooks for every branch"];
+  const steps = ["Searching Google for products like yours", "Looking for reviews and discussions", "Finding 4 different buyers", "Mapping fears, goals and objections", "Collecting the words they use", "Writing hooks for every branch"];
   const t = useToolRun<AvatarResult>("avatar-map", steps);
   const map = useRef<HTMLDivElement>(null);
+  const can = f.product.trim().length >= 3, a = t.res?.avatars[pick];
 
   return (
     <div className="av-page">
-      <form className="tl-panel av-form" onSubmit={(e) => { e.preventDefault(); setPick(0); if (product.trim().length >= 3) t.run({ product, audience, price, lang }); }}>
-        <label className="tl-f"><span>What are you selling?</span><input value={product} maxLength={400} onChange={(e) => setProduct(e.target.value)} placeholder="e.g. Ergonomic office chair for long WFH days" /></label>
-        <label className="tl-f"><span>Who do you think buys it? <small>optional</small></span><input value={audience} onChange={(e) => setAudience(e.target.value)} placeholder="e.g. software engineers, 25–35" /></label>
-        <label className="tl-f"><span>Price <small>optional</small></span><input value={price} onChange={(e) => setPrice(e.target.value)} placeholder="e.g. ₹12,999" /></label>
-        <div className="tl-f"><span>Hooks in</span><Seg value={lang} set={setLang} items={LANGS} /></div>
-        <button className="tl-btn" type="submit" disabled={t.busy || product.trim().length < 3}>{t.busy ? "Researching…" : "🧠 Map my customer"}</button>
+      <form className="tl-panel av-form" onSubmit={(e) => { e.preventDefault(); if (can) { setPick(0); t.run(f); } }}>
+        <label className="tl-f"><span>What are you selling?</span><input value={f.product} maxLength={400} onChange={(e) => set("product", e.target.value)} placeholder="e.g. Ergonomic office chair for WFH" /></label>
+        <label className="tl-f"><span>Who do you think buys it? <small>optional</small></span><input value={f.audience} maxLength={200} onChange={(e) => set("audience", e.target.value)} placeholder="e.g. software engineers, 25–35" /></label>
+        <label className="tl-f"><span>Price <small>optional</small></span><input value={f.price} maxLength={60} onChange={(e) => set("price", e.target.value)} placeholder="e.g. ₹12,999" /></label>
+        <div className="tl-f"><span>Hooks in</span><Seg label="Hooks in" value={f.lang} set={(x) => set("lang", x)} items={LANGS} /></div>
+        <div className="av-go"><button className="tl-btn" type="submit" disabled={t.busy || !can}>{t.busy ? "Working…" : "Map my buyers"}</button>
+          <button type="button" className="tl-ghost" onClick={() => setAll((o) => ({ ...o, product: "Ergonomic office chair for long WFH days", audience: "software engineers, 25–35", price: "₹12,999" }))}>Fill in an example</button></div>
       </form>
 
-      <section id="tool-out" aria-live="polite">
+      <section className="hg-out" id="tool-out" aria-live="polite">
         {t.busy && <Steps steps={steps} step={t.step} />}
         {t.needSignin && <Gate slug="avatar-map" />}
         {t.err && <p className="tl-err" role="alert">{t.err}</p>}
-        {!t.busy && !t.res && !t.needSignin && !t.err && <Preview />}
-        {t.res && (
+        {!t.busy && !t.res && !t.needSignin && !t.err && <WhatYouGet items={[["4 buyers", "The one you named, plus three others who buy it for a different reason."], ["8 branches each", AV_BRANCHES.map((b) => b.title.toLowerCase()).join(", ") + "."], ["Hooks and an image", "Two ad hooks per branch, and each map downloads as a picture for your team."]]} />}
+        {t.res && a && (
           <>
-            <div className="au-tabs av-tabs" role="tablist">
-              {t.res.avatars.map((x, i) => <button key={i} role="tab" aria-selected={pick === i} className={pick === i ? "on" : ""} style={{ ["--c" as string]: TINTS[i % 4] }} onClick={() => setPick(i)}><i>{x.avatar.emoji}</i><span><b>{x.kind}</b><small>{x.avatar.name}, {x.avatar.age}</small></span></button>)}
-            </div>
-            {t.res.avatars[pick]?.why && <p className="av-why">🔎 {t.res.avatars[pick].why}</p>}
-            <div className="mb-bar"><p className="tl-hand">tap a branch for hooks</p><button className="tl-btn" disabled={saving} onClick={async () => { setSaving(true); try { await downloadPng(map.current, `burrow-customer-${pick + 1}.png`); } finally { setSaving(false); } }}>{saving ? "Saving…" : "⬇ Download this map"}</button></div>
-            {t.res.avatars[pick] && <MindMap key={pick} r={t.res.avatars[pick]} innerRef={map} />}
-            <Sources sources={t.res.sources} searches={t.res.searches} offline={t.res.offline} />
+            <NotResearched offline={t.res.offline} />
+            <Tabs items={t.res.avatars.map((x) => [x.kind, `${x.avatar.name}, ${x.avatar.age}`])} at={pick} set={setPick} />
+            <div className="av-bar"><p>{a.why}</p><button type="button" className="tl-btn alt" disabled={saving === "busy"} onClick={async () => { setSaving("busy"); try { await downloadPng(map.current, `burrow-buyer-${pick + 1}.png`); setSaving(""); } catch { setSaving("Couldn't save the image. Take a screenshot instead."); } }}><Icon name="down" size={18} />{saving === "busy" ? "Saving…" : "Download map"}</button></div>
+            {saving && saving !== "busy" && <p className="tl-err" role="alert">{saving}</p>}
+            <MindMap key={pick} r={a} innerRef={map} />
+            <Sources sources={t.res.sources} searches={t.res.searches} />
           </>
         )}
       </section>
@@ -54,57 +52,42 @@ function MindMap({ r, innerRef }: { r: AvatarOne; innerRef: React.RefObject<HTML
   const [lines, setLines] = useState<string[]>([]);
   const center = useRef<HTMLDivElement>(null);
   const nodes = useRef<Record<string, HTMLElement | null>>({});
-  // Curved lines from the avatar to each branch, redrawn when the layout changes
+  // Curved lines from the buyer to each branch, redrawn when the layout changes
   const draw = useCallback(() => {
     const box = innerRef.current?.getBoundingClientRect(), c = center.current?.getBoundingClientRect();
-    if (!box || !c || innerWidth < 900) return setLines([]);
+    if (!box || !c || innerWidth <= 1060) return setLines([]);
     const cx = c.left + c.width / 2 - box.left, cy = c.top + c.height / 2 - box.top;
     setLines(AV_BRANCHES.map((b) => {
       const n = nodes.current[b.id]?.getBoundingClientRect(); if (!n) return "";
       const x = Math.min(Math.max(cx, n.left - box.left), n.right - box.left), y = Math.min(Math.max(cy, n.top - box.top), n.bottom - box.top);
-      const mx = (cx + x) / 2, my = (cy + y) / 2;
-      return `M${cx},${cy} Q${mx + (y - cy) * 0.12},${my - (x - cx) * 0.12} ${x},${y}`;
+      return `M${cx},${cy} L${x},${y}`;
     }));
   }, [innerRef]);
   useLayoutEffect(() => { draw(); }, [draw, open]);
-  useEffect(() => { addEventListener("resize", draw); return () => removeEventListener("resize", draw); }, [draw]);
+  useEffect(() => { const ro = new ResizeObserver(draw); if (innerRef.current) ro.observe(innerRef.current); return () => ro.disconnect(); }, [draw, innerRef]);
   const a = r.avatar;
   return (
     <div className="av-map" ref={innerRef}>
-      <svg className="av-lines" aria-hidden="true">{lines.map((d, i) => d && <path key={i} d={d} style={{ stroke: AV_BRANCHES[i].color }} />)}</svg>
+      <svg className="av-lines" aria-hidden="true">{lines.map((d, i) => d && <path key={i} d={d} fill="none" stroke="#C9C0B8" strokeWidth={1.5} />)}</svg>
       <div className="av-center" ref={center}>
-        <span className="av-face">{a.emoji}</span>
-        <h3>{a.name}, {a.age}</h3>
-        <p className="av-meta">{a.job} · {a.city}</p>
-        <p className="av-line">{a.line}</p>
-        <q>{a.quote}</q>
+        <h2>{a.name}{a.age && `, ${a.age}`}</h2>
+        <p className="av-meta">{[a.job, a.city].filter(Boolean).join(" · ")}</p>
+        <p>{a.line}</p>
+        {a.quote && <q>{a.quote.replace(/^["“”]+|["“”]+$/g, "")}</q>}
       </div>
       {AV_BRANCHES.map((b, i) => {
         const br = r.branches[b.id];
         if (!br?.items.length) return null;
+        const on = open === b.id;
         return (
-          <div key={b.id} className={"av-node n" + i + (open === b.id ? " open" : "")} ref={(el) => { nodes.current[b.id] = el; }} style={{ ["--c" as string]: b.color }}>
-            <button className="av-nh" onClick={() => setOpen(open === b.id ? null : b.id)} aria-expanded={open === b.id}><i>{b.emoji}</i>{b.title}<span>{open === b.id ? "−" : "+"}</span></button>
+          <div key={b.id} className={"av-node n" + i} ref={(el) => { nodes.current[b.id] = el; }}>
+            <h3>{b.title}</h3>
             <ul>{br.items.map((x) => <li key={x}>{x}</li>)}</ul>
-            {open === b.id && !!br.hooks.length && (
-              <div className="av-hooks"><b>Hooks from this branch</b>{br.hooks.map((h) => <div key={h}><span>“{h}”</span><Copy text={h} label="⧉" className="kc tiny" /><Link href={`/make?hook=${encodeURIComponent(h)}`}>→</Link></div>)}</div>
-            )}
+            {!!br.hooks.length && <button type="button" className="av-t" onClick={() => setOpen(on ? null : b.id)} aria-expanded={on}>{on ? "Hide hooks" : `Show ${br.hooks.length} hook${br.hooks.length > 1 ? "s" : ""}`}<Icon name={on ? "minus" : "plus"} size={16} /></button>}
+            {on && <div className="av-hooks">{br.hooks.map((h) => <div key={h}><p>“{h}”</p><Copy text={h} /><Link className="tl-link" href={`/make?hook=${encodeURIComponent(h)}`}>Make the ad →</Link></div>)}</div>}
           </div>
         );
       })}
-    </div>
-  );
-}
-
-function Preview() {
-  return (
-    <div className="tl-panel av-preview">
-      <p className="tl-hand">what you get</p>
-      <div className="av-ghost" aria-hidden="true">
-        <span className="c">🙂</span>
-        {AV_BRANCHES.map((b, i) => <span key={b.id} className={"g" + i} style={{ background: b.color }}>{b.emoji} {b.title}</span>)}
-      </div>
-      <p>Four different kinds of buyers for your product (not just the one you thought of), each built from real reviews: their day, what they want, what scares them, why they'd say no, where they scroll, the words they use, what makes them buy and who they trust. Every branch comes with ad hooks.</p>
     </div>
   );
 }

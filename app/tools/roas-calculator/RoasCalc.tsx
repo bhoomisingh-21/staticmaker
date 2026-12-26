@@ -1,155 +1,126 @@
 "use client";
-// Break-even ROAS for Indian D2C: includes COD share, RTO (returned COD orders), payment and COD fees.
-// Meta counts a purchase when the order is placed, so ROAS here is "order value ÷ ad spend", like Ads Manager shows.
-// Budget rules of thumb: Meta needs about 50 results per ad set in 7 days to finish learning;
-// a creative usually needs 2–3× your break-even CPA in spend before you judge it.
-import { useMemo, useState } from "react";
+// Break-even ROAS & CAC for Indian D2C: GST, COD share, RTO, payment and COD fees (maths in lib/tools/roas.ts).
+// ROAS and CAC are two views of the same thing (CAC = price ÷ ROAS), so typing one updates the other.
+import { Mood } from "@/components/tools/Bunny";
+import { Copy, Num, useDraft } from "@/components/tools/kit";
+import { inr } from "@/lib/tools/discount";
+import { ROAS_START, atRoas, roasCalc, type RoasInput } from "@/lib/tools/roas";
 
-const inr = (n: number) => (n < 0 ? "−" : "") + "₹" + Math.abs(Math.round(n)).toLocaleString("en-IN");
-const x2 = (n: number) => (Math.round(n * 100) / 100).toFixed(2);
-
-type F = { price: number; cogs: number; pack: number; ship: number; gw: number; cod: number; codFee: number; rto: number; rtoCost: number; other: number; margin: number; creatives: number; days: number; roas: number; budget: number };
-const START: F = { price: 999, cogs: 250, pack: 30, ship: 70, gw: 2, cod: 60, codFee: 35, rto: 25, rtoCost: 70, other: 0, margin: 15, creatives: 5, days: 7, roas: 2.5, budget: 30000 };
-
-function calc(f: F) {
-  const c = f.cod / 100, r = f.rto / 100, rtoRate = c * r, delivered = 1 - rtoRate;
-  const product = f.cogs * delivered;               // returned stock comes back, so only delivered orders use up product
-  const shipPack = f.ship + f.pack;                 // forward shipping and packing on every order
-  const rtoLoss = rtoRate * (f.rtoCost + f.price);  // return shipping + the sale you never got
-  const fees = (1 - c) * f.price * (f.gw / 100) + c * (1 - r) * f.codFee;
-  const profit = f.price - product - shipPack - rtoLoss - fees - f.other; // per order placed, before ads
-  const revenue = f.price * delivered;
-  const targetCpa = profit - (f.margin / 100) * revenue;
-  const beRoas = profit > 0 ? f.price / profit : Infinity;
-  const tRoas = targetCpa > 0 ? f.price / targetCpa : Infinity;
-  const learnWeek = 50 * (targetCpa > 0 ? targetCpa : profit); // 50 purchases at the CPA you aim for
-  const testLow = f.creatives * 2 * Math.max(profit, 1), testHigh = f.creatives * 3 * Math.max(profit, 1);
-  const per1k = (1000 * f.roas / f.price) * profit - 1000;
-  // Your budget at the ROAS you expect (ROAS = order value ÷ ad spend, as Ads Manager shows it)
-  const sales = f.budget * f.roas;                        // order value the ads bring
-  const orders = f.price > 0 ? sales / f.price : 0;        // orders placed
-  const cac = orders > 0 ? f.budget / orders : 0;          // cost to get one order = price ÷ ROAS
-  const net = orders * profit - f.budget;                  // what you keep after product, shipping, RTO, fees AND ads
-  const beOrders = profit > 0 ? f.budget / profit : Infinity; // orders this budget must bring to break even
-  return { delivered, product, shipPack, rtoLoss, fees, profit, revenue, targetCpa, beRoas, tRoas, learnWeek, testLow, testHigh, per1k, sales, orders, cac, net, beOrders };
-}
-
-function Num({ label, k, f, set, pre = "₹", suf = "", step = 1, help }: { label: string; k: keyof F; f: F; set: (k: keyof F, v: number) => void; pre?: string; suf?: string; step?: number; help?: string }) {
-  return (
-    <label className="rc-num">
-      <span>{label}{help && <small>{help}</small>}</span>
-      <span className="rc-in">{pre && <i>{pre}</i>}<input type="number" min={0} step={step} value={Number.isFinite(f[k]) ? f[k] : ""} onChange={(e) => set(k, Math.max(0, +e.target.value || 0))} />{suf && <i>{suf}</i>}</span>
-    </label>
-  );
-}
+const x2 = (n: number) => (Number.isFinite(n) ? n.toFixed(2) + "x" : "–");
+const up2 = (n: number) => Math.ceil(n * 100 - 1e-9) / 100; // a break-even must never be rounded down into a loss
+const count = (n: number) => Math.round(n).toLocaleString("en-IN");
 
 export default function RoasCalc() {
-  const [f, setF] = useState<F>(START);
-  const set = (k: keyof F, v: number) => setF((o) => ({ ...o, [k]: v }));
-  const r = useMemo(() => calc(f), [f]);
-  const losing = r.profit <= 0;
-  const bar = [
-    { k: "Product", v: r.product, c: "#FF8CC6" },
-    { k: "Shipping & packing", v: r.shipPack, c: "#5CC8FF" },
-    { k: "RTO (returns)", v: r.rtoLoss, c: "#F2344B" },
-    { k: "Payment & COD fees", v: r.fees, c: "#FFC21A" },
-    { k: "Other", v: f.other, c: "#B9AEA6" },
-    { k: "Max ad spend per order", v: Math.max(r.profit, 0), c: "#D7FF3A" },
-  ].filter((b) => b.v > 0.5);
-  const total = bar.reduce((a, b) => a + b.v, 0) || 1;
+  const { v: f, set, setAll } = useDraft<RoasInput>("roas", ROAS_START);
+  const r = roasCalc(f), me = atRoas(f, r.left, f.roas);
+  const noPrice = f.price <= 0, losing = !noPrice && r.left <= 0, ok = !noPrice && !losing;
+  const be = up2(r.beRoas), goal = Number.isFinite(r.targetRoas) ? up2(r.targetRoas) : Infinity;
+  const n = (k: keyof RoasInput) => ({ value: f[k], onChange: (x: number) => set(k, x) });
+
+  // The table: round numbers, plus break-even, the profit goal and where they are now
+  const marks = new Map<number, string>();
+  if (ok) { marks.set(be, "Break-even"); if (f.margin > 0 && Number.isFinite(goal)) marks.set(goal, `${f.margin}% profit`); }
+  const mine = +f.roas.toFixed(2);
+  if (mine > 0) marks.set(mine, marks.has(mine) ? `You · ${marks.get(mine)}` : "You");
+  const plain = [1.5, 2, 2.5, 3, 4, 5, 6].filter((x) => ![...marks.keys()].some((m) => Math.abs(m - x) < 0.13));
+  const rows = [...plain, ...marks.keys()].sort((a, b) => a - b);
+
+  const ledger: [string, number, string?][] = [
+    ["Order value", f.price], ["Never collected (RTO)", -r.lost, `${Math.round((1 - r.delivered) * 100)}% of orders come back`],
+    ["GST", -r.gst], ["Product", -r.product], ["Shipping & packing", -r.shipping], ["Return shipping", -r.returns], ["Payment & COD fees", -r.fees], ["Other costs", -f.other],
+  ];
+  const summary = ok ? [`Break-even ROAS: ${x2(be)}`, `Break-even CAC: ${inr(f.price / be)}`, Number.isFinite(goal) ? `For ${f.margin}% profit: ROAS ${x2(goal)}, CAC ${inr(f.price / goal)}` : "", `At ${x2(f.roas)} ROAS on ${inr(f.budget)}: CAC ${inr(me.cac)}, ${count(me.orders)} orders, ${me.profit >= 0 ? "profit" : "loss"} ${inr(Math.abs(me.profit))}`].filter(Boolean).join("\n") : "";
 
   return (
     <div className="rc">
-      <div className={"rc-mbar" + (losing ? " bad" : "")} aria-hidden="true">{losing ? <>Losing {inr(-r.profit)} per order before ads</> : <><span>Break-even ROAS <b>{x2(r.beRoas)}x</b></span><span>Max CPA <b>{inr(r.profit)}</b></span></>}</div>
-      <div className="rc-inputs">
-        <section className="tl-panel"><h2>1. Your product</h2>
-          <div className="rc-grid">
-            <Num label="Selling price" k="price" f={f} set={set} help="what the customer pays" />
-            <Num label="Product cost" k="cogs" f={f} set={set} help="making or buying one" />
-            <Num label="Packaging" k="pack" f={f} set={set} />
-            <Num label="Other costs per order" k="other" f={f} set={set} help="inserts, freebies, tools" />
+      <div className="rc-form">
+        <fieldset><legend>Your product</legend>
+          <div className="rc-g">
+            <Num label="Selling price" pre="₹" {...n("price")} help="What the customer pays, GST included" />
+            <Num label="GST in that price" suf="%" max={40} {...n("gst")} help="5 or 18 for most products, 0 if not registered" />
+            <Num label="Product cost" pre="₹" {...n("cogs")} help="For one unit" />
+            <Num label="Shipping" pre="₹" {...n("ship")} help="Per order, to the customer" />
           </div>
-        </section>
-        <section className="tl-panel"><h2>2. Shipping, COD & returns</h2>
-          <div className="rc-grid">
-            <Num label="Shipping per order" k="ship" f={f} set={set} />
-            <Num label="Payment gateway fee" k="gw" f={f} set={set} pre="" suf="%" step={0.1} help="on prepaid orders" />
-            <Num label="Orders that are COD" k="cod" f={f} set={set} pre="" suf="%" />
-            <Num label="COD fee per order" k="codFee" f={f} set={set} help="courier's COD charge" />
-            <Num label="COD orders returned (RTO)" k="rto" f={f} set={set} pre="" suf="%" />
-            <Num label="Return shipping per RTO" k="rtoCost" f={f} set={set} />
+        </fieldset>
+        <fieldset><legend>COD and returns</legend>
+          <div className="rc-g">
+            <Num label="COD orders" suf="%" max={100} {...n("cod")} help="Of all orders" />
+            <Num label="RTO" suf="%" max={100} {...n("rto")} help="COD orders that come back" />
           </div>
-        </section>
-        <section className="tl-panel"><h2>3. Your ad budget</h2>
-          <div className="rc-grid">
-            <Num label="Ad spend budget" k="budget" f={f} set={set} help="what you'll spend on Meta ads, e.g. this month" />
-            <Num label="ROAS you expect" k="roas" f={f} set={set} pre="" suf="x" step={0.1} help="from Ads Manager, or a guess (2–3x is common)" />
+          <details className="rc-more"><summary>Packing, fees and other costs</summary>
+            <div className="rc-g">
+              <Num label="Packing" pre="₹" {...n("pack")} />
+              <Num label="Return shipping" pre="₹" {...n("rtoCost")} help="Per RTO" />
+              <Num label="Payment gateway" suf="%" max={100} {...n("gw")} help="On prepaid orders" />
+              <Num label="COD fee" pre="₹" {...n("codFee")} help="Per delivered COD order" />
+              <Num label="Other costs" pre="₹" {...n("other")} help="Per order: inserts, freebies" />
+            </div>
+          </details>
+        </fieldset>
+        <fieldset><legend>Your ads</legend>
+          <div className="rc-g">
+            <Num label="Ad spend" pre="₹" {...n("budget")} help="For a month, or any period" />
+            <Num label="Profit you want" suf="%" max={90} {...n("margin")} help="Of sales after GST" />
+            <Num label="ROAS" suf="x" max={100} {...n("roas")} help="From Ads Manager, or a guess" />
+            <Num label="CAC" pre="₹" digits={0} value={f.roas > 0 ? f.price / f.roas : 0} onChange={(c) => set("roas", c > 0 && f.price > 0 ? f.price / c : 0)} help="Cost per order. Linked to ROAS." />
           </div>
-        </section>
-        <section className="tl-panel"><h2>4. Your goal & test plan</h2>
-          <div className="rc-grid">
-            <Num label="Profit you want to keep" k="margin" f={f} set={set} pre="" suf="%" help="of delivered sales" />
-            <Num label="Creatives you'll test" k="creatives" f={f} set={set} pre="" />
-            <Num label="Days to test" k="days" f={f} set={set} pre="" />
-          </div>
-        </section>
+        </fieldset>
+        <button type="button" className="tl-ghost" onClick={() => setAll(ROAS_START)}>Reset to the example</button>
       </div>
 
       <div className="rc-out">
-        <section className={"tl-panel rc-hero" + (losing ? " bad" : "")}>
-          {losing ? (
-            <><p className="tl-hand">uh oh</p><h2>You lose {inr(-r.profit)} on every order before ads.</h2><p>Raise the price, push prepaid, or cut costs first. No ROAS can fix this.</p></>
-          ) : (
-            <>
-              <p className="tl-hand">your break-even ROAS</p>
-              <div className="rc-big">{x2(r.beRoas)}<small>x</small></div>
-              <p>Below this ROAS in Ads Manager you lose money. Above it, you profit.</p>
-              <p className="tl-fine">How: you keep {inr(r.profit)} per order after product, shipping, COD fees and returns. {inr(f.price)} ÷ {inr(r.profit)} = {x2(r.beRoas)}x. So every ₹1 of ads must bring ₹{x2(r.beRoas)} of orders.</p>
-              <div className="rc-kpis">
-                <div><b>{inr(r.profit)}</b><span>Break-even CPA<br />(max cost per order)</span></div>
-                <div><b>{Number.isFinite(r.tRoas) ? x2(r.tRoas) + "x" : "—"}</b><span>ROAS to keep {f.margin}% profit</span></div>
-                <div><b>{Math.round(r.delivered * 100)}%</b><span>Orders that actually deliver</span></div>
+        {noPrice && <section className="tl-panel"><h2>Enter your selling price to start.</h2></section>}
+        {losing && <section className="tl-panel rc-lose" role="status"><Mood mood="hiding" /><div><h2>You lose {inr(-r.left)} on every order before ads.</h2><p>No ROAS can fix this. Raise the price, push prepaid to cut RTO, or bring a cost down.</p></div></section>}
+        {ok && (
+          <>
+            <section className="tl-panel hero" aria-live="polite">
+              <div className="rc-top">
+                <div><span>Break-even ROAS</span><b>{x2(be)}</b><small>Below this you lose money</small></div>
+                <div><span>Break-even CAC</span><b>{inr(f.price / be)}</b><small>The most you can pay per order</small></div>
               </div>
-            </>
-          )}
-        </section>
+              {f.margin > 0 && <p className="rc-goal">{Number.isFinite(goal) ? <>To keep <b>{f.margin}% profit</b>, aim for ROAS <b>{x2(goal)}</b> or more, which is a CAC of <b>{inr(f.price / goal)}</b> or less.</> : <>A {f.margin}% profit isn't possible at this price: even with free ads you keep less than that.</>}</p>}
+            </section>
 
-        <section className="tl-panel">
-          <h3>Where your {inr(f.price)} goes, per order</h3>
-          <div className="rc-bar">{bar.map((b) => <i key={b.k} style={{ width: `${(b.v / total) * 100}%`, background: b.c }} title={`${b.k}: ${inr(b.v)}`} />)}</div>
-          <ul className="rc-legend">{bar.map((b) => <li key={b.k}><i style={{ background: b.c }} />{b.k}<b>{inr(b.v)}</b></li>)}</ul>
-        </section>
-
-        {!losing && (
+            <section className="tl-panel">
+              <div className="rc-h"><h2>What {inr(f.budget)} of ads brings</h2><Copy text={summary} label="Copy summary" /></div>
+              {f.roas > 0 && <div className={"rc-m" + (me.profit >= 0 ? "" : " bad")}><Mood mood={me.profit < 0 ? "hiding" : f.roas >= goal ? "happy" : "ok"} /><div><p className="rc-bub">{me.profit < 0 ? "Not coming out at this CAC." : f.roas >= goal ? "Carrots for everyone!" : "Profit, but under your goal."}</p><p className="rc-say">At <b>{x2(f.roas)}</b> you pay <b>{inr(me.cac)}</b> to get an order and <span className={me.profit >= 0 ? "pos" : "neg"}>{me.profit >= 0 ? "keep" : "lose"} <b>{inr(Math.abs(me.profit))}</b></span> after every cost.</p></div></div>}
+              <table className="rc-t">
+                <thead><tr><th scope="col">ROAS</th><th scope="col">CAC</th><th scope="col">Orders</th><th scope="col" className="wide">Sales</th><th scope="col">Profit</th></tr></thead>
+                <tbody>{rows.map((x) => { const t = atRoas(f, r.left, x), tag = marks.get(x); return (
+                  <tr key={x} className={tag?.startsWith("You") ? "me" : tag ? "mk" : ""}>
+                    <th scope="row">{x2(x)}{tag && <small>{tag}</small>}</th><td>{inr(t.cac)}</td><td>{count(t.orders)}</td><td className="wide">{inr(t.sales)}</td>
+                    <td className={tag === "Break-even" ? "" : t.profit >= 0 ? "pos" : "neg"}>{tag === "Break-even" ? "₹0" : inr(t.profit)}</td>
+                  </tr>); })}</tbody>
+              </table>
+              <p className="tl-fine">CAC here is ad spend ÷ orders placed, the way Ads Manager counts them. With RTO, each <i>delivered</i> order costs you {f.roas > 0 ? inr(me.cac / Math.max(r.delivered, 0.01)) : "more"}. If some orders are repeat buyers, your cost per new customer is higher.</p>
+            </section>
+          </>
+        )}
+        {!noPrice && (
           <section className="tl-panel">
-            <h3>🚀 Starting a new ad account?</h3>
-            <div className="rc-budget">
-              <div><span>Testing {f.creatives} creatives</span><b>{inr(r.testLow)} – {inr(r.testHigh)}</b><small>about {inr(r.testLow / Math.max(f.days, 1))}–{inr(r.testHigh / Math.max(f.days, 1))} a day for {f.days} days. Give each creative 2–3× your break-even CPA before you judge it.</small></div>
-              <div><span>To finish Meta's learning phase</span><b>{inr(r.learnWeek)} a week</b><small>about {inr(r.learnWeek / 7)} a day per ad set. Meta wants around 50 purchases in 7 days to stop "learning".</small></div>
-            </div>
-            <p className="tl-fine">Rules of thumb most media buyers use, not Meta guarantees. Start with the testing budget; scale winners towards the learning-phase budget.</p>
+            <h2>Where {inr(f.price)} goes</h2>
+            <p className="tl-fine">The average for every order placed.</p>
+            <dl className="rc-l">{ledger.filter(([, v], i) => !i || Math.abs(v) >= 0.5).map(([k, v, note]) => <div key={k}><dt>{k}{note && <small>{note}</small>}</dt><dd>{inr(v)}</dd></div>)}
+              <div className="sum"><dt>{losing ? "Lost before ads" : "Left for ads and profit"}</dt><dd>{inr(r.left)}</dd></div></dl>
+            <p className="tl-fine">Assumes returned stock can be sold again. If it comes back damaged, add that to other costs.</p>
           </section>
         )}
-
-        <section className="tl-panel rc-check">
-          <h3>What {inr(f.budget)} of ads gets you at {x2(f.roas)}x ROAS</h3>
-          <div className="rc-slide">
-            <input type="range" min={0.5} max={8} step={0.1} value={f.roas} onChange={(e) => set("roas", +e.target.value)} aria-label="ROAS you expect" />
-            <b>{x2(f.roas)}x</b>
-          </div>
-          <div className="rc-kpis">
-            <div><b>{Math.round(r.orders).toLocaleString("en-IN")}</b><span>Orders<br /><small>{inr(f.budget)} × {x2(f.roas)} ÷ {inr(f.price)}</small></span></div>
-            <div><b>{inr(r.cac)}</b><span>CAC (cost per order)<br /><small>{inr(f.budget)} ÷ {Math.round(r.orders)} orders</small></span></div>
-            <div><b>{inr(r.sales)}</b><span>Order value<br /><small>{inr(f.budget)} × {x2(f.roas)}</small></span></div>
-          </div>
-          <p className={r.net >= 0 ? "rc-good" : "rc-bad"}>{r.net >= 0 ? "You keep" : "You lose"} <b>{inr(Math.abs(r.net))}</b> after ads, product, shipping, COD fees and returns.</p>
-          <p className="tl-fine">
-            {losing ? "Every order loses money before ads, so more budget only loses more." : r.cac <= r.profit
-              ? `Your CAC (${inr(r.cac)}) is below the ${inr(r.profit)} you keep per order, so each order makes ${inr(r.profit - r.cac)}.`
-              : `Your CAC (${inr(r.cac)}) is above the ${inr(r.profit)} you keep per order. This budget needs ${Math.ceil(r.beOrders)} orders (ROAS ${x2(r.beRoas)}x) just to break even.`}
-          </p>
-        </section>
+        {ok && (
+          <section className="tl-panel">
+            <h2>Budget for a new ad account</h2>
+            <div className="rc-g rc-test">
+              <Num label="Creatives to test" max={100} digits={0} {...n("creatives")} />
+              <Num label="Days" max={90} digits={0} {...n("days")} />
+            </div>
+            <dl className="rc-l">
+              <div><dt>To test them<small>2 to 3 times your break-even CAC on each</small></dt><dd>{inr(r.testLow)} – {inr(r.testHigh)}<small>{f.days > 0 && `${inr(r.testLow / f.days)} – ${inr(r.testHigh / f.days)} a day`}</small></dd></div>
+              <div><dt>To leave the learning phase<small>About 50 purchases a week per ad set</small></dt><dd>{inr(r.learnWeek)} a week<small>{inr(r.learnWeek / 7)} a day</small></dd></div>
+            </dl>
+            <p className="tl-fine">Rules of thumb, not Meta guarantees. Start with the test budget, then move winners towards the second number.</p>
+          </section>
+        )}
       </div>
+      {ok && <div className="rc-mbar" aria-hidden="true"><span>Break-even ROAS <b>{x2(be)}</b></span><span>CAC <b>{inr(f.price / be)}</b></span></div>}
     </div>
   );
 }

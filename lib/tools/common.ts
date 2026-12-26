@@ -16,8 +16,8 @@ export const LANG: Record<string, string> = {
 export const RULES = `RULES:
 - You're writing for an Indian D2C brand advertising on Meta (Facebook + Instagram). Use Indian context (₹, COD, festivals, city tiers, Amazon/Flipkart/Nykaa habits) where it fits.
 - Never invent statistics, prices, reviews, awards or customer counts. Numbers only if the user typed them or they come from a source you found (then name the site).
-- Meta ad policy: never say or imply personal attributes ("Are you overweight?"), no before/after body promises, no cure or medical claims, no fake urgency.
-- Be specific and concrete. No generic marketing filler ("elevate", "unlock", "game-changer").`;
+- Meta ad policy: never say or imply personal attributes ("Are you overweight?", "Tired of your hair fall?"), no before/after body promises, no cure or medical claims, no fake urgency.
+- Be specific and concrete. Never use these words anywhere: elevate, unlock, transform, journey, ritual, discover, seamless, game-changer.`;
 
 // An uploaded image sent as a data URL → the shape Gemini wants (only JPEG/PNG/WebP, max ~3 MB)
 export function imagePart(dataUrl: unknown): { mime: string; b64: string } | null {
@@ -34,7 +34,7 @@ export async function runTool(req: NextRequest, slug: string, work: (body: Recor
   try {
     const out = await work(body);
     const res = NextResponse.json(out);
-    return g.anon ? markFreeRun(res) : res;
+    return g.anon && !(out as { offline?: boolean })?.offline ? markFreeRun(res) : res; // an unresearched answer doesn't use up the free run
   } catch (e) {
     const msg = (e as Error).message || "Something went wrong. Please try again.";
     return NextResponse.json({ error: msg }, { status: msg.startsWith("Tell us") || msg.startsWith("Upload") ? 400 : 502 });
