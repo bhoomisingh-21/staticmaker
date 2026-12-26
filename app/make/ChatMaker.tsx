@@ -45,7 +45,10 @@ type Session = {
   extras?: Record<string, Extras>; // product photo / logo added on top of a format, per format
   keepBg?: boolean; // they asked for the original photo, with its background
   pics?: string[]; // more product photos for Product photo mode (other angles, or other products in the same shot)
+  pinned?: boolean; // pinned to the top of the sidebar
+  project?: string; // the project this chat belongs to
 };
+type Project = { id: string; name: string; at: number };
 type Mode = "photo" | "design" | "template";
 type Old = { id: string; title: string; updated: number; thumb?: string };
 type NewMsg = Msg extends infer M ? (M extends Msg ? Omit<M, "id"> & { id?: string } : never) : never;
@@ -164,6 +167,15 @@ export default function ChatMaker() {
   const [busy, setBusy] = useState<"" | "link" | "copy" | "photo" | "export" | "design">("");
   const [panel, setPanel] = useState<"" | "words" | "photo">(""); // what's open under the live ad
   const [side, setSide] = useState(false);        // history drawer on phones
+  const [ukey, setUkey] = useState("");            // this account's history key: every account has its own history
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [collapsed, setCollapsed] = useState(false); // sidebar folded to icons
+  const [view, setView] = useState<"chat" | "library" | "projects" | string>("chat"); // "project:<id>" opens one project
+  const [search, setSearch] = useState<string | null>(null); // the search box (null = closed)
+  const [pop, setPop] = useState<string>("");     // which small menu is open: "acct" | "model" | "mode" | "row:<id>"
+  const [renaming, setRenaming] = useState<{ id: string; title: string } | null>(null);
+  const [theme, setTheme] = useState<"light" | "dark">("light");
+  const [note, setNote] = useState("");          // a small "Copied" toast
   const [tw, setTw] = useState(640); // chat column width, for sizing the live ad
   const [scene, setScene] = useState(SCENES[0]);
   const photos = useRef<string[]>([]);
@@ -183,7 +195,7 @@ export default function ChatMaker() {
 
   // ── load history + engines; ?site= links ──
   useEffect(() => {
-    try { setHistory(JSON.parse(localStorage.getItem(KEY) || "[]")); } catch { /* storage off */ }
+    try { const th = localStorage.getItem("ms-theme"); if (th === "dark" || th === "light") setTheme(th); if (localStorage.getItem("ms-side") === "1") setCollapsed(true); } catch { /* storage off */ }
     listStudio().then(setOld);
     fetch("/api/auth/me").then((r) => r.json()).then((j) => setMe(j.user || null)).catch(() => {});
     fetch("/api/engines").then((r) => r.json()).then((j: Info) => {
@@ -198,6 +210,19 @@ export default function ChatMaker() {
       setPEngine(pl.includes(ps) ? ps : pl[0]); // best first: your key, then free Nano Banana
     }).catch(() => setInfo({ engines: [], labels: {}, default: "", copy: false }));
   }, []);
+  useEffect(() => {
+    if (!me) return;
+    const k = KEY + ":" + (me.email || me.phone || "me").toLowerCase();
+    let mine: Session[] = []; try { mine = JSON.parse(localStorage.getItem(k) || "[]"); } catch { /* empty */ }
+    try {
+      const legacy = localStorage.getItem(KEY); // saved before history was per account
+      if (legacy) { const have = new Set(mine.map((x) => x.id)); mine = [...mine, ...(JSON.parse(legacy) as Session[]).filter((x) => x?.id && !have.has(x.id))].sort((a, b) => b.at - a.at); localStorage.setItem(k, JSON.stringify(mine)); localStorage.removeItem(KEY); }
+    } catch { /* ignore */ }
+    let pr: Project[] = []; try { pr = JSON.parse(localStorage.getItem(k + ":projects") || "[]"); } catch { /* empty */ }
+    setHistory(mine); setProjects(pr); setUkey(k);
+  }, [me]);
+  useEffect(() => { const close = (e: MouseEvent) => { if (!(e.target as HTMLElement).closest("[data-pop]")) setPop(""); }; window.addEventListener("mousedown", close); return () => window.removeEventListener("mousedown", close); }, []);
+  useEffect(() => { const k = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setSearch(""); } if (e.key === "Escape") { setSearch(null); setPop(""); } }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, []);
   const auto = useRef(false);
   useEffect(() => {
     if (auto.current) return; auto.current = true;
@@ -211,16 +236,19 @@ export default function ChatMaker() {
 
   // ── autosave the session into history (only once it has something in it) ──
   useEffect(() => {
-    if (!s.msgs.length) return;
+    if (!s.msgs.length || !ukey) return;
     const tm = setTimeout(() => {
+      if (s.product.image.startsWith("data:")) putImage("p:" + s.id, s.product.image);
+      (s.pics || []).forEach((x, i) => { if (x.startsWith("data:")) putImage(`p:${s.id}:${i}`, x); });
       setHistory((h) => {
-        const next = [slim(s), ...h.filter((x) => x.id !== s.id)].slice(0, 40);
-        try { localStorage.setItem(KEY, JSON.stringify(next)); } catch { try { localStorage.setItem(KEY, JSON.stringify(next.slice(0, 10))); } catch { /* full */ } }
+        const old = h.find((x) => x.id === s.id);
+        const next = [{ ...slim(s), pinned: old?.pinned ?? s.pinned, project: old?.project ?? s.project, title: old && old.title !== s.title && old.title !== "New ad" ? old.title : s.title }, ...h.filter((x) => x.id !== s.id)].slice(0, 60);
+        try { localStorage.setItem(ukey, JSON.stringify(next)); } catch { try { localStorage.setItem(ukey, JSON.stringify(next.slice(0, 15))); } catch { /* full */ } }
         return next;
       });
     }, 600);
     return () => clearTimeout(tm);
-  }, [s]);
+  }, [s, ukey]);
 
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [s.msgs.length]);
   const [W, H] = DIMS[s.size];
@@ -232,7 +260,7 @@ export default function ChatMaker() {
   // The live ad: as wide as fits the chat, but never taller than ~62% of the screen
   const [vh, setVh] = useState(900);
   useEffect(() => { const f = () => setVh(window.innerHeight); f(); window.addEventListener("resize", f); return () => window.removeEventListener("resize", f); }, []);
-  const liveW = Math.round(Math.max(220, Math.min(tw - 72, 460, (vh * 0.62) * (W / H))));
+  const liveW = Math.round(Math.max(220, Math.min(tw - 40, 520, (vh * 0.56) * (W / H))));
 
   // ── what gets drawn ──
   const tpl = templateById(s.tplId) || templates[0];
@@ -1007,7 +1035,9 @@ export default function ChatMaker() {
   }
 
   function restore(h: Session) {
-    setS(h); photos.current = []; setSide(false); setPanel(""); setDEdit(null);
+    setS(h); photos.current = []; setSide(false); setPanel(""); setDEdit(null); setView("chat");
+    if (!h.product.image) getImage("p:" + h.id).then((img) => { if (img) setS((x) => (x.id !== h.id ? x : { ...x, product: { ...x.product, image: img } })); });
+    Promise.all([0, 1].map((i) => getImage(`p:${h.id}:${i}`))).then((ps) => { const got = ps.filter(Boolean) as string[]; if (got.length) setS((x) => (x.id !== h.id ? x : { ...x, pics: got })); });
     const ds = h.msgs.filter((m) => m.role === "bot" && (m.kind === "design" || m.kind === "shot") && !m.img).map((m) => m.id);
     if (ds.length) Promise.all(ds.map((id) => getImage(id).then((img) => [id, img] as const))).then((got) => {
       const map = Object.fromEntries(got.filter(([, v]) => v));
@@ -1031,12 +1061,32 @@ export default function ChatMaker() {
     const ns: Session = { ...newSession(), id: "studio-" + o.id, studio: o.id, title: o.title || product.name || "Studio ad", at: o.updated, brand: { ...brand, name: kit?.name || brand.name }, product, images: product.image ? [product.image] : [], msgs };
     restore(ns);
   }
-  function startNew() { setS(newSession()); photos.current = []; setInput(""); setSide(false); setPanel(""); }
+  function startNew(project?: string) { setS({ ...newSession(), ...(project ? { project } : {}) }); photos.current = []; setInput(""); setSide(false); setPanel(""); setView("chat"); setAtt([]); }
+  // sidebar actions: pin, rename, move to a project
+  function patchChat(id: string, p: Partial<Session>) {
+    setHistory((h) => { const n = h.map((x) => (x.id === id ? { ...x, ...p } : x)); try { if (ukey) localStorage.setItem(ukey, JSON.stringify(n)); } catch { /* ignore */ } return n; });
+    if (id === s.id) setS((x) => ({ ...x, ...p }));
+  }
+  function saveProjects(n: Project[]) { setProjects(n); try { if (ukey) localStorage.setItem(ukey + ":projects", JSON.stringify(n)); } catch { /* ignore */ } }
+  function newProject() { const name = (window.prompt("Name your project", "New project") || "").trim(); if (!name) return; const pr = { id: uid(), name, at: Date.now() }; saveProjects([pr, ...projects]); setView("project:" + pr.id); }
+  function setThemeTo(t2: "light" | "dark") { setTheme(t2); try { localStorage.setItem("ms-theme", t2); } catch { /* ignore */ } }
+  function toggleSide() { setCollapsed((c) => { try { localStorage.setItem("ms-side", c ? "0" : "1"); } catch { /* ignore */ } return !c; }); }
+  function flash(t2: string) { setNote(t2); setTimeout(() => setNote(""), 1800); }
+  // copy an image so it can be pasted anywhere (clipboards take PNG)
+  async function copyImg(src: string) {
+    try {
+      const im = await new Promise<HTMLImageElement>((res, rej) => { const i = new Image(); i.crossOrigin = "anonymous"; i.onload = () => res(i); i.onerror = rej; i.src = src.startsWith("data:") ? src : proxied(src); });
+      const c = document.createElement("canvas"); c.width = im.naturalWidth; c.height = im.naturalHeight; c.getContext("2d")!.drawImage(im, 0, 0);
+      const blob = await new Promise<Blob>((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error("no image"))), "image/png"));
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+      flash("Image copied");
+    } catch { flash("Couldn't copy here. Use Download instead."); }
+  }
   function remove(id: string) {
-    setHistory((h) => { const n = h.filter((x) => x.id !== id); try { localStorage.setItem(KEY, JSON.stringify(n)); } catch { /* ignore */ } return n; });
+    setHistory((h) => { const n = h.filter((x) => x.id !== id); try { if (ukey) localStorage.setItem(ukey, JSON.stringify(n)); } catch { /* ignore */ } return n; });
     if (id.startsWith("studio-")) { const sid = id.slice(7); deleteStudio(sid); setOld((o) => o.filter((x) => x.id !== sid)); }
     const gone = history.find((x) => x.id === id);
-    gone?.msgs.forEach((m) => { if (m.role === "bot" && m.kind === "design") dropImage(m.id); });
+    gone?.msgs.forEach((m) => { if (m.role === "bot" && (m.kind === "design" || m.kind === "shot")) dropImage(m.id); });
     if (id === s.id) startNew();
   }
   function openVersion(m: Extract<Msg, { kind: "ad" }>) {
@@ -1050,17 +1100,6 @@ export default function ChatMaker() {
 
   // ── rendering helpers ──
   const md = (txt: string) => txt.split(/(\*\*[^*]+\*\*)/g).map((p, i) => (p.startsWith("**") ? <b key={i}>{p.slice(2, -2)}</b> : <span key={i}>{p}</span>));
-  const groups = useMemo(() => {
-    type Row = { id: string; title: string; at: number; img: string; color: string; sub: string; open: () => void; studio: boolean };
-    const mine = new Set(history.map((h) => h.id));
-    const rows: Row[] = [
-      ...history.map((h) => ({ id: h.id, title: h.title, at: h.at, img: h.product.image, color: h.brand.primary, sub: h.studio ? "From Studio" : templateById(h.tplId)?.name || "", open: () => restore(h), studio: !!h.studio })),
-      ...old.filter((o) => !mine.has("studio-" + o.id)).map((o) => ({ id: "studio-" + o.id, title: o.title || "Studio ad", at: o.updated, img: o.thumb || "", color: "#FF5A1F", sub: "From Studio", open: () => { openOld(o); }, studio: true })),
-    ].sort((a, b) => b.at - a.at);
-    const g: Record<string, Row[]> = {};
-    rows.forEach((h) => { (g[day(h.at)] ||= []).push(h); });
-    return Object.entries(g);
-  }, [history, old]); // eslint-disable-line react-hooks/exhaustive-deps
   const lastProductId = [...s.msgs].reverse().find((m) => m.role === "bot" && m.kind === "product")?.id;
   const lastAdId = [...s.msgs].reverse().find((m) => m.role === "bot" && m.kind === "ad")?.id;
 
@@ -1089,58 +1128,45 @@ export default function ChatMaker() {
     );
   }
   const setWord = (k: string, v: string) => up((x) => ({ words: { ...x.words, [tpl.id]: { ...wordsFor(tpl, x), [k]: v } }, edited: { ...x.edited, [tpl.id]: true } }));
+  // One result: the picture, then its actions, then sizes. Same for photos and AI ads.
+  function outImage(src: string, alt: string, aspect: Size, latest: boolean) {
+    const [w, h] = aspect === "1:1" ? [1, 1] : aspect === "4:5" ? [4, 5] : [9, 16];
+    const width = Math.round(Math.min(tw - 40, latest ? 520 : 400, (vh * (latest ? 0.5 : 0.4)) * (w / h)));
+    return <img className="cm-oimg" src={src} alt={alt} style={{ width }} onLoad={latest ? () => endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }) : undefined} />;
+  }
+  function sizes(cur: Size, onPick: (z: Size) => void) {
+    return <div className="cm-sizes" role="group" aria-label="Size">{SIZES.map((z) => <button key={z} className={cur === z ? "on" : ""} disabled={!!busy} onClick={() => { if (z !== cur) onPick(z); }}>{z}</button>)}</div>;
+  }
   function shotCard(m: Extract<Msg, { kind: "shot" }>, latest: boolean) {
-    const [w, h] = m.aspect === "1:1" ? [1, 1] : m.aspect === "4:5" ? [4, 5] : [9, 16];
-    const width = latest ? Math.round(Math.min(liveW + 40, 520, (vh * 0.62) * (w / h))) : Math.round(Math.min(liveW * 0.8, 380, (vh * 0.5) * (w / h)));
     const name = `${s.brand.name}-photo-${m.aspect.replace(":", "x")}.png`;
     if (!m.img) return <p className="cm-fine left">This photo isn't saved in this browser anymore.</p>;
-    if (!latest) return (
-      <div className="cm-ver">
-        <div className="cm-ver-img"><img className="cm-dimg" src={m.img} alt={m.ask} style={{ width }} /></div>
-        <div className="cm-ver-act"><button onClick={() => saveImg(m.img, name)} title="Download">⬇</button></div>
-      </div>
-    );
     return (
-      <div className="cm-card cm-live">
-        <div className="cm-live-bar">
-          <div className="cm-ad-name"><b>Product photo</b><i className="cm-st ai">{info?.labels[m.engine]?.split(" · ")[0] || "AI"}</i></div>
-          <div className="cm-seg small">{SIZES.map((z) => <button key={z} className={m.aspect === z ? "on" : ""} disabled={!!busy} onClick={() => { if (z !== m.aspect) { say({ role: "user", text: `Make it ${z}` }); shoot(m.ask, { fresh: true, aspect: z, brief: m.brief }); } }}>{z}</button>)}</div>
+      <div className="cm-out">
+        {outImage(m.img, m.ask, m.aspect, latest)}
+        <div className="cm-obar">
+          <button onClick={() => saveImg(m.img, name)} title="Download"><Ico n="down" />Download</button>
+          <button onClick={() => copyImg(m.img)} title="Copy image"><Ico n="copy" />Copy</button>
+          {latest && <button onClick={() => photoToAd(m.img)} disabled={!!busy}><Ico n="wand" />Make an ad with it</button>}
+          {latest && <button onClick={() => { say({ role: "user", text: "Another take" }); shoot(m.ask, { fresh: true, aspect: m.aspect, brief: m.brief }); }} disabled={!!busy} title="Another take"><Ico n="redo" />Another take</button>}
         </div>
-        <div className="cm-live-stage"><img className="cm-dimg" src={m.img} alt={m.ask} style={{ width }} /></div>
-        <div className="cm-actions">
-          <button onClick={() => { say({ role: "user", text: "Another take" }); shoot(m.ask, { fresh: true, aspect: m.aspect, brief: m.brief }); }} disabled={!!busy}>🔁 Another take</button>
-          <button onClick={() => photoToAd(m.img)} disabled={!!busy}>🖼️ Make an ad with it</button>
-          <span className="cm-grow" />
-          <button className="dark" onClick={() => saveImg(m.img, name)}>⬇ Download</button>
-        </div>
+        {latest && sizes(m.aspect, (z) => { say({ role: "user", text: `Make it ${z}` }); shoot(m.ask, { fresh: true, aspect: z, brief: m.brief }); })}
       </div>
     );
   }
   function designCard(m: Extract<Msg, { kind: "design" }>, latest: boolean) {
-    const [w, h] = m.aspect === "1:1" ? [1, 1] : m.aspect === "4:5" ? [4, 5] : [9, 16];
-    const width = latest ? Math.round(Math.min(liveW + 40, 520, (vh * 0.62) * (w / h))) : Math.round(Math.min(liveW * 0.8, 380, (vh * 0.5) * (w / h)));
     const name = `${s.brand.name}-ai-${m.aspect.replace(":", "x")}.png`;
     if (!m.img) return <p className="cm-fine left">This AI ad isn't saved in this browser anymore.</p>;
-    if (!latest) return (
-      <div className="cm-ver">
-        <div className="cm-ver-img"><img className="cm-dimg" src={m.img} alt={m.copy.headline} style={{ width }} /></div>
-        <div className="cm-ver-act"><button onClick={() => saveImg(m.img, name)} title="Download">⬇</button></div>
-      </div>
-    );
     return (
-      <div className="cm-card cm-live">
-        <div className="cm-live-bar">
-          <div className="cm-ad-name"><b>AI design</b><i className="cm-st ai">{info?.labels[m.engine]?.split(" · ")[0] || "AI"}</i></div>
-          <div className="cm-seg small">{SIZES.map((z) => <button key={z} className={m.aspect === z ? "on" : ""} disabled={!!busy} onClick={() => { if (z !== m.aspect) { say({ role: "user", text: `Make it ${z}` }); resizeDesign(m, z); } }}>{z}</button>)}</div>
+      <div className="cm-out">
+        {outImage(m.img, m.copy.headline, m.aspect, latest)}
+        <div className="cm-obar">
+          <button onClick={() => saveImg(m.img, name)} title="Download"><Ico n="down" />Download</button>
+          <button onClick={() => copyImg(m.img)} title="Copy image"><Ico n="copy" />Copy</button>
+          {latest && <button className={fix ? "on" : ""} onClick={() => { setDEdit(null); setFix(fix ? null : { swaps: [] }); }}><Ico n="type" />Edit words</button>}
+          {latest && <button onClick={() => { say({ role: "user", text: "Make a new version" }); runDesign(m.ask, { fresh: true, aspect: m.aspect }); }} disabled={!!busy}><Ico n="redo" />New version</button>}
         </div>
-        <div className="cm-live-stage"><img className="cm-dimg" src={m.img} alt={m.copy.headline} style={{ width }} /></div>
-        <div className="cm-actions">
-          <button className={fix ? "on" : ""} onClick={() => { setDEdit(null); setFix(fix ? null : { swaps: [] }); }}>✏️ Edit words</button>
-          <button onClick={() => { say({ role: "user", text: "Make a new version" }); runDesign(m.ask, { fresh: true, aspect: m.aspect }); }} disabled={!!busy}>🔁 New version</button>
-          <span className="cm-grow" />
-          <button className="dark" onClick={() => saveImg(m.img, name)}>⬇ Download</button>
-        </div>
-        {fix && <TextFix key="fix" img={m.img} swaps={fix.swaps} onCancel={() => setFix(null)} onApply={(out, words) => {
+        {latest && sizes(m.aspect, (z) => { say({ role: "user", text: `Make it ${z}` }); resizeDesign(m, z); })}
+        {latest && fix && <TextFix key="fix" img={m.img} swaps={fix.swaps} onCancel={() => setFix(null)} onApply={(out, words) => {
           const id = uid(); putImage(id, out); setFix(null);
           say({ id, role: "bot", kind: "design", img: out, aspect: m.aspect, copy: m.copy, ask: m.ask, engine: m.engine, text: `Changed the words to “${words}”. The picture stayed the same, and no credits were used.` });
         }} />}
@@ -1149,39 +1175,39 @@ export default function ChatMaker() {
   }
   function adCard(m: Extract<Msg, { kind: "ad" }>, latest: boolean) {
     const x = templateById(m.tplId) || tpl;
-    // Older versions: a small snapshot you can bring back
     if (!latest) {
-      // Earlier versions stay in the chat at a good size, like images in ChatGPT
       const sz = m.size || "4:5";
       const [ow, oh] = DIMS[sz];
       const d2 = { ...base, photo: m.photo ? proxied(m.photo) : base.photo, t: m.t, lang: m.lang };
       const r2 = renderAd(x, d2, sz);
       const h2 = addExtras(r2, d2, sz, fitEx(r2, sz, m.ex));
-      const width = Math.round(Math.min(liveW * 0.8, 380, (vh * 0.5) * (ow / oh)));
+      const width = Math.round(Math.min(tw - 40, 400, (vh * 0.42) * (ow / oh)));
       return (
-        <div className="cm-ver">
-          <div className="cm-ver-img"><AdFrame html={h2} w={ow} h={oh} width={width} /></div>
-          <div className="cm-ver-act"><button onClick={() => openVersion(m)} title="Keep editing from this version">✏️ Edit this one</button><button onClick={() => download(false, m)} disabled={busy === "export"} title="Download">⬇</button></div>
+        <div className="cm-out">
+          <div className="cm-oframe"><AdFrame html={h2} w={ow} h={oh} width={width} /></div>
+          <div className="cm-obar">
+            <button onClick={() => openVersion(m)}><Ico n="type" />Edit this one</button>
+            <button onClick={() => download(false, m)} disabled={busy === "export"}><Ico n="down" />Download</button>
+          </div>
         </div>
       );
     }
-    // The newest ad is live: everything you change shows up here
     return (
-      <div className="cm-card cm-live">
-        <div className="cm-live-bar">
-          <div className="cm-ad-name"><b>{tpl.name}</b><i className={"cm-st " + tpl.stage}>{tpl.stage.toUpperCase()}</i></div>
-          <div className="cm-seg small">{SIZES.map((z) => <button key={z} className={s.size === z ? "on" : ""} onClick={() => up({ size: z })}>{z}</button>)}</div>
-          <div className="cm-seg small">{([["en", "EN"], ["hl", "Hinglish"], ["hi", "हिंदी"]] as const).map(([k, l]) => <button key={k} className={s.lang === k ? "on" : ""} onClick={() => setLang(k)}>{l}</button>)}</div>
+      <div className="cm-out">
+        <div className="cm-oframe" key={tpl.id + s.size}><AdFrame html={html} w={W} h={H} width={liveW} /></div>
+        <div className="cm-obar">
+          <button onClick={() => download(false)} disabled={busy === "export"}><Ico n="down" />{busy === "export" ? "Saving…" : "Download"}</button>
+          <button onClick={async () => { try { copyImg(await exportSize(s.size)); } catch { flash("Couldn't copy here. Use Download instead."); } }}><Ico n="copy" />Copy</button>
+          <button className={panel === "words" ? "on" : ""} onClick={() => setPanel(panel === "words" ? "" : "words")} aria-expanded={panel === "words"}><Ico n="type" />Edit words</button>
+          <button onClick={() => { say({ role: "user", text: "Rewrite it for my product" }); writeCopy(); }} disabled={busy === "copy"}><Ico n="wand" />Rewrite</button>
+          <button onClick={() => { say({ role: "user", text: "Show me another format" }); say({ role: "bot", kind: "picker", stage: tpl.stage, text: `Other ${tpl.stage.toUpperCase()} formats:` }); }}><Ico n="grid" />Another format</button>
+          <button className={panel === "photo" ? "on" : ""} onClick={() => setPanel(panel === "photo" ? "" : "photo")} aria-expanded={panel === "photo"}><Ico n="img" />Photo</button>
+          <button onClick={() => download(true)} disabled={busy === "export"}><Ico n="down" />All 3 sizes</button>
         </div>
-        <div className="cm-live-stage"><div className="cm-adwrap" key={tpl.id + s.size}><AdFrame html={html} w={W} h={H} width={liveW} /></div></div>
-        <div className="cm-actions">
-          <button className={panel === "words" ? "on" : ""} onClick={() => setPanel(panel === "words" ? "" : "words")} aria-expanded={panel === "words"}>✏️ Edit words</button>
-          <button onClick={() => { say({ role: "user", text: "Rewrite it for my product" }); writeCopy(); }} disabled={busy === "copy"}>✨ Rewrite</button>
-          <button onClick={() => { say({ role: "user", text: "Show me another format" }); say({ role: "bot", kind: "picker", stage: tpl.stage, text: `Other ${tpl.stage.toUpperCase()} formats:` }); }}>🔁 Another format</button>
-          <button className={panel === "photo" ? "on" : ""} onClick={() => setPanel(panel === "photo" ? "" : "photo")} aria-expanded={panel === "photo"}>📸 Photo</button>
-          <span className="cm-grow" />
-          <button className="dark" onClick={() => download(false)} disabled={busy === "export"}>{busy === "export" ? "Saving…" : `⬇ Download ${s.size}`}</button>
-          <button className="or" onClick={() => download(true)} disabled={busy === "export"}>All 3 sizes</button>
+        <div className="cm-orow">
+          {sizes(s.size, (z) => up({ size: z }))}
+          <div className="cm-sizes">{([["en", "EN"], ["hl", "Hinglish"], ["hi", "हिंदी"]] as const).map(([k, l]) => <button key={k} className={s.lang === k ? "on" : ""} onClick={() => setLang(k)}>{l}</button>)}</div>
+          <span className="cm-oname">{tpl.name}</span>
         </div>
         {panel === "words" && (
           <div className="cm-pane">
@@ -1206,8 +1232,7 @@ export default function ChatMaker() {
             <div className="cm-chips">{SCENES.map((x2) => <button key={x2} className={scene === x2 ? "on" : ""} onClick={() => setScene(x2)}>{x2}</button>)}</div>
             <textarea className="cm-in" rows={2} value={scene} onChange={(e) => setScene(e.target.value)} aria-label="Describe the scene" />
             <div className="cm-pane-foot">
-              {(info?.engines.length || 0) > 1 && <select className="cm-in" value={engine} onChange={(e) => { setEngine(e.target.value); try { localStorage.setItem("ms-engine", e.target.value); } catch { /* ignore */ } }} aria-label="Engine">{(info?.engines || []).map((en) => <option key={en} value={en}>{info?.labels[en] || en}</option>)}</select>}
-              <button onClick={() => { say({ role: "user", text: `Photoshoot: ${scene}` }); setPanel(""); makePhoto(); }} disabled={busy === "photo" || !engine}>{busy === "photo" ? "Shooting…" : "📸 Make 1 photo"}</button>
+              <button onClick={() => { say({ role: "user", text: `Photoshoot: ${scene}` }); setPanel(""); makePhoto(); }} disabled={busy === "photo" || !engine}>{busy === "photo" ? "Shooting…" : "Make 1 photo"}</button>
             </div>
           </div>
         )}
@@ -1225,72 +1250,127 @@ export default function ChatMaker() {
     : mode === "design" ? ["Make the product bigger", "Center everything", "Show % OFF instead of price", "Make the headline funnier", "More contrast", "Story size", "Download"]
     : ["Make it Christmassy with quirky headlines", "Rewrite for working moms", "Another format", "Story size", "In Hinglish", "Photoshoot on a marble counter", "Download"];
 
+  // sidebar rows: pinned first, then recents; projects and Studio chats included
+  type Row = { id: string; title: string; at: number; pinned: boolean; project?: string; open: () => void; studio: boolean };
+  const rows: Row[] = useMemo(() => {
+    const mine = new Set(history.map((h) => h.id));
+    return [
+      ...history.map((h) => ({ id: h.id, title: h.title, at: h.at, pinned: !!h.pinned, project: h.project, open: () => restore(h), studio: !!h.studio })),
+      ...old.filter((o) => !mine.has("studio-" + o.id)).map((o) => ({ id: "studio-" + o.id, title: o.title || "Studio ad", at: o.updated, pinned: false, open: () => { openOld(o); }, studio: true })),
+    ].sort((a, b) => b.at - a.at);
+  }, [history, old]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pinned = rows.filter((r) => r.pinned), recents = rows.filter((r) => !r.pinned);
+  const engList = mode === "photo" ? info?.photo || [] : mode === "design" ? info?.design || [] : [];
+  const curEng = mode === "photo" ? pEngine : mode === "design" ? dEngine : "";
+  const engName = (en: string) => (info?.labels[en] || en).split(" · ")[0];
+  const engDesc = (en: string) => (info?.labels[en] || "").split(" · ").slice(1).join(" · ");
+  const pickEng = (en: string) => { if (mode === "photo") { setPEngine(en); try { localStorage.setItem("ms-photo-engine", en); } catch { /* ignore */ } } else { setDEngine(en); try { localStorage.setItem("ms-design-engine", en); } catch { /* ignore */ } } setPop(""); };
+  const MODES: [Mode, string, string, string][] = [["photo", "Product photo", "Listing photos of your real product, no words", "camera"], ["design", "AI ad", "AI designs the whole ad from your product", "spark"], ["template", "Templates", "Proven formats, every word editable, always spelled right", "grid"]];
+  const curMode = MODES.find((x) => x[0] === mode)!;
+  const projectOf = (id?: string) => projects.find((p2) => p2.id === id);
+  const curProject = view.startsWith("project:") ? projectOf(view.slice(8)) : undefined;
+  const found = search == null ? [] : rows.filter((r) => { const q2 = search.trim().toLowerCase(); if (!q2) return true; const h = history.find((x) => x.id === r.id); return r.title.toLowerCase().includes(q2) || !!h?.msgs.some((m) => "text" in m && typeof m.text === "string" && m.text.toLowerCase().includes(q2)); }).slice(0, 30);
+
+  const rowItem = (r: Row) => (
+    <div key={r.id} className={"cm-row-i" + (r.id === s.id && view === "chat" ? " on" : "") + (pop === "row:" + r.id ? " menu" : "")}>
+      {renaming?.id === r.id
+        ? <input className="cm-ren" autoFocus value={renaming.title} onChange={(e) => setRenaming({ id: r.id, title: e.target.value })} onBlur={() => { if (renaming.title.trim()) patchChat(r.id, { title: renaming.title.trim() }); setRenaming(null); }} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); if (e.key === "Escape") setRenaming(null); }} />
+        : <button className="cm-row-t" onClick={r.open} title={r.title}>{r.title}</button>}
+      {!r.studio && <div className="cm-row-m" data-pop>
+        <button className="cm-row-dots" aria-label={`Options for ${r.title}`} onClick={() => setPop(pop === "row:" + r.id ? "" : "row:" + r.id)}><Ico n="dots" /></button>
+        {pop === "row:" + r.id && <div className="cm-menu">
+          <button onClick={() => { patchChat(r.id, { pinned: !r.pinned }); setPop(""); }}><Ico n="pin" />{r.pinned ? "Unpin" : "Pin"}</button>
+          <button onClick={() => { setRenaming({ id: r.id, title: r.title }); setPop(""); }}><Ico n="type" />Rename</button>
+          {projects.length > 0 && <><p className="cm-menu-h">Move to project</p>{projects.map((p2) => <button key={p2.id} onClick={() => { patchChat(r.id, { project: r.project === p2.id ? undefined : p2.id }); setPop(""); }}><Ico n="folder" />{p2.name}{r.project === p2.id ? " ✓" : ""}</button>)}</>}
+          <button className="bad" onClick={() => { remove(r.id); setPop(""); }}><Ico n="trash" />Delete</button>
+        </div>}
+      </div>}
+    </div>
+  );
+
   return (
-    <div className={"cm" + (side ? " side-open" : "")} ref={rootRef}>
-      {/* ── history ── */}
-      <aside className="cm-side" aria-label="Your ads">
+    <div className={"cm" + (side ? " side-open" : "") + (collapsed ? " folded" : "")} data-theme={theme} ref={rootRef}>
+      {/* ── sidebar ── */}
+      <aside className="cm-side" aria-label="Chats">
         <div className="cm-side-top">
-          <Link className="cm-logo-link" href="/"><img className="cm-bmark" src="/burrow-mark.svg" alt="" width={28} height={28} />burrow</Link>
-          <button className="cm-icon only-phone" onClick={() => setSide(false)} aria-label="Close history">✕</button>
+          {!collapsed && <Link className="cm-logo-link" href="/"><img src="/burrow-mark.svg" alt="" width={26} height={26} />burrow</Link>}
+          <button className="cm-ib" onClick={() => (side ? setSide(false) : toggleSide())} aria-label={collapsed ? "Open sidebar" : "Close sidebar"} title={collapsed ? "Open sidebar" : "Close sidebar"}><Ico n="side" /></button>
         </div>
-        <button className="cm-new" onClick={startNew}><span>＋</span> New ad</button>
-        <div className="cm-hist">
-          {!history.length && !old.length && <p className="cm-empty">Your ads show up here, so you can come back to any of them.</p>}
-          {groups.map(([g, list]) => (
-            <div key={g}><p className="cm-hg">{g}</p>
-              {list.map((h) => (
-                <div key={h.id} className={"cm-hi" + (h.id === s.id ? " on" : "")}>
-                  <button className="cm-hi-main" onClick={h.open}>
-                    <span className="cm-hi-img">{h.img ? <img src={proxied(h.img)} alt="" /> : <i style={{ background: h.color }} />}</span>
-                    <span className="cm-hi-t"><b>{h.title}</b><small>{h.studio && <em className="cm-tag">Studio</em>}{h.sub && !h.studio ? h.sub + " · " : ""}{ago(h.at)}</small></span>
-                  </button>
-                  <button className="cm-hi-x" onClick={() => remove(h.id)} aria-label={`Delete ${h.title}`}>✕</button>
-                </div>))}
-            </div>))}
+        <nav className="cm-snav">
+          <button onClick={() => startNew()} title="New chat"><Ico n="new" /><span>New chat</span></button>
+          <button onClick={() => setSearch("")} title="Search (Ctrl+K)"><Ico n="search" /><span>Search</span></button>
+          <button className={view === "projects" || view.startsWith("project:") ? "on" : ""} onClick={() => { setView("projects"); setSide(false); }} title="Projects"><Ico n="folder" /><span>Projects</span></button>
+          <button className={view === "library" ? "on" : ""} onClick={() => { setView("library"); setSide(false); }} title="Library"><Ico n="img" /><span>Library</span></button>
+          <Link href="/templates" title="Templates"><Ico n="grid" /><span>Templates</span></Link>
+          <Link href="/tools" title="Free tools"><Ico n="tool" /><span>Free tools</span></Link>
+        </nav>
+        <div className="cm-list">
+          {pinned.length > 0 && <><p className="cm-lh">Pinned</p>{pinned.map(rowItem)}</>}
+          <p className="cm-lh">Recents</p>
+          {!recents.length && <p className="cm-empty">Your chats show up here.</p>}
+          {recents.map(rowItem)}
         </div>
-        {me ? (
-          <div className="cm-me">
-            {me.picture ? <img src={me.picture} alt="" referrerPolicy="no-referrer" /> : <i>{(me.name || me.email || "?")[0]?.toUpperCase()}</i>}
-            <span><b>{me.name}</b>{me.email || me.phone}</span>
-            <a href="/api/auth/signout" title="Sign out">Sign out</a>
-          </div>
-        ) : <p className="cm-side-foot">Saved in this browser only.</p>}
+        <div className="cm-acct" data-pop>
+          <button className="cm-acct-b" onClick={() => setPop(pop === "acct" ? "" : "acct")} title="Account">
+            {me?.picture ? <img src={me.picture} alt="" referrerPolicy="no-referrer" /> : <i>{(me?.name || me?.email || "?")[0]?.toUpperCase()}</i>}
+            <span><b>{me?.name || "You"}</b><small>{me?.email || me?.phone || "Free plan"}</small></span>
+          </button>
+          {pop === "acct" && <div className="cm-menu up">
+            <p className="cm-menu-h">{me?.email || me?.phone}</p>
+            <div className="cm-theme" role="group" aria-label="Theme"><button className={theme === "light" ? "on" : ""} onClick={() => setThemeTo("light")}><Ico n="sun" />Light</button><button className={theme === "dark" ? "on" : ""} onClick={() => setThemeTo("dark")}><Ico n="moon" />Dark</button></div>
+            <Link href="/#pricing"><Ico n="spark" />Plans</Link>
+            <Link href="/privacy"><Ico n="doc" />Privacy</Link>
+            <a href="/api/auth/signout"><Ico n="out" />Sign out</a>
+          </div>}
+        </div>
       </aside>
       <div className="cm-scrim" onClick={() => setSide(false)} />
 
-      {/* ── chat ── */}
+      {/* ── main ── */}
       <section className="cm-main">
         <header className="cm-top">
-          <button className="cm-icon only-phone" onClick={() => setSide(true)} aria-label="Open history">☰</button>
-          <nav className="cm-nav" aria-label="Main">
-            <Link className="on" href="/make">Make</Link>
-            <Link href="/templates">Templates</Link>
-            <Link href="/tools">Free tools</Link>
-          </nav>
-          <button className="cm-icon only-phone" onClick={startNew} aria-label="New ad">＋</button>
+          <button className="cm-ib only-phone" onClick={() => setSide(true)} aria-label="Open sidebar"><Ico n="side" /></button>
+          <p className="cm-title">{view === "library" ? "Library" : view === "projects" ? "Projects" : curProject ? curProject.name : s.msgs.length ? s.title : ""}{view === "chat" && projectOf(s.project) ? <small> · {projectOf(s.project)!.name}</small> : null}</p>
+          <button className="cm-ib only-phone" onClick={() => startNew()} aria-label="New chat"><Ico n="new" /></button>
         </header>
 
-        <div className="cm-thread" ref={threadRef}>
+        {view === "library" ? <Library sessions={[s, ...history.filter((h) => h.id !== s.id)]} onOpen={(id) => { const h = history.find((x) => x.id === id); if (h) restore(h); else setView("chat"); }} onCopy={copyImg} onSave={saveImg} />
+        : view === "projects" ? (
+          <div className="cm-page">
+            <div className="cm-page-h"><h2>Projects</h2><button className="cm-btn" onClick={newProject}><Ico n="new" />New project</button></div>
+            {!projects.length && <p className="cm-empty big">Group chats by product, brand or campaign. Create a project, then move chats into it from the ⋯ menu.</p>}
+            <div className="cm-pgrid">{projects.map((p2) => { const n = history.filter((h) => h.project === p2.id).length; return <button key={p2.id} className="cm-pcard" onClick={() => setView("project:" + p2.id)}><Ico n="folder" /><b>{p2.name}</b><small>{n} {n === 1 ? "chat" : "chats"} · {ago(p2.at)}</small></button>; })}</div>
+          </div>)
+        : curProject ? (
+          <div className="cm-page">
+            <div className="cm-page-h"><button className="cm-ib" onClick={() => setView("projects")} aria-label="All projects">←</button><h2>{curProject.name}</h2>
+              <button className="cm-btn ghost" onClick={() => { const n = (window.prompt("Rename project", curProject.name) || "").trim(); if (n) saveProjects(projects.map((x) => (x.id === curProject.id ? { ...x, name: n } : x))); }}>Rename</button>
+              <button className="cm-btn ghost" onClick={() => { if (window.confirm(`Delete the project “${curProject.name}”? Its chats stay in Recents.`)) { saveProjects(projects.filter((x) => x.id !== curProject.id)); history.filter((h) => h.project === curProject.id).forEach((h) => patchChat(h.id, { project: undefined })); setView("projects"); } }}>Delete</button>
+              <button className="cm-btn" onClick={() => startNew(curProject.id)}><Ico n="new" />New chat</button></div>
+            <div className="cm-plist">{rows.filter((r) => r.project === curProject.id).map((r) => <button key={r.id} onClick={r.open}><b>{r.title}</b><small>{ago(r.at)}</small></button>)}
+              {!rows.some((r) => r.project === curProject.id) && <p className="cm-empty big">No chats here yet. Start one, or move a chat in from the ⋯ menu in the sidebar.</p>}</div>
+          </div>)
+        : <>
+        <div className={"cm-thread" + (!s.msgs.length ? " empty" : "")} ref={threadRef}>
           {!s.msgs.length && (
             <div className="cm-hello">
-              <img className="cm-bunny" src="/burrow-mark.svg" alt="" width={72} height={72} />
-              <h1>What are we <em>selling</em> today?</h1>
+              <img src="/burrow-mark.svg" alt="" width={44} height={44} />
+              <h1>{mode === "photo" ? "What are we shooting today?" : "What are we selling today?"}</h1>
             </div>
           )}
-          {s.msgs.map((m, i) => (
-            <div key={m.id} className={"cm-msg " + m.role} style={{ animationDelay: `${Math.min(i, 2) * 40}ms` }}>
-              {m.role === "bot" && <img className="cm-av" src="/burrow-mark.svg" alt="" width={30} height={30} />}
+          {s.msgs.map((m) => (
+            <div key={m.id} className={"cm-msg " + m.role}>
               <div className="cm-body">
-                {m.role === "user" ? (<>{m.img && <img className="cm-uimg" src={m.img} alt="" />}{m.imgs && <div className="cm-uimgs">{m.imgs.map((x, j) => <img key={j} className="cm-uimg" src={x} alt="" />)}</div>}<p className="cm-bubble">{m.text}</p></>) : (<>
-                  {m.kind === "thinking" ? <p className="cm-think"><span className="cm-dots"><i /><i /><i /></span>{m.text}</p> : <p className={"cm-text" + (m.kind === "text" && m.tone ? " " + m.tone : "")}>{md(m.text)}</p>}
+                {m.role === "user" ? (<>{m.img && <img className="cm-uimg" src={m.img} alt="" />}{m.imgs && <div className="cm-uimgs">{m.imgs.map((x, j) => <img key={j} className="cm-uimg" src={x} alt="" />)}</div>}{m.text && <p className="cm-bubble">{m.text}</p>}</>) : (<>
+                  {m.kind === "thinking" ? <p className="cm-think"><span className="cm-dots"><i /><i /><i /></span>{m.text}</p> : m.text ? <p className={"cm-text" + (m.kind === "text" && m.tone ? " " + m.tone : "")}>{md(m.text)}</p> : null}
                   {m.kind === "text" && m.chips && <div className="cm-goal">{m.chips.map((c) => <button key={c} onClick={() => chip(c)} disabled={!!busy}>{c}</button>)}</div>}
                   {m.kind === "product" && m.id === lastProductId && productCard()}
-                  {m.kind === "kit" && <div className="cm-card cm-kit">{m.items.map((p) => <button key={p.handle} onClick={() => pickKit(p)}><img src={proxied(p.image)} alt="" loading="lazy" /><span>{shortName(p.title)}</span>{p.price != null && <small>{rupee(p.price)}</small>}</button>)}</div>}
+                  {m.kind === "kit" && <div className="cm-card cm-kit">{m.items.map((p2) => <button key={p2.handle} onClick={() => pickKit(p2)}><img src={proxied(p2.image)} alt="" loading="lazy" /><span>{shortName(p2.title)}</span>{p2.price != null && <small>{rupee(p2.price)}</small>}</button>)}</div>}
                   {m.kind === "picker" && <Picker m={m} current={s.tplId} onPick={pickTemplate} render={(x) => renderAd(x, { ...base, t: wordsFor(x), lang: s.lang }, "4:5")} />}
                   {m.kind === "ad" && adCard(m, m.id === lastAdId)}
                   {m.kind === "design" && designCard(m, m.id === lastDesign?.id)}
                   {m.kind === "shot" && shotCard(m, m.id === lastShot?.id)}
-                  {m.kind === "images" && (m.imgs.length ? <div className="cm-card cm-imgs">{m.imgs.map((x, j) => <figure key={j}><img src={proxied(x.src)} alt={x.label} loading="lazy" /><figcaption><span>{x.label}</span><button onClick={() => saveImg(x.src, `${s.brand.name}-studio-${j + 1}.png`)} aria-label="Download">⬇</button></figcaption></figure>)}</div> : <p className="cm-fine left">These images were made in Studio and aren't in this browser anymore.</p>)}
+                  {m.kind === "images" && (m.imgs.length ? <div className="cm-imgs">{m.imgs.map((x, j) => <figure key={j}><img src={proxied(x.src)} alt={x.label} loading="lazy" /><figcaption><span>{x.label}</span><button onClick={() => saveImg(x.src, `${s.brand.name}-studio-${j + 1}.png`)} aria-label="Download"><Ico n="down" /></button></figcaption></figure>)}</div> : <p className="cm-fine left">These images were made in Studio and aren't in this browser anymore.</p>)}
                 </>)}
               </div>
             </div>
@@ -1298,34 +1378,91 @@ export default function ChatMaker() {
           <div ref={endRef} className="cm-end" />
         </div>
 
-        <div className="cm-dock">
-          <div className="cm-sugg" onWheel={sideways}>{suggestions.map((x) => <button key={x} onClick={() => (x === "📎 Upload a photo" ? fileRef.current?.click() : x === "🗂️ Browse formats" ? (location.href = "/templates") : chip(x.replace(/^Try an example: /, "")))} disabled={!!busy}>{x}</button>)}</div>
-          {att.length > 0 && <div className="cm-refs">{att.map((x, k) => <span key={k}><img src={x} alt="" /><button type="button" aria-label="Remove this photo" onClick={() => setAtt(att.filter((_, n) => n !== k))}>✕</button></span>)}{att.length < 3 && <button type="button" className="cm-refs-add" onClick={() => fileRef.current?.click()}>＋ Add</button>}<small>{mode === "photo" ? "Add your prompt, then send" : "Sent with your message"}</small></div>}
+        <div className={"cm-dock" + (!s.msgs.length ? " mid" : "")}>
+          {suggestions.length > 0 && <div className="cm-sugg" onWheel={sideways}>{suggestions.map((x) => <button key={x} onClick={() => (x === "📎 Upload a photo" ? fileRef.current?.click() : x === "🗂️ Browse formats" ? (location.href = "/templates") : chip(x.replace(/^Try an example: /, "")))} disabled={!!busy}>{x.replace(/^[^\p{L}\p{N}]+\s*/u, "")}</button>)}</div>}
           <form className={"cm-composer" + (dropOn ? " drop" : "")} onSubmit={(e) => { e.preventDefault(); send(input); }}
             onDragOver={(e) => { if ([...e.dataTransfer.items].some((x) => x.kind === "file")) { e.preventDefault(); setDropOn(true); } }} onDragLeave={() => setDropOn(false)}
             onDrop={(e) => { e.preventDefault(); setDropOn(false); addFiles([...e.dataTransfer.files]); }}>
-            <button type="button" className="cm-attach" onClick={() => fileRef.current?.click()} aria-label="Upload a product photo">📎</button>
+            {att.length > 0 && <div className="cm-att">{att.map((x, k) => <span key={k}><img src={x} alt="" /><button type="button" aria-label="Remove this photo" onClick={() => setAtt(att.filter((_, n) => n !== k))}>✕</button></span>)}</div>}
             <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={(e) => { addFiles([...(e.target.files || [])]); e.target.value = ""; }} />
             <label className="sr" htmlFor="cm-input">Message</label>
-            <textarea id="cm-input" rows={1} value={input} placeholder={!hasProduct ? (mode === "photo" ? "Upload, paste (Ctrl+V) or drop your product photos…" : "Paste your product link…") : mode === "photo" ? (lastShot ? "Tell me what to change in the photo…" : "e.g. listing image, studio light, minimal props") : "Tell me what to change…"} onChange={(e) => setInput(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(input); } }} />
-            {voiceOk && <button type="button" className={"cm-mic" + (listening ? " on" : "")} onClick={toggleVoice} aria-label={listening ? "Stop recording" : "Say it out loud"} title={listening ? "Stop" : "Speak (English or Hinglish)"}>{listening ? "■" : "🎤"}</button>}
-            <button className="cm-send" disabled={(!input.trim() && !att.length) || !!busy} aria-label="Send">{busy ? <span className="cm-spin" /> : "↑"}</button>
-          </form>
-          <div className="cm-modebar">
-            <div className="cm-mode" role="group" aria-label="How to make the ad">
-              <button className={mode === "photo" ? "on" : ""} onClick={() => setMode("photo")} disabled={!!busy}>📸 Product photo</button>
-              <button className={mode === "design" ? "on" : ""} onClick={() => setMode("design")} disabled={!!busy}>🎨 AI ad</button>
-              <button className={mode === "template" ? "on" : ""} onClick={() => setMode("template")} disabled={!!busy}>📐 Templates</button>
+            <textarea id="cm-input" rows={1} value={input} placeholder={!hasProduct ? (mode === "photo" ? "Add your product photos and describe the shot" : "Paste your product link, or add a photo") : mode === "photo" ? (lastShot ? "What should change?" : "Describe the shot, e.g. beige backdrop, minimal props") : "What should change?"} onChange={(e) => { setInput(e.target.value); e.target.style.height = "auto"; e.target.style.height = Math.min(200, e.target.scrollHeight) + "px"; }} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(input); } }} />
+            <div className="cm-cbar">
+              <button type="button" className="cm-ib" onClick={() => fileRef.current?.click()} aria-label="Add photos" title="Add photos (or paste / drop)"><Ico n="plus" /></button>
+              <div className="cm-pk" data-pop>
+                <button type="button" className="cm-pk-b" onClick={() => setPop(pop === "mode" ? "" : "mode")} disabled={!!busy}><Ico n={curMode[3]} />{curMode[1]}<Ico n="chev" /></button>
+                {pop === "mode" && <div className="cm-menu up wide">{MODES.map(([k, l, d, ic]) => <button key={k} className="cm-opt" onClick={() => { setMode(k); setPop(""); }}><Ico n={ic} /><span><b>{l}</b><small>{d}</small></span>{mode === k && <Ico n="check" />}</button>)}</div>}
+              </div>
+              <span className="cm-grow" />
+              {engList.length > 0 && <div className="cm-pk" data-pop>
+                <button type="button" className="cm-pk-b quiet" onClick={() => setPop(pop === "model" ? "" : "model")}>{engName(curEng)}<Ico n="chev" /></button>
+                {pop === "model" && <div className="cm-menu up wide right">{engList.map((en) => <button key={en} className="cm-opt" onClick={() => pickEng(en)}><span><b>{engName(en)}</b>{engDesc(en) && <small>{engDesc(en)}</small>}</span>{curEng === en && <Ico n="check" />}</button>)}</div>}
+              </div>}
+              {voiceOk && <button type="button" className={"cm-ib" + (listening ? " rec" : "")} onClick={toggleVoice} aria-label={listening ? "Stop recording" : "Speak"} title={listening ? "Stop" : "Speak (English or Hinglish)"}><Ico n={listening ? "stop" : "mic"} /></button>}
+              <button className="cm-send" disabled={(!input.trim() && !att.length) || !!busy} aria-label="Send">{busy ? <span className="cm-spin" /> : <Ico n="up" />}</button>
             </div>
-            {mode === "photo" && (info?.photo || []).length > 1 && <select className="cm-eng" value={pEngine} onChange={(e) => { setPEngine(e.target.value); try { localStorage.setItem("ms-photo-engine", e.target.value); } catch { /* ignore */ } }} aria-label="Photo engine">{(info?.photo || []).map((en) => <option key={en} value={en}>{info?.labels[en] || en}</option>)}</select>}
-            {mode === "design" && (info?.design || []).length > 1 && <select className="cm-eng" value={dEngine} onChange={(e) => { setDEngine(e.target.value); try { localStorage.setItem("ms-design-engine", e.target.value); } catch { /* ignore */ } }} aria-label="AI engine">{(info?.design || []).map((en) => <option key={en} value={en}>{info?.labels[en] || en}</option>)}</select>}
-          </div>
-          <p className="cm-fine">{mode === "photo" ? "Photos of your real product, no words. Say it in a few words, I'll fill in the lighting, props and camera like a pro photographer." : mode === "design" ? (dEngine === "free-photo" ? "AI shoots the photo of your real product; the words are drawn in code, so spelling and prices are always right." : "AI draws the whole ad from your real product photo. Check the spelling before you post.") : "Ads are drawn from proven templates, so text and prices are always spelled right. You can edit every word."}</p>
+          </form>
+          <p className="cm-fine">{mode === "template" ? "Templates are drawn in code, so prices and spelling are always right." : "AI can get words wrong. Check before you post."}</p>
         </div>
+        </>}
       </section>
 
+      {/* ── search ── */}
+      {search != null && (
+        <div className="cm-modal" onMouseDown={(e) => { if (e.target === e.currentTarget) setSearch(null); }}>
+          <div className="cm-search" role="dialog" aria-label="Search chats">
+            <div className="cm-search-in"><Ico n="search" /><input autoFocus value={search} placeholder="Search chats" onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && found[0]) { found[0].open(); setSearch(null); } }} /><button className="cm-ib" onClick={() => setSearch(null)} aria-label="Close">✕</button></div>
+            <div className="cm-search-l">
+              <button onClick={() => { startNew(); setSearch(null); }}><Ico n="new" /><b>New chat</b></button>
+              {found.map((r) => <button key={r.id} onClick={() => { r.open(); setSearch(null); }}><Ico n="chat" /><b>{r.title}</b><small>{day(r.at)}</small></button>)}
+              {!found.length && <p className="cm-empty">No chats match “{search}”.</p>}
+            </div>
+          </div>
+        </div>
+      )}
+      {note && <div className="cm-note" role="status">{note}</div>}
     </div>
   );
+}
+
+// Every picture made in any chat: AI ads and product photos (kept in this browser)
+function Library({ sessions, onOpen, onCopy, onSave }: { sessions: Session[]; onOpen: (id: string) => void; onCopy: (src: string) => void; onSave: (src: string, name: string) => void }) {
+  type It = { id: string; chat: string; title: string; img: string; at: number };
+  const items: It[] = sessions.flatMap((ss) => ss.msgs.filter((m): m is Extract<Msg, { kind: "design" | "shot" }> => m.role === "bot" && (m.kind === "design" || m.kind === "shot")).map((m) => ({ id: m.id, chat: ss.id, title: ss.title, img: m.img, at: ss.at })));
+  const [imgs, setImgs] = useState<Record<string, string>>({});
+  useEffect(() => {
+    let live = true;
+    items.filter((x) => !x.img && !imgs[x.id]).forEach((x) => getImage(x.id).then((v) => { if (live && v) setImgs((o) => ({ ...o, [x.id]: v })); }));
+    return () => { live = false; };
+  }, [sessions.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  const shown = items.map((x) => ({ ...x, img: x.img || imgs[x.id] || "" })).filter((x) => x.img);
+  return (
+    <div className="cm-page">
+      <div className="cm-page-h"><h2>Library</h2><small>{shown.length} {shown.length === 1 ? "image" : "images"}</small></div>
+      {!shown.length && <p className="cm-empty big">Every AI ad and product photo you make shows up here.</p>}
+      <div className="cm-lib">{shown.map((x) => (
+        <figure key={x.id}>
+          <button className="cm-lib-img" onClick={() => onOpen(x.chat)} title={`Open “${x.title}”`}><img src={x.img} alt={x.title} loading="lazy" /></button>
+          <figcaption><span>{x.title}</span><button onClick={() => onCopy(x.img)} aria-label="Copy"><Ico n="copy" /></button><button onClick={() => onSave(x.img, `${x.title}-${x.id}.png`)} aria-label="Download"><Ico n="down" /></button></figcaption>
+        </figure>))}</div>
+    </div>
+  );
+}
+
+// Small line icons (Lucide-style), so the page doesn't rely on emoji
+const ICONS: Record<string, string> = {
+  side: "M3 5h18v14H3zM9 5v14", new: "M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z", search: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM21 21l-4.3-4.3",
+  folder: "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z", img: "M4 4h16v16H4zM4 16l5-5 4 4 3-3 4 4M15 9h.01",
+  grid: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z", tool: "M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z",
+  dots: "M5 12h.01M12 12h.01M19 12h.01", pin: "M12 17v5M9 3h6l-1 6 4 4H6l4-4z", type: "M4 7V5h16v2M9 19h6M12 5v14", trash: "M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3",
+  sun: "M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM12 1v2M12 21v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M1 12h2M21 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4", moon: "M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z",
+  spark: "M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z", doc: "M6 2h9l5 5v15H6zM14 2v6h6", out: "M15 4h4v16h-4M10 17l5-5-5-5M15 12H3",
+  down: "M12 3v12M7 10l5 5 5-5M5 21h14", copy: "M9 9h11v11H9zM5 15H4V4h11v1", wand: "M15 4V2M15 10V8M11 6h2M17 6h2M3 21l12-12", redo: "M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5",
+  plus: "M12 5v14M5 12h14", chev: "M6 9l6 6 6-6", check: "M5 12l5 5L20 7", mic: "M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zM19 11a7 7 0 0 1-14 0M12 18v3", stop: "M7 7h10v10H7z",
+  up: "M12 19V5M5 12l7-7 7 7", camera: "M4 8h3l2-3h6l2 3h3v11H4zM12 17a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z", chat: "M4 5h16v11H8l-4 4z",
+};
+function Ico({ n }: { n: string }) {
+  return <svg className="ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={ICONS[n] || ""} /></svg>;
 }
 
 // Format picker inside a chat message. Top-level so its tab state survives re-renders.
