@@ -57,12 +57,7 @@ export async function stampLogo(img: string, logo: string, aspect: string, pos: 
     const lc = document.createElement("canvas"); lc.width = Math.max(1, Math.round(lw)); lc.height = Math.max(1, Math.round(lh));
     const lx = lc.getContext("2d", { willReadFrequently: true })!; lx.drawImage(l, 0, 0, lc.width, lc.height);
     const mark = lum(lx.getImageData(0, 0, lc.width, lc.height).data);
-    if (Math.abs(spot - mark) < 70 || busy) { // low contrast or busy: put it on a pill
-      const px = lh * 0.45, py = lh * 0.35, r = (lh + py * 2) / 2;
-      cx.save(); cx.shadowColor = "rgba(0,0,0,.18)"; cx.shadowBlur = lh * 0.4; cx.shadowOffsetY = lh * 0.08;
-      cx.fillStyle = mark > 140 ? "rgba(20,17,16,.88)" : "rgba(255,255,255,.94)";
-      cx.beginPath(); cx.roundRect(x - px, y - py, lw + px * 2, lh + py * 2, r); cx.fill(); cx.restore();
-    }
+    void busy; void mark; // the logo goes on exactly as uploaded: no tag or box behind it
     cx.drawImage(l, x, y, lw, lh);
     return cv.toDataURL("image/jpeg", 0.93);
   } catch { return img; } // logo couldn't load: keep the ad as it is

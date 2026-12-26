@@ -69,7 +69,23 @@ const COPY_REF = "📋 Copy this ad's layout", AS_PRODUCT = "📦 It's my produc
 const ANGLES = ["the problem it solves, with a bold question headline", "a gift or occasion angle, warm and emotional", "the offer and urgency, price-first"];
 const AS_LOGO = "🏷️ It's my logo";
 const UP_LOGO = "🏷️ Upload my logo";
+// Sizes from their words
+const SIZE_WORDS = /\b(1:1|4:5|9:16|1x1|4x5|9x16|square|portrait|story|stories|reel|reels|vertical|tall)\b/i;
+function sizeFrom(t: string): Size | null {
+  if (/\b(1:1|1x1|square)\b/i.test(t)) return "1:1";
+  if (/\b(4:5|4x5|portrait)\b/i.test(t)) return "4:5";
+  if (/\b(9:16|9x16|story|stories|reels?|vertical|tall)\b/i.test(t)) return "9:16";
+  return null;
+}
+// The message is ONLY a size change ("make it 1:1", "square please", "convert to 9:16 ratio")
+function sizeOnly(t: string): Size | null {
+  const z = sizeFrom(t); if (!z) return null;
+  const rest = t.toLowerCase().replace(/1:1|4:5|9:16|1x1|4x5|9x16/g, " ").replace(/[^a-z\s]/g, " ").split(/\s+/).filter((w) => w && !SIZE_ONLY.has(w));
+  return rest.length ? null : z;
+}
+const SIZE_ONLY = new Set("make it this the image photo ad picture pic to into in a an as change convert resize turn size ratio format aspect version please pls plz can you u now same square portrait story stories reel reels vertical tall for instagram insta post feed".split(" "));
 // The words around "logo" (so "top-down shot ... logo top right" reads the logo's spot, not the camera's)
+const cap = (t: string) => t ? t.charAt(0).toUpperCase() + t.slice(1) : "New ad";
 const near = (t: string, w: string) => { const i = t.toLowerCase().indexOf(w); return i < 0 ? t : t.slice(Math.max(0, i - 40), i + w.length + 40); };
 // "keep the logo top left", "move the logo to the right", "remove the logo"
 function logoIntent(t: string): { pos: LogoPos | null; remove: boolean; only: boolean; size: number | null } | null {
@@ -121,6 +137,7 @@ export default function ChatMaker() {
   const fileRef = useRef<HTMLInputElement>(null);
   const logoRef = useRef<HTMLInputElement>(null); // "upload the right logo"
   const logoAsked = useRef(false);
+  const named = useRef<Record<string, boolean>>({}); // chats we've already asked a name for
   const threadRef = useRef<HTMLDivElement>(null);
 
   const [s, setS] = useState<Session>(() => newSession(q.get("t")));
@@ -363,6 +380,18 @@ export default function ChatMaker() {
     }
     setBusy("");
   }
+  // ── a name for the chat, like ChatGPT: from their first message (free AI), product name or their words as a fallback ──
+  useEffect(() => {
+    if (s.title !== "New ad" || named.current[s.id]) return;
+    const first = s.msgs.find((m) => m.role === "user" && "text" in m && m.text && !/^(here'?s|here are)\b/i.test(m.text)) as { text: string } | undefined;
+    if (!first) return;
+    named.current[s.id] = true;
+    const id = s.id, local = (s.product.name || first.text.replace(/https?:\/\/\S+/g, "").split(/[.,!?\n]/)[0]).trim().split(/\s+/).slice(0, 6).join(" ");
+    const set = (t: string) => setS((x) => (x.id !== id || x.title !== "New ad" ? x : { ...x, title: t }));
+    fetch("/api/title", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: first.text, product: s.product.name }) })
+      .then((r) => r.json()).then((j) => set(j.title || cap(local))).catch(() => set(cap(local)));
+  }, [s.id, s.title, s.msgs, s.product.name]);
+
   // ── the brand's logo: confirmed once, then kept for that site on this account ──
   function logoMap(): Record<string, string> { try { return JSON.parse(localStorage.getItem(ukey + ":logos") || "{}"); } catch { return {}; } }
   function savedLogo(site?: string) { return site ? logoMap()[site.replace(/^www\./, "")] || "" : ""; }
@@ -804,6 +833,9 @@ export default function ChatMaker() {
   async function shoot(ask: string, o: { fresh?: boolean; aspect?: Size; brief?: string; imgs?: string[]; logo?: { img: string; at: LogoPos } } = {}) {
     const main = o.imgs?.[0] || s.product.image, extra = o.imgs ? o.imgs.slice(1) : s.pics || [];
     if (!main) { say({ role: "bot", kind: "text", text: "I need your product photo first. Paste the product link or tap 📎 to upload it." }); return; }
+    // "make it 1:1" / "square": the same photo in a new size, free (no new AI photo, the model doesn't change)
+    const onlySize = sizeOnly(ask);
+    if (onlySize && lastShot && !o.imgs) { if (onlySize !== lastShot.aspect) resizeShot(lastShot, onlySize); else say({ role: "bot", kind: "text", text: `It's already ${onlySize}.` }); return; }
     // Their logo: once they've asked for it somewhere, every photo in this chat gets the real file in that spot
     const logoImg = o.logo?.img || s.brand.logo || "";
     let logoAt: LogoPos | undefined = o.logo?.at || (s.showLogo ? s.logoAt : undefined);
@@ -847,7 +879,8 @@ export default function ChatMaker() {
       } catch { plan = localShotPlan(ask, !!prev, color); }
     }
     if (plan.action === "chat") { unsay(th); setBusy(""); say({ role: "bot", kind: "text", text: plan.reply || "Tell me the shot you want." }); return; }
-    const aspect: Size = o.aspect || (plan.aspect !== "keep" ? plan.aspect : prev?.aspect || "1:1");
+    const askedSize = sizeFrom(ask);
+    const aspect: Size = o.aspect || askedSize || (plan.aspect !== "keep" && !prev ? (SIZE_WORDS.test(ask) ? plan.aspect : "1:1") : prev?.aspect || "1:1");
     const edit = plan.action === "edit" && !!prev;
     unsay(th);
     setWaitZ(aspect); const th2 = say({ role: "bot", kind: "thinking", text: `${plan.reply || "Shooting…"} (15-40 seconds)` });
@@ -875,6 +908,29 @@ export default function ChatMaker() {
     } catch (e) { unsay(th2); say({ role: "bot", kind: "text", tone: "bad", text: (e as Error).message }); }
     setBusy("");
   }
+  // A product photo in another size, free: the background is continued (Cloudflare), the photo itself isn't redrawn,
+  // so the model, the product and the logo stay exactly the same
+  async function resizeShot(m: Extract<Msg, { kind: "shot" }>, z: Size) {
+    if (busy) return;
+    setBusy("photo");
+    setWaitZ(z); const th = say({ role: "bot", kind: "thinking", text: `Making it ${z}…` });
+    try {
+      const base = (m.raw && (await getImage(m.id + ":raw"))) || m.img;
+      let img = "", extended = false;
+      try {
+        const r = await fetch("/api/design/extend", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ image: await extendFrame(base, z), aspect: z }) });
+        const j = await r.json().catch(() => ({}));
+        if (r.ok && j.image) { img = await extendCompose(j.image, base, z); extended = true; }
+      } catch { /* fall back below */ }
+      if (!img) img = await refit(base, z);
+      const id = uid(), raw = img;
+      const at = s.showLogo ? s.logoAt : undefined;
+      if (m.raw && at && s.brand.logo) { img = await stampLogo(raw, s.brand.logo, z, at, s.logoK || 1); putImage(id + ":raw", raw); }
+      putImage(id, img); unsay(th);
+      say({ ...m, id, img, aspect: z, raw: !!(m.raw && at && s.brand.logo), text: extended ? `Here it is in ${z}, free. Same photo; only the background was extended. Want it reshot for ${z} instead? Say “reshoot it in ${z}”.` : `Here it is in ${z}, free. Want it reshot for ${z} instead? Say “reshoot it in ${z}”.` });
+    } catch { unsay(th); say({ role: "bot", kind: "text", tone: "bad", text: "Couldn't resize this one. Try again." }); }
+    setBusy("");
+  }
   function shotBack() {
     const list = s.msgs.filter((m) => m.role === "bot" && m.kind === "shot") as Extract<Msg, { kind: "shot" }>[];
     const t = list[list.length - 2];
@@ -894,6 +950,8 @@ export default function ChatMaker() {
   async function runDesign(ask: string, o: { aspect?: Size; fresh?: boolean; copy?: DesignCopy } = {}) {
     if (!s.product.image) { say({ role: "bot", kind: "text", text: "I need your product photo first. Paste the product link or tap 📎." }); return; }
     if ((dEngine || "") === "free-photo") return direct(ask, { fresh: o.fresh });
+    const onlySize = sizeOnly(ask);
+    if (onlySize && lastDesign && !o.fresh && !o.aspect) { if (onlySize !== lastDesign.aspect) resizeDesign(lastDesign, onlySize); else say({ role: "bot", kind: "text", text: `It's already ${onlySize}.` }); return; }
     const prev = o.fresh ? undefined : lastDesign;
     const aspect = o.aspect || prev?.aspect || (s.size === "4:5" ? "1:1" : s.size);
     const eng = dEngine || "puter-openai";
@@ -1305,7 +1363,7 @@ export default function ChatMaker() {
           {latest && <button onClick={() => photoToAd(m.img)} disabled={!!busy}><Ico n="wand" />Make an ad with it</button>}
           {latest && <button onClick={() => { say({ role: "user", text: "Another take" }); shoot(m.ask, { fresh: true, aspect: m.aspect, brief: m.brief }); }} disabled={!!busy} title="Another take"><Ico n="redo" />Another take</button>}
         </div>
-        {latest && sizes(m.aspect, (z) => { say({ role: "user", text: `Make it ${z}` }); shoot(m.ask, { fresh: true, aspect: z, brief: m.brief }); })}
+        {latest && sizes(m.aspect, (z) => { say({ role: "user", text: `Make it ${z}` }); resizeShot(m, z); })}
       </div>
     );
   }

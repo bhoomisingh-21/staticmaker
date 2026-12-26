@@ -19,5 +19,6 @@ export const config = {
     // everything that costs money or reads other websites
     "/api/design", "/api/shot", "/api/photo", "/api/generate", "/api/fill", "/api/plan",
     "/api/copy", "/api/scene", "/api/concepts", "/api/brand", "/api/product",
+    "/api/design/:path*", "/api/title",
   ],
 };
