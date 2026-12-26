@@ -113,7 +113,7 @@ export const namesSetting = (ask: string) => !/\b(best setting|suits? (it|this)|
 export function recipeFor(f: Facts | null | undefined, text: string) { return (f?.category && recipeById(f.category)) || matchRecipe(text); }
 
 // ── what the image model gets ──
-export function shotImagePrompt(i: { ask: string; brief: string; product: string; brand: string; aspect: ShotAspect; edit: boolean; change?: string; refs?: number; facts?: Facts | null; about?: string }): string {
+export function shotImagePrompt(i: { ask: string; brief: string; product: string; brand: string; aspect: ShotAspect; edit: boolean; change?: string; refs?: number; facts?: Facts | null; about?: string; logoSpace?: string }): string {
   const know = i.edit ? "" : recipeBlock(recipeFor(i.facts, `${i.product} ${i.facts?.what || ""} ${i.about || ""}`), i.facts || null, namesSetting(i.ask));
   const head = i.edit
     ? `The FIRST image is the current photo. Make a new version with ONLY this change: "${i.change || i.ask}". Keep everything else identical: the product, its position and size, the camera angle, the light and the rest of the scene. The other image(s) show the real product, for reference.`
@@ -131,5 +131,5 @@ FIT THE PRODUCT: look at what the product really is and who it's for, and make e
 
 QUALITY: indistinguishable from a real photo by a top commercial studio. True-to-life materials (glass refracts, metal reflects, paper and fabric have texture), physically correct perspective, a real contact shadow where the product meets the surface, accurate reflections, the product in sharp focus with clean edges. Colour-accurate, high dynamic range, no over-smoothing, no plastic CGI shine, no warped or melted details.
 FORMAT: ${i.aspect === "1:1" ? "square 1:1" : i.aspect === "4:5" ? "portrait 4:5" : "tall 9:16"}, the product well framed with breathing room.
-Do NOT add any text, captions, watermarks, extra logos, price tags, borders or graphics unless they asked for them. No duplicate products, no extra fingers, no distorted hands.`;
+${i.logoSpace ? `LOGO: do NOT draw, write or copy any brand logo or brand name yourself, even though they asked for their logo: their real logo file is placed in the ${i.logoSpace} corner afterwards. Keep that corner (about 28% of the width, 12% of the height) as calm, plain background, with nothing important in it. ` : ""}Do NOT add any text, captions, watermarks, extra logos, price tags, borders or graphics unless they asked for them. No duplicate products, no extra fingers, no distorted hands.`;
 }

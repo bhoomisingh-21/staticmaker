@@ -13,7 +13,7 @@ import { dropImage, getImage, putImage } from "@/lib/client/imageStore";
 import { cleanPlan, directorPrompt, type DirectorPlan } from "@/lib/templates/director";
 import { fileToData, proxied, saveAs, shrink } from "@/lib/client/images";
 import { cutout } from "@/lib/client/cutout";
-import { extendCompose, extendFrame, refit, stampLogo } from "@/lib/client/adCanvas";
+import { cutFlatBg, extendCompose, extendFrame, logoLikeness, logoPosFrom, logoPosName, refit, stampLogo, type LogoPos } from "@/lib/client/adCanvas";
 import TextFix, { type Swap } from "@/components/make/TextFix";
 import WaitBox from "@/components/make/WaitBox";
 import { puterJson, puterPhoto } from "@/lib/client/puter";
@@ -36,10 +36,11 @@ type Msg =
   | { id: string; role: "bot"; kind: "ad"; text: string; tplId: string; t: Words; lang: Lang; photo?: string; size?: Size; ex?: Extras }
   | { id: string; role: "bot"; kind: "images"; text: string; imgs: { src: string; label: string }[] } // AI ads from the old Studio
   | { id: string; role: "bot"; kind: "design"; text: string; img: string; aspect: Size; copy: DesignCopy; ask: string; engine: string } // a whole ad drawn by AI
-  | { id: string; role: "bot"; kind: "shot"; text: string; img: string; aspect: Size; brief: string; ask: string; engine: string }; // a product photo (no words)
+  | { id: string; role: "bot"; kind: "shot"; text: string; img: string; aspect: Size; brief: string; ask: string; engine: string; raw?: boolean }; // a product photo (no words); raw = a copy without the logo is kept (id + ":raw")
 type Session = {
   id: string; title: string; at: number;
   brand: Brand; tone: { tone: string[]; voiceLine: string }; showLogo: boolean;
+  logoAt?: LogoPos; // product photos: they asked for their logo here, so every photo in this chat gets it there
   product: Product; about: string; images: string[];
   tplId: string; words: Record<string, Words>; edited: Record<string, boolean>; lang: Lang; size: Size;
   photo: string; msgs: Msg[];
@@ -67,6 +68,16 @@ const COPY_REF = "📋 Copy this ad's layout", AS_PRODUCT = "📦 It's my produc
 const ANGLES = ["the problem it solves, with a bold question headline", "a gift or occasion angle, warm and emotional", "the offer and urgency, price-first"];
 const AS_LOGO = "🏷️ It's my logo";
 const UP_LOGO = "🏷️ Upload my logo";
+// The words around "logo" (so "top-down shot ... logo top right" reads the logo's spot, not the camera's)
+const near = (t: string, w: string) => { const i = t.toLowerCase().indexOf(w); return i < 0 ? t : t.slice(Math.max(0, i - 40), i + w.length + 40); };
+// "keep the logo top left", "move the logo to the right", "remove the logo"
+function logoIntent(t: string): { pos: LogoPos | null; remove: boolean; only: boolean } | null {
+  if (!/\blogo\b/i.test(t)) return null;
+  const keep = /\b(don'?t|do not|never|dont)\s+(remove|delete|drop|hide|lose)\b/i.test(t);
+  const remove = !keep && /\b(remove|delete|without|hide|drop|no)\b[^.]{0,20}\blogo\b|\blogo\b[^.]{0,12}\b(off|out)\b/i.test(t);
+  const scene = /\b(background|backdrop|bg|light(ing)?|scene|props?|surface|angle|colou?r|setting|marble|wood|beige|white|black|studio|lifestyle|listing|create|make|new|another|shoot|close-?up|zoom|ratio|1:1|4:5|9:16|size)\b/i.test(t.replace(/\blogo\b/gi, ""));
+  return { pos: logoPosFrom(near(t, "logo")), remove, only: !scene && t.length < 160 };
+}
 // Format names that already have quotes (“We messed up” letter) don't get a second pair
 const qn = (n?: string) => { const x = n || "this format"; return /^[“"‘']/.test(x) ? x : `“${x}”`; };
 const GOALS = ["Christmas sale, quirky headline", "Introduce it to new people", "Show why it's better than others", "Push the discount, last few days", "✨ Surprise me", "🗂️ Show me formats", "📸 Product photos (no words)"];
@@ -373,7 +384,7 @@ export default function ChatMaker() {
       const im = await new Promise<HTMLImageElement>((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = d; });
       const k = Math.min(1, 800 / Math.max(im.naturalWidth, im.naturalHeight));
       const cv = document.createElement("canvas"); cv.width = Math.round(im.naturalWidth * k); cv.height = Math.round(im.naturalHeight * k);
-      cv.getContext("2d")!.drawImage(im, 0, 0, cv.width, cv.height); logo = cv.toDataURL("image/png");
+      cv.getContext("2d")!.drawImage(im, 0, 0, cv.width, cv.height); logo = await cutFlatBg(cv.toDataURL("image/png"));
     }
     up((x) => ({ brand: { ...x.brand, logo }, showLogo: true, msgs: x.msgs.map((y) => (y.role === "bot" && y.kind === "logo" && !y.done ? { ...y, done: logo } : y)) }));
     keepLogo(s.brand.site, logo); wantLogo.current = false;
@@ -687,9 +698,22 @@ export default function ChatMaker() {
     // Product photo mode: no name or price needed. Up to 3: other angles of one product, or several products in one shot
     if (mode === "photo") {
       say({ role: "user", text: text || (ds.length > 1 ? `Here are ${ds.length} photos` : "Here's my product photo"), imgs: ds });
+      // "I've attached my logo, put it top left": take the logo out of the product photos, paste the real file on every shot
+      let logo: { img: string; at: LogoPos } | undefined;
+      if (ds.length > 1 && /\blogo\b/i.test(text)) {
+        const sc = await Promise.all(ds.map(logoLikeness));
+        const i = sc.indexOf(Math.max(...sc));
+        const lg = await cutFlatBg(ds[i]);
+        ds = ds.filter((_, k) => k !== i); // the logo isn't sent to the image model, so it can't redraw it wrong
+        const at = logoPosFrom(near(text, "logo")) || "tl";
+        logo = { img: lg, at };
+        up((x) => ({ brand: { ...x.brand, logo: lg }, showLogo: true, logoAt: at }));
+        keepLogo(s.brand.site, lg);
+        say({ role: "bot", kind: "logo", site: s.brand.site || "", logos: [lg], done: lg, text: `This is your logo. I'll paste the real file ${logoPosName[at]} on every photo in this chat, so it never changes.` });
+      }
       up({ product: { ...s.product, image: ds[0], name: s.product.name || "" }, pics: ds.slice(1), images: [...ds, ...s.images] });
       const ask = text || pendingShot.current; pendingShot.current = "";
-      if (ask && !looksLikeLink(ask)) { shoot(ask, { fresh: true, imgs: ds }); return; }
+      if (ask && !looksLikeLink(ask)) { shoot(ask, { fresh: true, imgs: ds, logo }); return; }
       say({ role: "bot", kind: "text", text: `Got ${ds.length > 1 ? `your ${ds.length} photos. I'll use them all together` : "it"}. Now say the look, like **“beige background, minimal props”**, or tap one:`, chips: SHOT_PRESETS.slice(0, 5).map((p) => p.label) });
       return;
     }
@@ -771,9 +795,28 @@ export default function ChatMaker() {
   const mode: Mode = s.mode || "design";
   const lastShot = [...s.msgs].reverse().find((m) => m.role === "bot" && m.kind === "shot") as Extract<Msg, { kind: "shot" }> | undefined;
   // ── Product photos: a short request → a full photographer's brief → ONE photo of the real product ──
-  async function shoot(ask: string, o: { fresh?: boolean; aspect?: Size; brief?: string; imgs?: string[] } = {}) {
+  async function shoot(ask: string, o: { fresh?: boolean; aspect?: Size; brief?: string; imgs?: string[]; logo?: { img: string; at: LogoPos } } = {}) {
     const main = o.imgs?.[0] || s.product.image, extra = o.imgs ? o.imgs.slice(1) : s.pics || [];
     if (!main) { say({ role: "bot", kind: "text", text: "I need your product photo first. Paste the product link or tap 📎 to upload it." }); return; }
+    // Their logo: once they've asked for it somewhere, every photo in this chat gets the real file in that spot
+    const logoImg = o.logo?.img || s.brand.logo || "";
+    let logoAt: LogoPos | undefined = o.logo?.at || (s.showLogo ? s.logoAt : undefined);
+    const li = logoImg ? logoIntent(ask) : null;
+    if (li) {
+      logoAt = li.remove ? undefined : li.pos || logoAt || "tl";
+      if (logoAt !== s.logoAt) up({ logoAt, showLogo: true });
+      // only about the logo ("keep the logo top left", "move it to the right"): redo the last photo for free, no AI
+      if (li.only && lastShot) {
+        const raw = lastShot.raw ? await getImage(lastShot.id + ":raw") : null;
+        if (raw) {
+          const img = logoAt ? await stampLogo(raw, logoImg, lastShot.aspect, logoAt) : raw;
+          const id = uid(); putImage(id, img); putImage(id + ":raw", raw);
+          say({ ...lastShot, id, img, raw: true, text: logoAt ? `Your logo is ${logoPosName[logoAt]} now, exactly as you uploaded it. It stays there on every new photo. (free)` : "Removed the logo. (free)" });
+          return;
+        }
+        if (logoAt) ask = "Remove any logo or brand name that was added to the background or pasted onto the product (keep the product's own printed details exactly). Keep everything else the same.";
+      }
+    }
     setBusy("photo");
     const th = say({ role: "bot", kind: "thinking", text: "Reading your request…" });
     const prev = o.fresh ? null : lastShot || null;
@@ -803,8 +846,9 @@ export default function ChatMaker() {
     try {
       const ref = await shrink(proxied(main), pEngine === "cloudflare" ? 500 : 1280, 0.92);
       const more = await Promise.all(extra.slice(0, 2).map((x) => shrink(proxied(x), pEngine === "cloudflare" ? 500 : 1024, 0.9)));
-      const prevImg = edit && prev?.img ? await shrink(prev.img, pEngine === "cloudflare" ? 500 : 1280, 0.9) : "";
-      const body = { ask, brief: plan.brief, product: s.product.name || "the product", brand: s.brand.name, change: plan.change, facts: facts.current[fkey] || null, about: s.about };
+      const prevSrc = edit && prev ? (prev.raw ? (await getImage(prev.id + ":raw")) || prev.img : prev.img) : ""; // change the clean copy, then add the logo again
+      const prevImg = prevSrc ? await shrink(prevSrc, pEngine === "cloudflare" ? 500 : 1280, 0.9) : "";
+      const body = { ask, brief: plan.brief, product: s.product.name || "the product", brand: s.brand.name, change: plan.change, facts: facts.current[fkey] || null, about: s.about, logoSpace: logoAt ? logoPosName[logoAt] : "" };
       let img: string;
       if (pEngine.startsWith("puter")) img = await puterPhoto(pEngine, shotImagePrompt({ ...body, aspect, edit: !!prevImg, refs: 1 + more.length }), [...(prevImg ? [prevImg] : []), ref, ...more], aspect);
       else {
@@ -814,9 +858,12 @@ export default function ChatMaker() {
         img = j.image;
       }
       unsay(th2);
-      const id = uid(); putImage(id, img);
+      const id = uid();
+      const raw = img;
+      if (logoAt && logoImg) { img = await stampLogo(raw, logoImg, aspect, logoAt); putImage(id + ":raw", raw); }
+      putImage(id, img);
       photos.current = [img, ...photos.current];
-      say({ id, role: "bot", kind: "shot", img, aspect, brief: plan.brief, ask: edit ? prev!.ask : ask, engine: pEngine, text: edit ? "Done. Tell me what else to change." : "Here's your photo. Ask for any change, like “warmer light” or “add a marble surface”." });
+      say({ id, role: "bot", kind: "shot", img, aspect, raw: !!(logoAt && logoImg), brief: plan.brief, ask: edit ? prev!.ask : ask, engine: pEngine, text: edit ? "Done. Tell me what else to change." : "Here's your photo. Ask for any change, like “warmer light” or “add a marble surface”." });
     } catch (e) { unsay(th2); say({ role: "bot", kind: "text", tone: "bad", text: (e as Error).message }); }
     setBusy("");
   }
@@ -824,7 +871,9 @@ export default function ChatMaker() {
     const list = s.msgs.filter((m) => m.role === "bot" && m.kind === "shot") as Extract<Msg, { kind: "shot" }>[];
     const t = list[list.length - 2];
     if (!t) { say({ role: "bot", kind: "text", text: "There's no earlier photo yet." }); return; }
-    say({ ...t, id: uid(), text: "Back to the earlier photo. Keep going from here." });
+    const id = uid();
+    if (t.raw) getImage(t.id + ":raw").then((r) => { if (r) putImage(id + ":raw", r); });
+    say({ ...t, id, text: "Back to the earlier photo. Keep going from here." });
   }
   // Put a product photo into an ad (Templates mode, the photo-hero format)
   function photoToAd(img: string) {

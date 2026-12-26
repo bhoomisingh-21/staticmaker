@@ -4,8 +4,36 @@ import { loadImg, proxied } from "./images";
 
 const DIM: Record<string, [number, number]> = { "1:1": [1080, 1080], "4:5": [1080, 1350], "9:16": [1080, 1920] };
 
-// The real logo, top-left. On a background it would disappear into, it sits on a soft white pill.
-export async function stampLogo(img: string, logo: string, aspect: string): Promise<string> {
+export type LogoPos = "tl" | "tr" | "bl" | "br" | "tc" | "bc";
+// Where they want the logo, from their words ("top left", "bottom right corner", "top centre")
+export function logoPosFrom(t: string): LogoPos | null {
+  const top = /\btop\b|upper/i.test(t), bot = /\bbottom\b|lower/i.test(t), left = /\bleft\b/i.test(t), right = /\bright\b/i.test(t), mid = /\bcent(er|re)|middle\b/i.test(t);
+  if (!top && !bot && !left && !right && !mid) return null;
+  if (bot) return left ? "bl" : right ? "br" : mid ? "bc" : "bl";
+  if (top || left || right || mid) return right ? "tr" : left ? "tl" : mid ? "tc" : "tl";
+  return null;
+}
+export const logoPosName: Record<LogoPos, string> = { tl: "top-left", tr: "top-right", bl: "bottom-left", br: "bottom-right", tc: "top-centre", bc: "bottom-centre" };
+
+// How much a picture looks like a logo rather than a product photo: few flat colours, one big plain area,
+// see-through background or a wide shape. Used to tell their logo apart when they attach it with the product.
+export async function logoLikeness(src: string): Promise<number> {
+  try {
+    const a = await loadImg(src);
+    const c = document.createElement("canvas"); c.width = 64; c.height = 64;
+    const x = c.getContext("2d", { willReadFrequently: true })!; x.drawImage(a, 0, 0, 64, 64);
+    const d = x.getImageData(0, 0, 64, 64).data, bins = new Map<number, number>();
+    let clear = 0, n = 0;
+    for (let i = 0; i < d.length; i += 4) { if (d[i + 3] < 40) { clear++; continue; } n++; const k = ((d[i] >> 5) << 6) | ((d[i + 1] >> 5) << 3) | (d[i + 2] >> 5); bins.set(k, (bins.get(k) || 0) + 1); }
+    const counts = [...bins.values()].sort((p, q) => q - p), top = n ? counts[0] / n : 1;
+    const used = counts.filter((v) => v / Math.max(1, n) > 0.01).length;
+    const wide = a.naturalWidth / a.naturalHeight;
+    return top + (used <= 6 ? 0.25 : used <= 10 ? 0.1 : 0) + (clear / 4096 > 0.15 ? 0.6 : 0) + (wide > 1.8 ? 0.3 : 0);
+  } catch { return 0; }
+}
+
+// The real logo (top-left unless they chose another spot). On a background it would disappear into, it sits on a soft pill.
+export async function stampLogo(img: string, logo: string, aspect: string, pos: LogoPos = "tl"): Promise<string> {
   try {
     const [a, l] = await Promise.all([loadImg(img), loadImg(logo.startsWith("data:") ? logo : proxied(logo))]);
     const W = a.naturalWidth, H = a.naturalHeight;
@@ -15,7 +43,9 @@ export async function stampLogo(img: string, logo: string, aspect: string): Prom
     const maxW = W * 0.24, maxH = H * (aspect === "9:16" ? 0.045 : 0.07);
     const k = Math.min(maxW / l.naturalWidth, maxH / l.naturalHeight);
     const lw = l.naturalWidth * k, lh = l.naturalHeight * k;
-    const x = W * 0.055, y = aspect === "9:16" ? H * 0.075 : H * 0.05;
+    const mx = W * 0.055, my = aspect === "9:16" ? H * 0.075 : H * 0.05;
+    const x = pos[1] === "l" ? mx : pos[1] === "r" ? W - mx - lw : (W - lw) / 2;
+    const y = pos[0] === "t" ? my : H - my - lh;
     // how bright is the spot vs the logo itself?
     const lum = (d: Uint8ClampedArray) => { let s = 0, n = 0; for (let i = 0; i < d.length; i += 16) { if (d[i + 3] < 40) continue; s += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]; n++; } return n ? s / n : 128; };
     const spot = lum(cx.getImageData(x, y, Math.max(1, lw), Math.max(1, lh)).data);
@@ -100,4 +130,34 @@ export async function extendCompose(ai: string, img: string, to: string): Promis
   ox.drawImage(m, 0, 0); ox.globalCompositeOperation = "source-over";
   cx.drawImage(o, p.x, p.y);
   return cv.toDataURL("image/jpeg", 0.93);
+}
+
+// A logo saved on a plain box (black or white square around it): make that box see-through, so the logo sits on
+// the photo like a real brand mark. Logos that already have a see-through or busy background are left alone.
+export async function cutFlatBg(src: string): Promise<string> {
+  try {
+    const a = await loadImg(src);
+    const W = a.naturalWidth, H = a.naturalHeight, cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+    const cx = cv.getContext("2d", { willReadFrequently: true })!; cx.drawImage(a, 0, 0);
+    const im = cx.getImageData(0, 0, W, H), d = im.data, edge: number[][] = [];
+    for (let x = 0; x < W; x += Math.max(1, W >> 6)) for (const y of [0, H - 1]) { const k = (y * W + x) * 4; edge.push([d[k], d[k + 1], d[k + 2], d[k + 3]]); }
+    for (let y = 0; y < H; y += Math.max(1, H >> 6)) for (const x of [0, W - 1]) { const k = (y * W + x) * 4; edge.push([d[k], d[k + 1], d[k + 2], d[k + 3]]); }
+    if (edge.filter((e) => e[3] < 200).length > edge.length * 0.3) return src; // already see-through
+    const bg = [0, 1, 2].map((c) => edge.reduce((m, e) => m + e[c], 0) / edge.length);
+    const off = edge.filter((e) => Math.hypot(e[0] - bg[0], e[1] - bg[1], e[2] - bg[2]) > 30).length;
+    if (off > edge.length * 0.08) return src; // the edge isn't one plain colour
+    for (let i = 0; i < d.length; i += 4) {
+      const t = Math.hypot(d[i] - bg[0], d[i + 1] - bg[1], d[i + 2] - bg[2]);
+      d[i + 3] = Math.round(d[i + 3] * Math.max(0, Math.min(1, (t - 28) / 60)));
+    }
+    cx.putImageData(im, 0, 0);
+    // trim the now-empty margins, so the logo is its real size when placed
+    let x0 = W, y0 = H, x1 = -1, y1 = -1;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (d[(y * W + x) * 4 + 3] > 24) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    if (x1 < 0) return src;
+    const pad = Math.round(Math.max(x1 - x0, y1 - y0) * 0.02), tw = x1 - x0 + 1 + pad * 2, th = y1 - y0 + 1 + pad * 2;
+    const t = document.createElement("canvas"); t.width = tw; t.height = th;
+    t.getContext("2d")!.drawImage(cv, x0 - pad, y0 - pad, tw, th, 0, 0, tw, th);
+    return t.toDataURL("image/png");
+  } catch { return src; }
 }

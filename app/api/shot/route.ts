@@ -46,7 +46,7 @@ export async function POST(req: Request) {
   const refs = (await Promise.all([b.image, ...(Array.isArray(b.images) ? b.images.slice(0, 3) : [])].map((x) => resolveImage(x)))).filter((x): x is NonNullable<typeof x> => !!x).slice(0, 3);
   if (!refs.length) return NextResponse.json({ error: "Add a product photo first." }, { status: 400 });
   const prevImg = b.prevImage ? await resolveImage(b.prevImage) : null;
-  const prompt = shotImagePrompt({ ask, brief: str(b.brief, 1200), product: str(b.product, 120) || "the product", brand: str(b.brand, 60), aspect, edit: !!prevImg, change: str(b.change, 200), refs: refs.length, facts: cleanFacts(b.facts), about: str(b.about, 300) });
+  const prompt = shotImagePrompt({ ask, brief: str(b.brief, 1200), product: str(b.product, 120) || "the product", brand: str(b.brand, 60), aspect, edit: !!prevImg, change: str(b.change, 200), refs: refs.length, facts: cleanFacts(b.facts), about: str(b.about, 300), logoSpace: str(b.logoSpace, 20) });
   try {
     const out = await generate(engine, prompt, [...(prevImg ? [prevImg] : []), ...refs], aspect);
     return NextResponse.json({ image: `data:${out.mime};base64,${out.b64}`, engine: out.engine, model: out.model });
