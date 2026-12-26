@@ -78,13 +78,13 @@ const lowSchema = (s: unknown): unknown => Array.isArray(s) ? s.map(lowSchema) :
   : s;
 const firstJson = (txt: string) => { const a = txt.indexOf("{"), b = txt.lastIndexOf("}"); return a >= 0 && b > a ? JSON.parse(txt.slice(a, b + 1)) : null; };
 
-export async function cloudflareJsonStrict<T>(prompt: string, schema: object, temperature = 0.8): Promise<T> {
+export async function cloudflareJsonStrict<T>(prompt: string, schema: object, temperature = 0.8, maxTokens = 1400): Promise<T> {
   const acc = process.env.CLOUDFLARE_ACCOUNT_ID, tok = process.env.CLOUDFLARE_API_TOKEN;
   if (!acc || !tok) throw new Error("no-key");
   const url = `${process.env.CLOUDFLARE_API_BASE || "https://api.cloudflare.com"}/client/v4/accounts/${acc}/ai/run/${CF_TEXT}`;
   const body = (json: boolean) => JSON.stringify({
     messages: [{ role: "system", content: "You are a sharp Indian D2C ad copywriter. Reply with one JSON object only, no other text." }, { role: "user", content: prompt }],
-    max_tokens: 1400, temperature,
+    max_tokens: maxTokens, temperature,
     ...(json ? { response_format: { type: "json_schema", json_schema: lowSchema(schema) } } : {}),
   });
   let last = "";
@@ -102,9 +102,9 @@ export async function cloudflareJsonStrict<T>(prompt: string, schema: object, te
 }
 
 // Cloudflare first (what the person asked for), Gemini if Cloudflare isn't set up or fails
-export async function copyJsonStrict<T>(prompt: string, schema: object, temperature = 0.8): Promise<T> {
+export async function copyJsonStrict<T>(prompt: string, schema: object, temperature = 0.8, maxTokens = 1400): Promise<T> {
   let err: Error | null = null;
-  if (hasCloudflareText()) { try { return await cloudflareJsonStrict<T>(prompt, schema, temperature); } catch (e) { err = e as Error; } }
+  if (hasCloudflareText()) { try { return await cloudflareJsonStrict<T>(prompt, schema, temperature, maxTokens); } catch (e) { err = e as Error; } }
   if (hasGemini()) return geminiJsonStrict<T>(prompt, schema, temperature);
   throw err || new Error("no-key");
 }
