@@ -64,8 +64,10 @@ export function initHome(root: HTMLElement): () => void {
       e.target.classList.add("in"); io.unobserve(e.target);
       e.target.querySelectorAll<HTMLElement>("[data-count]").forEach(countUp);
       if (e.target.id === "machine" && !desk()) mobileLoop();
+      if (e.target.id === "spy-ui") runSpy();
+      if (e.target.id === "test-ui") runTest();
     }), { rootMargin: "0px 0px -10% 0px" });
-    $$(".r, .word, .hero h1").forEach((el) => io.observe(el));
+    $$(".r, .word, .hero h1, #spy-ui, #test-ui").forEach((el) => io.observe(el));
     off.push(() => io.disconnect());
 
     const bands = new IntersectionObserver((es) => es.forEach((e) => {
@@ -121,9 +123,84 @@ export function initHome(root: HTMLElement): () => void {
     run();
   }
 
+  /* ── the race: scrolling through the section moves the runners; the hare crosses the line first ── */
+  const race = $("#race"), track = $("#track");
+  function raceScroll() {
+    if (!race || !track) return;
+    const r = track.getBoundingClientRect(), vh = innerHeight;
+    const p = RM ? 1 : Math.max(0, Math.min(1, (vh * 0.95 - r.top) / (vh * 0.75)));
+    race.style.setProperty("--p", p.toFixed(3));
+    race.classList.toggle("won", p > 0.58);
+  }
+
+  /* ── Spy: day counters tick up, winners get their badge, "Make my version" pops ── */
+  let spyRan = false;
+  function runSpy() {
+    if (spyRan) return; spyRan = true;
+    const ui = $("#spy-ui"); if (!ui) return;
+    ui.classList.add("spy-in");
+    const ems = Array.from(ui.querySelectorAll<HTMLElement>("[data-days]")), t0 = performance.now();
+    const step = (t: number) => {
+      const k = RM ? 1 : Math.min(1, (t - t0) / 1800), e = 1 - Math.pow(1 - k, 3);
+      ems.forEach((m) => (m.textContent = String(Math.round(+(m.dataset.days || 0) * e))));
+      if (k < 1) requestAnimationFrame(step); else ui.classList.add("spy-done");
+    };
+    later(() => requestAnimationFrame(step), 500);
+  }
+
+  /* ── Test: scores fill, verdicts stamp in, then the target changes and the verdicts follow ── */
+  let testRan = false;
+  const TARGETS = [2.5, 3.5, 2];
+  const TIPS: Record<string, string> = {
+    "2.5": "💡 Receipt ad: the hook is tired. Try a new first line before you kill it.",
+    "3.5": "💡 Higher target: nothing earns more budget yet. Fix the stat-hero and sticky-note ads, pause the rest.",
+    "2": "💡 Easier target: three ads can scale. Shift budget from the receipt ad to them.",
+  };
+  function runTest() {
+    if (testRan) return; testRan = true;
+    const ui = $("#test-ui"); if (!ui) return;
+    ui.classList.add("test-in");
+    const rows = Array.from(ui.querySelectorAll<HTMLElement>(".tr")), tEl = $("#am-t"), tip = $("#am-tip");
+    let ti = 0;
+    const judge = (first: boolean) => {
+      const t = TARGETS[ti % TARGETS.length];
+      if (tEl) { tEl.textContent = String(t); tEl.parentElement?.classList.remove("bump"); void tEl.offsetWidth; if (!first) tEl.parentElement?.classList.add("bump"); }
+      if (tip) tip.textContent = TIPS[String(t)] || "";
+      rows.forEach((row, i) => {
+        const roas = +(row.dataset.roas || 0), ratio = roas / t;
+        const v = ratio >= 1.2 ? "s" : ratio >= 0.8 ? "f" : "k";
+        const score = Math.max(8, Math.min(98, Math.round(ratio * 62)));
+        row.style.setProperty("--s", String(score));
+        row.style.setProperty("--sc", v === "s" ? "#0E8A4B" : v === "f" ? "#E0A100" : "#F2344B");
+        const n = row.querySelector("i"); if (n) n.textContent = String(score);
+        const st = row.querySelector<HTMLElement>(".vstamp");
+        if (st) later(() => { st.className = "vstamp " + v; st.textContent = v === "s" ? "SCALE" : v === "f" ? "FIX" : "KILL"; void st.offsetWidth; st.classList.add("go"); }, (first ? 700 : 250) + i * 220);
+      });
+    };
+    judge(true);
+    if (!RM) { const iv = window.setInterval(() => { ti++; judge(false); }, 5200); off.push(() => clearInterval(iv)); }
+  }
+
+  /* ── early access for the Chrome extensions (Spy + Test) ── */
+  $$<HTMLFormElement>(".early").forEach((f) => f.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const input = f.querySelector("input"), msg = f.querySelector(".early-msg"), btn = f.querySelector("button");
+    const email = (input?.value || "").trim();
+    if (!email) return;
+    if (btn) btn.disabled = true;
+    f.classList.remove("sent", "err");
+    const r = await fetch("/api/waitlist", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, tool: f.dataset.tool }) }).catch(() => null);
+    const j = r ? await r.json().catch(() => ({})) : {};
+    if (r?.ok) {
+      f.classList.add("sent"); if (msg) msg.textContent = "You're on the list 🐇 We'll email you the day it opens.";
+      try { (window as unknown as { gtag?: (...a: unknown[]) => void }).gtag?.("event", "early_access", { tool: f.dataset.tool }); } catch { /* ignore */ }
+    } else { f.classList.add("err"); if (msg) msg.textContent = (j as { error?: string }).error || "Couldn't save that. Email us at tryburrow@gmail.com and we'll add you."; }
+    if (btn) btn.disabled = false;
+  }));
+
   /* ── nav + scroll ── */
   const nav = $("#nav");
-  function onScroll() { nav?.classList.toggle("scrolled", scrollY > 8); if (started) howScroll(); }
+  function onScroll() { nav?.classList.toggle("scrolled", scrollY > 8); if (started) { howScroll(); raceScroll(); } }
   addEventListener("scroll", onScroll, { passive: true }); onScroll();
   off.push(() => removeEventListener("scroll", onScroll));
 

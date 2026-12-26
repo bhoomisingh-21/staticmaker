@@ -51,3 +51,14 @@ revoke all on function public.record_login from public, anon, authenticated;
 grant execute on function public.record_login to service_role;
 
 -- Data deletion requests: delete from users where email = '...';  (their sign-ins go with it)
+
+-- Early access list for burrow Ad Library (Spy) and burrow Ads Manager (Test), from the homepage
+create table if not exists public.waitlist (
+  id      bigint generated always as identity primary key,
+  email   text not null,
+  tool    text not null,               -- ad-library | ads-manager
+  country text,
+  at      timestamptz not null default now(),
+  unique (email, tool)
+);
+alter table public.waitlist enable row level security;

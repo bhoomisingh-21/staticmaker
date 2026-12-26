@@ -31,7 +31,7 @@ const INTRO = `<div class="intro" id="intro" aria-hidden="true">
   <div class="i-glow"></div>
   <div class="i-word"><span class="i-mask">${"burrow".split("").map((c, i) => `<b style="--i:${i}">${c}</b>`).join("")}<b class="dot" style="--i:6">.</b></span></div>
   <div class="i-ground"></div>
-  <p class="i-tag">ads that thumbs can't skip</p>
+  <p class="i-tag">the marketing suite that hops ahead</p>
   <div class="i-hole">
     <i class="rim"></i>
     <div class="i-bun">${BUNNY}</div>
@@ -46,12 +46,23 @@ const post = (k: string) => k === "g"
   ? `<div class="post"><div class="p-head"><i></i><span><b>brand${++gi}</b> · Sponsored</span></div><div class="p-img">${gad(gi)}</div><div class="p-act">♡ &nbsp;💬 &nbsp;➤</div></div>`
   : `<div class="post ours"><div class="p-head"><i class="o"></i><span><b>${k === "whatsapp-chat" ? "strd" : "fizzi"}</b> · Sponsored</span></div><div class="p-img">${img(k, "Ad made with burrow")}<span class="like">♥</span><span class="stop">thumb stopped</span></div><div class="p-act">♥ &nbsp;💬 &nbsp;➤</div></div>`;
 
+// ── the suite: Spy (burrow Ad Library), Make (ads + product photos), Test (burrow Ads Manager)
+const SPY_ADS: [string, number, string][] = [["stat-hero", 63, "fizzi"], ["whatsapp-chat", 41, "strd"], ["sticky-note", 9, "glowe"], ["receipt", 52, "scoop'd"], ["tweet-review", 4, "fizzi"], ["battery", 33, "strd"]];
+const spyCard = ([id, days, brand]: [string, number, string], i: number) => `<div class="sa${days >= 30 ? " win" : ""}" style="--i:${i}"><div class="sa-img">${img(id, "")}</div><div class="sa-meta"><b>${brand}</b><span>running <em data-days="${days}">0</em> days</span></div>${days >= 30 ? `<span class="sa-fire">🔥 winner</span>` : ""}</div>`;
+const TEST_ROWS: [string, string, number, number][] = [["stat-hero", "Stat hero · TOFU", 18400, 4.1], ["whatsapp-chat", "WhatsApp chat · MOFU", 9200, 2.6], ["receipt", "Receipt · BOFU", 12750, 1.3], ["sticky-note", "Sticky note · TOFU", 6300, 3.2]];
+const testRow = ([id, name, spend, roas]: [string, string, number, number], i: number) => `<div class="tr" style="--i:${i}" data-roas="${roas}"><span class="tr-ad">${img(id, "")}<b>${name}</b></span><span class="tr-n">₹${spend.toLocaleString("en-IN")}</span><span class="tr-n tr-roas">${roas.toFixed(1)}×</span><span class="tr-score"><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15"/><circle class="arc" cx="18" cy="18" r="15"/></svg><i>0</i></span><span class="tr-v"><b class="vstamp">…</b></span></div>`;
+const TORTOISE = `<svg class="tort-svg" viewBox="0 0 120 70" aria-hidden="true"><ellipse cx="58" cy="40" rx="38" ry="24" fill="#9BCB7C" stroke="#17110D" stroke-width="3"/><path d="M30 38 Q58 6 86 38" fill="none" stroke="#17110D" stroke-width="2.5"/><path d="M46 22 L52 46 M70 22 L64 46 M40 40 H78" stroke="#17110D" stroke-width="2.5" fill="none"/><ellipse cx="104" cy="44" rx="13" ry="10" fill="#C9E6B0" stroke="#17110D" stroke-width="3"/><circle cx="108" cy="41" r="2.4" fill="#17110D"/><rect x="28" y="56" width="12" height="11" rx="5" fill="#C9E6B0" stroke="#17110D" stroke-width="3"/><rect x="72" y="56" width="12" height="11" rx="5" fill="#C9E6B0" stroke="#17110D" stroke-width="3"/><path d="M20 44 L10 48" stroke="#17110D" stroke-width="3" stroke-linecap="round"/></svg>`;
+const EARLY = (tool: string, label: string) => `<form class="early" data-tool="${tool}" autocomplete="off"><label class="sr" for="ea-${tool}">Your email</label><input id="ea-${tool}" type="email" name="email" placeholder="you@brand.com" required><button class="btn" type="submit">${label} <span aria-hidden="true">→</span></button><p class="early-msg" role="status"></p></form>`;
+
 const FAQ: [string, string][] = [
-  ["What does burrow actually do?", "Paste a product link. burrow reads your product, colours and vibe, then makes Meta ads and studio product photos for it. Change anything by chatting, then download."],
+  ["What's in burrow?", "Three tools that work as one loop. Spy (burrow Ad Library) shows every ad your competitors run on Meta and which ones are winning. Make turns a product link or photo into Meta ads and studio product photos. Test (burrow Ads Manager) scores your live ads and tells you which to kill, fix or scale. Plus free tools for hooks, audiences, ROAS and more."],
+  ["Is spying on competitors legal?", "Yes. Meta's Ad Library is public: anyone can see the ads any page is running. burrow just makes it fast: sorting, filtering, showing what's been running longest, and pulling out the offers and hooks."],
+  ["How do the Spy and Test tools work?", "They're a Chrome extension that works right inside Meta's Ad Library and Ads Manager, so there's nothing new to learn. They're in early access now: leave your email and you'll be among the first in."],
   ["Do I need to know design?", "Nope. Type it the way you'd text a friend: “Diwali sale, make it fun” or “make the product bigger”."],
   ["Will my product look like the real thing?", "Yes. Templates use your actual product photo, and AI photos keep its shape, label and logo. Give AI images a quick look before you post."],
   ["Which sizes and languages?", "Square 1:1, portrait 4:5 and story 9:16. Words in English, Hinglish or हिंदी."],
-  ["Do you post anything to my accounts?", "Never. You download your ads and upload them to Meta yourself."],
+  ["Do you post anything to my accounts?", "Never. You download your ads and upload them to Meta yourself. burrow Ads Manager suggests what to kill, fix or scale; you decide and make the change."],
+  ["How do credits work?", "One credit balance works across the whole suite: an AI image is 2 credits, an Ad Library download 1, a brand analysis 3, an ad account check 5. Templates, resizing, small edits and the free tools don't use credits."],
 ];
 
 const GALLERY_A = ["sticky-note", "whatsapp-chat", "missing-poster", "receipt", "notes-app", "stat-hero", "overstock-news", "tweet-review", "battery", "wanted-poster", "advertorial"];
@@ -65,8 +76,10 @@ ${INTRO}
   <div class="nav-in">
     ${LOGO}
     <nav class="links" aria-label="Main">
-      <a href="#how">How it works</a>
-      <a href="/templates">Templates</a>
+      <a href="#suite">The suite</a>
+      <a href="#spy">Spy</a>
+      <a href="#how">Make</a>
+      <a href="#test">Test</a>
       <a href="#pricing">Pricing</a>
       <a href="/tools">Free tools</a>
       <a href="/signin" class="login">Log in</a>
@@ -80,13 +93,13 @@ ${INTRO}
 <section class="hero" data-bg="#FFFFFF" data-fg="#17110D">
   <div class="wrap hero-grid">
     <div class="hero-copy">
-      <p class="pill r"><span>new</span> Studio product photos from one phone pic 📸</p>
+      <p class="pill r"><span>new</span> burrow Ad Library + Ads Manager, early access 🐇</p>
       <h1>
-        <span class="hl on" data-l="en"><span class="ln"><span class="w">Ads</span> <span class="w">so</span> <span class="w">good,</span></span><span class="ln"><span class="w scrib">thumbs<svg viewBox="0 0 300 24" preserveAspectRatio="none" aria-hidden="true"><path d="M4 16 C60 6 120 22 180 12 S270 8 296 14"/></svg></span> <span class="w">forget</span></span><span class="ln"><span class="w">to</span> <span class="w mark">scroll.</span></span></span>
-        <span class="hl" data-l="hl"><span class="ln"><span class="w">Itne</span> <span class="w">ache</span> <span class="w">ads,</span></span><span class="ln"><span class="w scrib">thumb<svg viewBox="0 0 300 24" preserveAspectRatio="none" aria-hidden="true"><path d="M4 16 C60 6 120 22 180 12 S270 8 296 14"/></svg></span> <span class="w">scroll</span></span><span class="ln"><span class="w">karna</span> <span class="w mark">bhool</span> <span class="w">jaaye.</span></span></span>
-        <span class="hl hi" data-l="hi"><span class="ln"><span class="w">ऐसे</span> <span class="w">ऐड,</span> <span class="w">कि</span></span><span class="ln"><span class="w scrib">अंगूठा<svg viewBox="0 0 300 24" preserveAspectRatio="none" aria-hidden="true"><path d="M4 16 C60 6 120 22 180 12 S270 8 296 14"/></svg></span> <span class="w">स्क्रॉल</span></span><span class="ln"><span class="w">करना</span> <span class="w mark">भूल</span> <span class="w">जाए।</span></span></span>
+        <span class="hl on" data-l="en"><span class="ln"><span class="w">Spy.</span> <span class="w scrib">Make.<svg viewBox="0 0 300 24" preserveAspectRatio="none" aria-hidden="true"><path d="M4 16 C60 6 120 22 180 12 S270 8 296 14"/></svg></span></span><span class="ln"><span class="w">Test.</span> <span class="w">Repeat.</span></span><span class="ln"><span class="w">Be</span> <span class="w">the</span> <span class="w mark">hare.</span></span></span>
+        <span class="hl" data-l="hl"><span class="ln"><span class="w">Spy</span> <span class="w">karo.</span> <span class="w scrib">Banao.<svg viewBox="0 0 300 24" preserveAspectRatio="none" aria-hidden="true"><path d="M4 16 C60 6 120 22 180 12 S270 8 296 14"/></svg></span></span><span class="ln"><span class="w">Test</span> <span class="w">karo.</span> <span class="w">Repeat.</span></span><span class="ln"><span class="w">Khargosh</span> <span class="w mark">bano.</span></span></span>
+        <span class="hl hi" data-l="hi"><span class="ln"><span class="w">देखो।</span> <span class="w scrib">बनाओ।<svg viewBox="0 0 300 24" preserveAspectRatio="none" aria-hidden="true"><path d="M4 16 C60 6 120 22 180 12 S270 8 296 14"/></svg></span></span><span class="ln"><span class="w">परखो।</span> <span class="w">दोहराओ।</span></span><span class="ln"><span class="w">ख़रगोश</span> <span class="w mark">बनो।</span></span></span>
       </h1>
-      <p class="sub r">Paste your product link. In minutes, burrow turns it into <b>Meta ads</b> and <b>studio product photos</b> that look like <u>your brand</u>, not like every other AI ad.</p>
+      <p class="sub r">burrow is the <u>marketing suite</u> for Indian D2C. <b>Spy</b> on every ad your competitors run, <b>make</b> scroll-stopping ads and product photos in seconds, and <b>test</b> which ones to kill, fix or scale. One burrow, three tunnels.</p>
       <form class="start r" id="start" autocomplete="off">
         <label class="sr" for="site">Your website or product link</label>
         <input id="site" name="site" type="text" inputmode="url" placeholder="yourbrand.com" required>
@@ -104,13 +117,78 @@ ${INTRO}
         <div class="feed"><div class="feed-in">${FEED.map(post).join("")}</div></div>
         <span class="touch" aria-hidden="true"></span>
       </div>
+      <span class="orbit o1" aria-hidden="true"><i>🔍</i><b>Spy</b> running 47 days</span>
+      <span class="orbit o2" aria-hidden="true"><i>✨</i><b>Make</b> 3 new ads</span>
+      <span class="orbit o3" aria-hidden="true"><i>📊</i><b>Test</b> SCALE ↑</span>
       <p class="hand n1" aria-hidden="true">scroll, scroll, scroll…</p>
       <p class="hand n2" aria-hidden="true">…wait, what's this? 👀</p>
     </div>
   </div>
   <div class="tickers" aria-hidden="true">
-    <div class="tk tk1"><div class="tk-in">${Array(2).fill("<span>Built for Indian D2C</span><span>Shopify link to live ad</span><span>COD-ready offers</span><span>₹ prices, always right</span><span>Hinglish bhi, हिंदी bhi</span><span>Diwali to EOSS, sorted</span><span>No designer on payroll</span>").join("")}</div></div>
-    <div class="tk tk2"><div class="tk-in">${Array(2).fill("<span>TOFU · MOFU · BOFU</span><span>1:1 · 4:5 · 9:16</span><span>Your real product, never redrawn</span><span>No AI slop</span><span>Made in Mumbai</span>").join("")}</div></div>
+    <div class="tk tk1"><div class="tk-in">${Array(2).fill("<span>Spy on competitors, legally</span><span>Ideas to ads in seconds</span><span>Kill · Fix · Scale</span><span>Built for Indian D2C</span><span>Hinglish bhi, हिंदी bhi</span><span>Diwali to EOSS, sorted</span><span>No designer on payroll</span>").join("")}</div></div>
+    <div class="tk tk2"><div class="tk-in">${Array(2).fill("<span>Ad Library · Make · Ads Manager</span><span>TOFU · MOFU · BOFU</span><span>1:1 · 4:5 · 9:16</span><span>Your real product, never redrawn</span><span>No AI slop</span><span>Made in Mumbai</span>").join("")}</div></div>
+  </div>
+</section>
+
+
+<!-- RACE: slow and steady? not in 2027. The hare zooms past as you scroll -->
+<section class="sec race" id="race" data-bg="#EAF8EE" data-fg="#17110D">
+  <div class="wrap">
+    <div class="head r"><p class="eyebrow">moral of the story</p><h2>“Slow and steady <em>wins the race.”</em></h2><p class="lede">Say that to a marketer in 2027. Competitors launch new ads every day, creatives tire in a week and the algorithm rewards whoever tests fastest.</p></div>
+    <div class="rtrack r" id="track" aria-hidden="true">
+      <div class="lane l-t"><span class="lane-tag">the old way: screenshots, 3 designers, weekly reports</span><div class="runner tort">${TORTOISE}</div></div>
+      <div class="lane l-h"><span class="lane-tag">burrow: spy, make, test before lunch</span><div class="runner hare">${HOPPER}<i class="dust"></i></div></div>
+      <div class="finish"><span>🏁</span></div>
+    </div>
+    <p class="race-out r" id="race-out">In 2027, <span class="mark-x">be the hare.</span></p>
+  </div>
+</section>
+
+<!-- SUITE: one burrow, three tunnels, one loop -->
+<section class="sec suite" id="suite" data-bg="#17110D" data-fg="#FFFFFF">
+  <div class="wrap">
+    <div class="head r"><p class="eyebrow">one burrow, three tunnels</p><h2>Everything a marketer needs. <em>Nothing they don't.</em></h2><p class="lede">Find what's winning, make your version, keep what works. Each tool hands off to the next, so the loop never stops.</p></div>
+    <div class="suite-grid">
+      <div class="loop r" aria-hidden="true">
+        <svg viewBox="0 0 360 360" class="loop-ring"><circle cx="180" cy="180" r="140"/><circle class="loop-dash" cx="180" cy="180" r="140"/></svg>
+        <span class="node n-spy"><i>🔍</i>Spy</span>
+        <span class="node n-make"><i>✨</i>Make</span>
+        <span class="node n-test"><i>📊</i>Test</span>
+        <div class="loop-bun">${HOPPER}</div>
+        <p class="loop-mid"><span>Spy. Make.<br>Test. <em>Repeat.</em></span></p>
+      </div>
+      <div class="tunnels">
+        <a class="tun r" href="#spy" style="--c:#FFC21A"><span class="tun-tag">Chrome extension · early access</span><h3><i>🔍</i>Spy <small>burrow Ad Library</small></h3><p>Spy on your competitors. Legally. See every ad they run, and which ones have been running for weeks.</p><span class="tun-go">See how →</span></a>
+        <a class="tun r" href="#how" style="--c:#D7FF3A"><span class="tun-tag live">Live now</span><h3><i>✨</i>Make <small>ads + product photos</small></h3><p>Ideas to ads. In seconds. Meta ads, studio product photos, 100+ formats and ready-made scenes from one product link.</p><span class="tun-go">See how →</span></a>
+        <a class="tun r" href="#test" style="--c:#FF8CC6"><span class="tun-tag">Chrome extension · early access</span><h3><i>📊</i>Test <small>burrow Ads Manager</small></h3><p>Know what to kill, fix or scale. A score for every live ad, against the targets you set.</p><span class="tun-go">See how →</span></a>
+        <a class="tun r" href="/tools" style="--c:#5CC8FF"><span class="tun-tag live">Free forever</span><h3><i>🧰</i>Free tools <small>${TOOLS.length} and counting</small></h3><p>Hooks, audiences, avatars, ROAS and a first-month ads plan. No sign-up needed to try.</p><span class="tun-go">Open tools →</span></a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- SPY: burrow Ad Library, a competitor's ads with day counters and winner badges -->
+<section class="sec spy" id="spy" data-bg="#FFF3CC" data-fg="#17110D">
+  <div class="wrap two">
+    <div class="r">
+      <p class="eyebrow">tunnel 1 · spy</p>
+      <h2>Spy on your competitors. <em>Legally.</em></h2>
+      <p class="lede">Nobody runs a losing ad for 40 days. burrow Ad Library sits on top of Meta's public Ad Library and shows you what's actually working in your category.</p>
+      <ul class="ticks">
+        <li>Every ad any brand runs, sorted by <b>how long it's been live</b></li>
+        <li>Top offers, hooks and formats pulled out for you</li>
+        <li>Save to boards, download, compare brands side by side</li>
+        <li><b>“Make my version”</b> sends the idea straight to Make</li>
+      </ul>
+      ${EARLY("ad-library", "Get early access")}
+    </div>
+    <div class="browser r" id="spy-ui" aria-label="burrow Ad Library showing a competitor's ads, how many days each has run, and winner badges">
+      <div class="br-top"><i></i><i></i><i></i><span>facebook.com/ads/library · <b>fizzi</b></span><em class="br-ext">burrow</em></div>
+      <div class="br-bar"><span>Sort: <b>Longest running</b></span><span>Format: <b>All</b></span><span class="br-count"><b>6</b> active ads</span></div>
+      <div class="sa-grid">${SPY_ADS.map(spyCard).join("")}</div>
+      <span class="scan" aria-hidden="true"></span>
+      <div class="mmv"><span>✨ Make my version</span></div>
+    </div>
   </div>
 </section>
 
@@ -118,7 +196,7 @@ ${INTRO}
 <section class="sec" id="problem" data-bg="#FFFFFF" data-fg="#17110D">
   <div class="wrap prob">
     <div class="prob-copy r">
-      <p class="eyebrow">the problem</p>
+      <p class="eyebrow">tunnel 2 · make</p>
       <h2>Spot the AI ad.</h2>
       <p class="trick">Trick question. It's all of them.</p>
       <ul class="tells"><li><s>Same pastel gradient</s></li><li><s>Same floating bottle</s></li><li><s>Same “elevate your routine ✨”</s></li></ul>
@@ -139,7 +217,7 @@ ${INTRO}
 <!-- HOW: link in, ads out. Pinned on desktop; the background changes with each step -->
 <section class="how" id="how" data-bg="#EAF6FF" data-fg="#17110D">
   <div class="how-pin"><div class="wrap">
-    <div class="head r"><p class="eyebrow">how it works</p><h2>Link in. <em>Ads out.</em></h2><p class="lede">No designer, no brief, no “bas ek chhota sa change” at 11pm.</p></div>
+    <div class="head r"><p class="eyebrow">make: how it works</p><h2>Ideas to ads. <em>In seconds.</em></h2><p class="lede">Paste a product link or a photo. Get Meta ads, studio product photos and ready-made scenes. No designer, no brief, no “bas ek chhota sa change” at 11pm.</p></div>
     <div class="machine r" id="machine">
       <div class="m-step">
         <div class="m-url"><span>🔗</span><b id="m-type"></b><i class="caret"></i></div>
@@ -239,16 +317,52 @@ ${INTRO}
   </div>
 </section>
 
+
+<!-- TEST: burrow Ads Manager, scores and kill / fix / scale verdicts that follow your target -->
+<section class="sec test" id="test" data-bg="#F1ECFF" data-fg="#17110D">
+  <div class="wrap two swap">
+    <div class="am r" id="test-ui" aria-label="burrow Ads Manager scoring four ads and marking them kill, fix or scale against a ROAS target">
+      <div class="am-top"><b>Ads Manager</b><span class="am-ext">burrow</span><span class="am-target">Your target: ROAS <b id="am-t">2.5</b>×</span></div>
+      <div class="am-head"><span>Ad</span><span>Spend</span><span>ROAS</span><span>Score</span><span>Verdict</span></div>
+      ${TEST_ROWS.map(testRow).join("")}
+      <p class="am-tip" id="am-tip">💡 Receipt ad: the hook is tired. Try a new first line before you kill it.</p>
+    </div>
+    <div class="r">
+      <p class="eyebrow">tunnel 3 · test</p>
+      <h2>Know what to kill, fix <em>or scale.</em></h2>
+      <p class="lede">burrow Ads Manager works right inside Meta Ads Manager. Set your own target and every ad gets a score and a plain-English verdict. Change the target, watch the verdicts change.</p>
+      <ul class="ticks">
+        <li>A score for every live ad, against <b>your</b> ROAS, CPA or CTR target</li>
+        <li><b>Kill</b> the wasters, <b>fix</b> the almost-there, <b>scale</b> the winners</li>
+        <li>Fixes in plain words: “the hook is tired”, “wrong audience”</li>
+        <li><b>“Fix it”</b> opens Make with the winning angle, and the loop starts again</li>
+      </ul>
+      ${EARLY("ads-manager", "Get early access")}
+    </div>
+  </div>
+</section>
+
+<!-- FREE TOOLS -->
+<section class="sec tools-strip" id="tools" data-bg="#FFFFFF" data-fg="#17110D">
+  <div class="wrap">
+    <div class="head r"><p class="eyebrow">free, forever</p><h2>Free tools that <em>actually help.</em></h2><p class="lede">Research, numbers and plans, made for Indian D2C. Try them without signing up.</p></div>
+    <div class="tgrid">${TOOLS.map((t, i) => `<a class="tcard r" href="/tools/${t.slug}" style="--c:${t.color};--i:${i}"><span class="tc-dot"></span><b>${esc(t.name)}</b><span>${esc(t.blurb)}</span>${t.ai ? '<em>AI</em>' : ""}</a>`).join("")}</div>
+  </div>
+</section>
+
 <!-- PRICING -->
 <section class="sec" id="pricing" data-bg="#FFFFFF" data-fg="#17110D">
   <div class="wrap">
-    <div class="head r"><p class="eyebrow">pricing</p><h2>Pricing jo ad budget <em>na khaaye.</em></h2></div>
-    <div class="plans">
-      <article class="plan r" style="--t:#DDF2FF"><div class="plan-top"><h3>Free</h3><span class="per">just try it</span></div><div class="plan-body"><p class="price">₹0</p><p class="unit">forever, no card needed</p><ul class="feat"><li>10 ads every month</li><li>1 brand</li><li>Every template, every size</li></ul><a class="btn ghost" href="/make">Start free</a></div></article>
-      <article class="plan pop r" style="--t:#FFC21A"><div class="plan-top"><h3>Creator</h3><span class="tag">most popular</span></div><div class="plan-body"><p class="price">₹<span data-count="499">499</span><small>/month</small></p><p class="unit">about ₹5 an ad. Less than a cutting chai ☕</p><ul class="feat"><li>100 ads every month</li><li>1 brand</li><li>AI ads and studio product photos</li><li>English, Hinglish and हिंदी</li></ul><a class="btn" href="/make">Go Creator</a></div></article>
-      <article class="plan r" style="--t:#FFD6EA"><div class="plan-top"><h3>Studio</h3><span class="per">for agencies</span></div><div class="plan-body"><p class="price">₹<span data-count="1499">1,499</span><small>/month</small></p><p class="unit">about ₹3.75 an ad</p><ul class="feat"><li>400 ads every month</li><li>3 brands</li><li>Layered export for designers</li><li>Everything in Creator</li></ul><a class="btn ghost" href="/make">Go Studio</a></div></article>
+    <div class="head r"><p class="eyebrow">pricing</p><h2>Pricing jo ad budget <em>na khaaye.</em></h2><p class="lede">One plan, the whole suite. Credits work across Spy, Make and Test.</p></div>
+    <div class="launch r"><span class="launch-tag">launch pass</span><b>₹119 for 7 days</b><span>Ad Library + Ads Manager for a week, and 5 creatives with unlimited changes.</span><a class="btn sm" href="/make">Grab it →</a></div>
+    <div class="plans four">
+      <article class="plan r" style="--t:#DDF2FF"><div class="plan-top"><h3>Free</h3><span class="per">just try it</span></div><div class="plan-body"><p class="price">₹0</p><p class="unit">forever, no card needed</p><ul class="feat"><li>6 credits (about 3 AI images)</li><li>1 brand analysis, 1 account check</li><li>Every template and free tool</li></ul><a class="btn ghost" href="/make">Start free</a></div></article>
+      <article class="plan r" style="--t:#E6FF8A"><div class="plan-top"><h3>Starter</h3><span class="per">solo brands</span></div><div class="plan-body"><p class="price">₹<span data-count="799">799</span><small>/month</small></p><p class="unit">80 credits</p><ul class="feat"><li>The whole suite: Spy, Make, Test</li><li>1 brand</li><li>English, Hinglish and हिंदी</li></ul><a class="btn ghost" href="/make">Go Starter</a></div></article>
+      <article class="plan pop r" style="--t:#FFC21A"><div class="plan-top"><h3>Pro</h3><span class="tag">most popular</span></div><div class="plan-body"><p class="price">₹<span data-count="1799">1,799</span><small>/month</small></p><p class="unit">200 credits</p><ul class="feat"><li>Everything in Starter</li><li>3 brands</li><li>Competitor boards and alerts</li></ul><a class="btn" href="/make">Go Pro</a></div></article>
+      <article class="plan r" style="--t:#FFD6EA"><div class="plan-top"><h3>Agency</h3><span class="per">for teams</span></div><div class="plan-body"><p class="price">₹<span data-count="4499">4,499</span><small>/month</small></p><p class="unit">550 credits</p><ul class="feat"><li>Everything in Pro</li><li>10 brands</li><li>Layered export for designers</li></ul><a class="btn ghost" href="/make">Go Agency</a></div></article>
     </div>
-    <p class="plans-note r">Start free. Upgrade, downgrade or cancel whenever you like.</p>
+    <div class="credits r"><b>One credit balance, the whole suite:</b><span>AI image <i>2</i></span><span>Ad Library download <i>1</i></span><span>Brand analysis <i>3</i></span><span>Account check <i>5</i></span><span>Templates, resizes, small edits <i>free</i></span></div>
+    <p class="plans-note r">Start free. Upgrade, downgrade or cancel whenever you like. Spy and Test are in early access; paid plans include them as they open.</p>
   </div>
 </section>
 
@@ -269,9 +383,10 @@ ${reviewsHtml()}
     <div class="track rev">${row(GALLERY_A.slice(0, 8))}</div>
   </div>
   <div class="wrap cta-in r">
-    <h2>Chalo, kuch ads <em>banate hain.</em></h2>
-    <p>Your next winning ad is one product link away. The first 10 are on us.</p>
-    <a class="btn big" href="/make">Make my first ad →</a>
+    <p class="cta-loop" aria-hidden="true"><span>Spy.</span><span>Make.</span><span>Test.</span><span>Repeat.</span></p>
+    <h2>That's how <em>hares win.</em></h2>
+    <p>Made for marketers, by a marketer. Start free: your first AI images are on us.</p>
+    <a class="btn big" href="/make">Start free →</a>
   </div>
 </section>
 </main>
@@ -279,9 +394,9 @@ ${reviewsHtml()}
 <footer class="ft">
   <div class="wrap">
     <div class="ft-cols">
-      <div class="ft-brand">${LOGO}<p>Scroll-stopping Meta ads and product photos for Indian D2C brands. Made in Mumbai.</p></div>
-      <nav aria-label="Product"><b>Product</b><a href="/make">Make an ad</a><a href="/make">Product photos</a><a href="/templates">Templates</a><a href="#pricing">Pricing</a></nav>
-      <nav aria-label="Learn"><b>Learn</b><a href="#how">How it works</a><a href="#funnel">Funnel stages</a><a href="#designers">For designers</a><a href="#faq">FAQ</a></nav>
+      <div class="ft-brand">${LOGO}<p>The marketing suite for Indian D2C: spy on competitors, make scroll-stopping ads and product photos, test what to kill, fix or scale. Made in Mumbai.</p></div>
+      <nav aria-label="The suite"><b>The suite</b><a href="#spy">Spy · Ad Library</a><a href="/make">Make · ads &amp; photos</a><a href="#test">Test · Ads Manager</a><a href="/templates">Templates</a><a href="#pricing">Pricing</a></nav>
+      <nav aria-label="Learn"><b>Learn</b><a href="#race">Why burrow</a><a href="#how">How Make works</a><a href="#funnel">Funnel stages</a><a href="#designers">For designers</a><a href="#faq">FAQ</a></nav>
       <nav aria-label="Free tools"><b>Free tools</b>${TOOLS.map((t) => `<a href="/tools/${t.slug}">${t.name}</a>`).join("")}<a href="/tools"><b class="ft-all">All free tools →</b></a></nav>
       <nav aria-label="Company"><b>Company</b><a href="/contact">Contact us</a><a href="/privacy">Privacy policy</a><a href="/terms">Terms of use</a><a href="/refund">Cancellation &amp; refunds</a><a href="/data-deletion">Data deletion</a></nav>
     </div>
