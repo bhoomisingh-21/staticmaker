@@ -115,28 +115,52 @@ export default function ChatMaker() {
   const [listening, setListening] = useState(false);
   const rec = useRef<{ stop: () => void } | null>(null);
   useEffect(() => { const w = window as unknown as Record<string, unknown>; setVoiceOk(!!(w.SpeechRecognition || w.webkitSpeechRecognition)); }, []);
+  const wantRec = useRef(false), heard = useRef(""), said0 = useRef("");
+  function stopVoice() { wantRec.current = false; rec.current?.stop(); setListening(false); }
   function toggleVoice() {
-    if (listening) { rec.current?.stop(); return; }
-    const w = window as unknown as Record<string, new () => { lang: string; interimResults: boolean; continuous: boolean; onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void; onend: () => void; onerror: (e: { error: string }) => void; start: () => void; stop: () => void }>;
-    const R = w.SpeechRecognition || w.webkitSpeechRecognition; if (!R) return;
-    const r = new R(); r.lang = "en-IN"; r.interimResults = true; r.continuous = false;
-    const before = input ? input.replace(/\s*$/, " ") : "";
-    r.onresult = (e) => { let t = ""; for (let i = 0; i < e.results.length; i++) t += e.results[i][0].transcript; setInput(before + t); };
-    r.onend = () => { setListening(false); rec.current = null; };
-    r.onerror = (e) => { setListening(false); if (e.error === "not-allowed") say({ role: "bot", kind: "text", tone: "bad", text: "Your browser blocked the microphone. Allow it in the address bar (🔒 → Microphone), then tap 🎤 again." }); };
-    rec.current = r; setListening(true); r.start();
+    if (listening) { stopVoice(); return; }
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const w = window as any; const R = w.SpeechRecognition || w.webkitSpeechRecognition; if (!R) return;
+    wantRec.current = true; heard.current = ""; said0.current = input ? input.replace(/\s*$/, " ") : "";
+    setListening(true);
+    const run = () => {
+      const r = new R(); r.lang = "en-IN"; r.interimResults = true; r.continuous = !/Android/i.test(navigator.userAgent); // Android Chrome repeats words in continuous mode r.maxAlternatives = 1;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      r.onresult = (e: any) => {
+        let interim = "";
+        for (let i = e.resultIndex; i < e.results.length; i++) {
+          const t = e.results[i][0].transcript;
+          if (e.results[i].isFinal) { const tt = t.trim(); if (tt && !heard.current.toLowerCase().endsWith(tt.toLowerCase())) heard.current += (heard.current ? " " : "") + tt; }
+          else interim += t;
+        }
+        setInput((said0.current + heard.current + (interim ? (heard.current ? " " : "") + interim : "")).replace(/\s+/g, " ").trimStart());
+      };
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      r.onerror = (e: any) => {
+        if (e.error === "not-allowed" || e.error === "service-not-allowed") {
+          wantRec.current = false; setListening(false);
+          say({ role: "bot", kind: "text", tone: "bad", text: "Your browser blocked the microphone. Allow it in the address bar (🔒 → Microphone), then tap 🎤 again." });
+        } // "no-speech", "network", "aborted": just carry on, onend restarts it
+      };
+      // the browser ends a session after a pause or about a minute: start a new one until they tap stop
+      r.onend = () => { if (wantRec.current) setTimeout(() => { if (wantRec.current) { try { run(); } catch { setListening(false); } } }, 120); else { setListening(false); rec.current = null; } };
+      rec.current = r;
+      try { r.start(); } catch { /* already starting */ }
+    };
+    run();
   }
   // paste a photo from anywhere on the page (Ctrl+V / ⌘V, or long-press → Paste on a phone)
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {
       const files = [...(e.clipboardData?.files || [])].filter((f) => /^image\//.test(f.type));
       if (!files.length) return;
-      e.preventDefault(); onFilesRef.current(files);
+      e.preventDefault(); addFilesRef.current(files);
     };
     window.addEventListener("paste", onPaste);
     return () => window.removeEventListener("paste", onPaste);
   }, []);
-  const onFilesRef = useRef<(f: File[]) => void>(() => {});
+  const addFilesRef = useRef<(f: File[]) => void>(() => {});
+  const [att, setAtt] = useState<string[]>([]); // photos waiting in the box: they go with the next message
   const [busy, setBusy] = useState<"" | "link" | "copy" | "photo" | "export" | "design">("");
   const [panel, setPanel] = useState<"" | "words" | "photo">(""); // what's open under the live ad
   const [side, setSide] = useState(false);        // history drawer on phones
@@ -563,26 +587,27 @@ export default function ChatMaker() {
   }
 
   // ── the composer: links, uploads, and plain-language requests ──
-  function dropPic(i: number) {
-    const all = [s.product.image, ...(s.pics || [])].filter((_, k) => k !== i);
-    up({ product: { ...s.product, image: all[0] || "" }, pics: all.slice(1) });
-  }
-  async function onFiles(fs: File[]) {
-    const list = fs.filter((f) => /^image\//.test(f.type)).slice(0, 3);
+  // Photos (picked, pasted or dropped) wait in the box, like in ChatGPT. Nothing is sent until they press send.
+  async function addFiles(fs: File[]) {
+    const list = fs.filter((f) => /^image\//.test(f.type));
     if (!list.length) return;
-    // Product photo mode: just the photos (no name or price needed). Up to 3: other angles, or other products in one shot
+    const ds = await Promise.all(list.map(async (f) => shrink(await fileToData(f), 1600, 0.92)));
+    setAtt((a) => { const all = [...a, ...ds]; if (all.length > 3) say({ role: "bot", kind: "text", text: "Up to 3 photos at a time, so I kept the first 3." }); return all.slice(0, 3); });
+    document.getElementById("cm-input")?.focus();
+  }
+  // Sent: the photos (and their message) go into the chat together
+  async function useImages(ds: string[], text: string) {
+    // Product photo mode: no name or price needed. Up to 3: other angles of one product, or several products in one shot
     if (mode === "photo") {
-      const ds = await Promise.all(list.map(async (f) => shrink(await fileToData(f), 1600, 0.92)));
-      const keep = s.product.image ? [s.product.image, ...(s.pics || [])] : [];
-      const all = [...keep, ...ds].slice(-3);
-      say({ role: "user", text: ds.length > 1 ? `Here are ${ds.length} photos` : "Here's my product photo", imgs: ds });
-      up({ product: { ...s.product, image: all[0], name: s.product.name || "" }, pics: all.slice(1), images: [...ds, ...s.images] });
-      if (pendingShot.current) { const ask = pendingShot.current; pendingShot.current = ""; shoot(ask, { fresh: true, imgs: all }); return; }
-      say({ role: "bot", kind: "text", text: all.length > 1 ? `Got ${all.length} photos. I'll use them all in the next shot (other angles of one product, or several products together). Now say the look, like **“beige background, minimal props”**, or tap one:` : "Got it. Now say the look, like **“beige background, minimal props”** (you can add more photos too), or tap one:", chips: SHOT_PRESETS.slice(0, 5).map((p) => p.label) });
+      say({ role: "user", text: text || (ds.length > 1 ? `Here are ${ds.length} photos` : "Here's my product photo"), imgs: ds });
+      up({ product: { ...s.product, image: ds[0], name: s.product.name || "" }, pics: ds.slice(1), images: [...ds, ...s.images] });
+      const ask = text || pendingShot.current; pendingShot.current = "";
+      if (ask && !looksLikeLink(ask)) { shoot(ask, { fresh: true, imgs: ds }); return; }
+      say({ role: "bot", kind: "text", text: `Got ${ds.length > 1 ? `your ${ds.length} photos. I'll use them all together` : "it"}. Now say the look, like **“beige background, minimal props”**, or tap one:`, chips: SHOT_PRESETS.slice(0, 5).map((p) => p.label) });
       return;
     }
-    const f = list[0];
-    const d = await shrink(await fileToData(f), 1600, 0.92);
+    if (text) setInput(text); // other modes: the photo first, their words stay in the box for the next step
+    const d = ds[0];
     if (hasProduct && s.msgs.some((m) => m.role === "bot" && (m.kind === "ad" || m.kind === "design" || m.kind === "shot"))) {
       upload.current = d;
       say({ role: "user", text: "Here's an image", img: d });
@@ -601,7 +626,10 @@ export default function ChatMaker() {
     if (!s.msgs.some((m) => m.role === "bot" && m.kind === "ad")) afterProduct(np, s.brand, s.about);
   }
   function send(raw: string) {
-    const text = raw.trim(); if (!text || busy === "link") return;
+    const text = raw.trim();
+    if (listening) stopVoice();
+    if (att.length && busy !== "link") { const ds = att; setAtt([]); setInput(""); useImages(ds, text); return; }
+    if (!text || busy === "link") return;
     setInput("");
     if (looksLikeLink(text)) { say({ role: "user", text }); readLink(text); return; }
     say({ role: "user", text });
@@ -964,6 +992,7 @@ export default function ChatMaker() {
     if (c === AS_LOGO) { useLogo(); return; }
     if (c === "📸 Product photos (no words)") { say({ role: "user", text: "Product photos" }); setMode("photo"); return; }
     const pre = SHOT_PRESETS.find((p) => p.label === c);
+    if (pre && att.length) { if (mode !== "photo") up({ mode: "photo" }); send(pre.ask); return; } // photos waiting: send them with this look
     if (pre) { say({ role: "user", text: pre.ask }); if (mode !== "photo") up({ mode: "photo" }); shoot(pre.ask, { fresh: true }); return; }
     if (c === "✨ Surprise me") { say({ role: "user", text: "Surprise me" }); if (mode === "design") direct("Pick the strongest angle for this product and make a scroll-stopping ad.", { fresh: true }); else firstAd(s.product, s.brand, s.about); return; }
     if (c.startsWith(USE_HL)) { const hl = c.slice(USE_HL.length).replace(/^“|”$/g, ""); say({ role: "user", text: c }); useHeadline(hl); return; }
@@ -1186,9 +1215,10 @@ export default function ChatMaker() {
     );
   }
 
-  onFilesRef.current = onFiles;
+  addFilesRef.current = addFiles;
   const anyAd = s.msgs.some((m) => m.role === "bot" && (m.kind === "ad" || m.kind === "design"));
-  const suggestions = !hasProduct
+  const suggestions = !hasProduct && mode === "photo" ? (att.length ? SHOT_PRESETS.map((p) => p.label) : ["📎 Upload a photo"])
+    : !hasProduct
     ? ["Try an example: glowe.in/products/barrier-serum", "📎 Upload a photo", "🗂️ Browse formats"]
     : mode === "photo" ? (lastShot ? ["Warmer light", "Add a marble surface", "Make the product bigger", "Pure white background", "Story size", "Download", ...SHOT_PRESETS.map((p) => p.label)] : SHOT_PRESETS.map((p) => p.label))
     : !anyAd ? []
@@ -1270,16 +1300,16 @@ export default function ChatMaker() {
 
         <div className="cm-dock">
           <div className="cm-sugg" onWheel={sideways}>{suggestions.map((x) => <button key={x} onClick={() => (x === "📎 Upload a photo" ? fileRef.current?.click() : x === "🗂️ Browse formats" ? (location.href = "/templates") : chip(x.replace(/^Try an example: /, "")))} disabled={!!busy}>{x}</button>)}</div>
-          {mode === "photo" && s.product.image && <div className="cm-refs">{[s.product.image, ...(s.pics || [])].map((x, i) => <span key={i}><img src={proxied(x)} alt="" />{i > 0 || (s.pics || []).length ? <button type="button" aria-label="Remove this photo" onClick={() => dropPic(i)}>✕</button> : null}</span>)}{[s.product.image, ...(s.pics || [])].length < 3 && <button type="button" className="cm-refs-add" onClick={() => fileRef.current?.click()} disabled={!!busy}>＋ Add photo</button>}<small>{[s.product.image, ...(s.pics || [])].length > 1 ? "All of these go into the next shot" : "Using this photo"}</small></div>}
+          {att.length > 0 && <div className="cm-refs">{att.map((x, k) => <span key={k}><img src={x} alt="" /><button type="button" aria-label="Remove this photo" onClick={() => setAtt(att.filter((_, n) => n !== k))}>✕</button></span>)}{att.length < 3 && <button type="button" className="cm-refs-add" onClick={() => fileRef.current?.click()}>＋ Add</button>}<small>{mode === "photo" ? "Add your prompt, then send" : "Sent with your message"}</small></div>}
           <form className={"cm-composer" + (dropOn ? " drop" : "")} onSubmit={(e) => { e.preventDefault(); send(input); }}
             onDragOver={(e) => { if ([...e.dataTransfer.items].some((x) => x.kind === "file")) { e.preventDefault(); setDropOn(true); } }} onDragLeave={() => setDropOn(false)}
-            onDrop={(e) => { e.preventDefault(); setDropOn(false); onFiles([...e.dataTransfer.files]); }}>
+            onDrop={(e) => { e.preventDefault(); setDropOn(false); addFiles([...e.dataTransfer.files]); }}>
             <button type="button" className="cm-attach" onClick={() => fileRef.current?.click()} aria-label="Upload a product photo">📎</button>
-            <input ref={fileRef} type="file" accept="image/*" multiple={mode === "photo"} hidden onChange={(e) => { onFiles([...(e.target.files || [])]); e.target.value = ""; }} />
+            <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={(e) => { addFiles([...(e.target.files || [])]); e.target.value = ""; }} />
             <label className="sr" htmlFor="cm-input">Message</label>
             <textarea id="cm-input" rows={1} value={input} placeholder={!hasProduct ? (mode === "photo" ? "Upload, paste (Ctrl+V) or drop your product photos…" : "Paste your product link…") : mode === "photo" ? (lastShot ? "Tell me what to change in the photo…" : "e.g. listing image, studio light, minimal props") : "Tell me what to change…"} onChange={(e) => setInput(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(input); } }} />
             {voiceOk && <button type="button" className={"cm-mic" + (listening ? " on" : "")} onClick={toggleVoice} aria-label={listening ? "Stop recording" : "Say it out loud"} title={listening ? "Stop" : "Speak (English or Hinglish)"}>{listening ? "■" : "🎤"}</button>}
-            <button className="cm-send" disabled={!input.trim() || !!busy} aria-label="Send">{busy ? <span className="cm-spin" /> : "↑"}</button>
+            <button className="cm-send" disabled={(!input.trim() && !att.length) || !!busy} aria-label="Send">{busy ? <span className="cm-spin" /> : "↑"}</button>
           </form>
           <div className="cm-modebar">
             <div className="cm-mode" role="group" aria-label="How to make the ad">
