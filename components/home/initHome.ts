@@ -203,7 +203,8 @@ export function initHome(root: HTMLElement): () => void {
   const hv = $("#hv");
   if (hv) {
     let k = 0, iv = 0;
-    const go = (n: number) => { k = n % 3; hv.dataset.s = String(k); $$(".hv-dots button").forEach((b, i) => b.setAttribute("aria-selected", String(i === k))); };
+    let seen = 0; // the steps fill in one by one and then stay
+    const go = (n: number) => { k = n % 3; seen = Math.max(seen, k); hv.dataset.s = String(k); hv.dataset.seen = String(seen); $$(".hv-dots button").forEach((b, i) => b.setAttribute("aria-selected", String(i === k))); };
     const run = () => { window.clearInterval(iv); if (!RM) iv = window.setInterval(() => go(k + 1), 3800); };
     go(0); run();
     $$<HTMLButtonElement>(".hv-dots button").forEach((b) => b.addEventListener("click", () => { go(+(b.dataset.k || 0)); run(); }));
