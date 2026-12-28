@@ -39,26 +39,12 @@ export function reviewsHtml(): string {
   </div>
 </section>`;
   }
-  const pola = (id: string, cls: string, cap: string) => `<figure class="pola ${cls}" aria-hidden="true"><div class="slot"><img src="/images/home/${id}.jpg" alt="" loading="lazy" width="480" height="600"><span class="stamp">your ad here</span></div><figcaption>${cap}</figcaption></figure>`;
-  return `<section class="sec" id="reviews" data-bg="#FFFFFF" data-fg="#17110D">
-  <div class="wrap rv2">
-    <div class="rv-left r">
-      <p class="eyebrow">founding brands wanted</p>
-      <h2>Your brand could be <em>our first review.</em></h2>
-      <p class="lede">We're opening burrow to our first 50 Indian D2C brands. Try it free, run one ad on Meta and tell us honestly how it did. We'll feature your brand, your ad and your words right here.</p>
-      <ol class="rv-steps">
-        <li><b>Make 10 free ads</b><span>from your product link</span></li>
-        <li><b>Run one on Meta</b><span>for about a week</span></li>
-        <li><b>Tell us how it did</b><span>good or bad, we'll post it as it is</span></li>
-      </ol>
-      <a class="btn" href="/make">Become a founding brand →</a>
-    </div>
-    <div class="rv-wall r">
-      ${pola("sticky-note", "p1", "your brand?")}
-      ${pola("receipt", "p2", "spot #1 👀")}
-      ${pola("whatsapp-chat", "p3", "your results?")}
-      <p class="rv-bubble">“Your words go here.”</p>
-    </div>
+  const blank = (i: number) => `<figure class="rv-card rv-blank r" style="--i:${i}"><div class="rv-stars" aria-hidden="true">★★★★★</div><blockquote>“Your words go here.”</blockquote><figcaption><i style="background:${TINTS[i % TINTS.length]}">?</i><span><b>Your name</b>Founder, your brand</span></figcaption></figure>`;
+  return `<section class="sec" id="reviews" data-bg="#FFF8EE" data-fg="#17110D">
+  <div class="wrap">
+    <div class="head r center"><p class="eyebrow">reviews</p><h2>Your brand could be <em>our first review.</em></h2><p class="lede">We're opening burrow to 50 founding D2C brands. Try it, run one ad, tell us honestly how it did.</p></div>
+    <div class="rv-grid">${[0, 1, 2].map(blank).join("")}</div>
+    <p class="rv-cta r"><a class="btn" href="/make">Become a founding brand →</a></p>
   </div>
 </section>`;
 }

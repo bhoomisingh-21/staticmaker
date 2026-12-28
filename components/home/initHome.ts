@@ -148,31 +148,32 @@ export function initHome(root: HTMLElement): () => void {
     later(() => requestAnimationFrame(step), 500);
   }
 
-  /* ── Test: scores fill, verdicts stamp in, then the target changes and the verdicts follow ── */
+  /* ── Analysis: scores fill, verdicts stamp in, then the target changes and the verdicts follow ── */
   let testRan = false;
   const TARGETS = [2.5, 3.5, 2];
-  const TIPS: Record<string, string> = {
-    "2.5": "💡 Receipt ad: the hook is tired. Try a new first line before you kill it.",
-    "3.5": "💡 Higher target: nothing earns more budget yet. Fix the stat-hero and sticky-note ads, pause the rest.",
-    "2": "💡 Easier target: three ads can scale. Shift budget from the receipt ad to them.",
+  const TIPS: Record<string, [string, string, string]> = { // verdict, why, do this (for the receipt ad, shown in the side panel)
+    "2.5": ["Kill it, keep the idea", "ROAS 1.3× vs your 2.5×. CTR fell 38% in 5 days: the hook is tired.", "Pause it and move ₹12,750 to stat hero. burrow can remake it with a fresh first line."],
+    "3.5": ["Kill: it can't reach 3.5×", "ROAS 1.3× and falling, even with a strong offer. Stat hero earns 3× more per rupee.", "Pause it today and shift its budget to stat hero."],
+    "2": ["Kill, then remake", "ROAS 1.3× vs 2×: the click is cheap, but the first line doesn't sell.", "Make 3 price-led versions in Make and test them against stat hero."],
   };
   function runTest() {
     if (testRan) return; testRan = true;
     const ui = $("#test-ui"); if (!ui) return;
     ui.classList.add("test-in");
-    const rows = Array.from(ui.querySelectorAll<HTMLElement>(".tr")), tEl = $("#am-t"), tip = $("#am-tip");
+    const rows = Array.from(ui.querySelectorAll<HTMLElement>(".tr")), tEl = $("#am-t"), tip = $("#am-tip"), axV = $("#ax-v"), axW = $("#ax-why");
     let ti = 0;
     const judge = (first: boolean) => {
       const t = TARGETS[ti % TARGETS.length];
       if (tEl) { tEl.textContent = String(t); tEl.parentElement?.classList.remove("bump"); void tEl.offsetWidth; if (!first) tEl.parentElement?.classList.add("bump"); }
-      if (tip) tip.textContent = TIPS[String(t)] || "";
+      const say = TIPS[String(t)];
+      if (say) { if (axV) axV.textContent = say[0]; if (axW) axW.textContent = say[1]; if (tip) tip.textContent = say[2]; }
       rows.forEach((row, i) => {
         const roas = +(row.dataset.roas || 0), ratio = roas / t;
         const v = ratio >= 1.2 ? "s" : ratio >= 0.8 ? "f" : "k";
         const score = Math.max(8, Math.min(98, Math.round(ratio * 62)));
         row.style.setProperty("--s", String(score));
         row.style.setProperty("--sc", v === "s" ? "#0E8A4B" : v === "f" ? "#E0A100" : "#F2344B");
-        const n = row.querySelector("i"); if (n) n.textContent = String(score);
+        const n = row.querySelector(".tr-score i"); if (n) n.textContent = String(score);
         const st = row.querySelector<HTMLElement>(".vstamp");
         if (st) later(() => { st.className = "vstamp " + v; st.textContent = v === "s" ? "SCALE" : v === "f" ? "FIX" : "KILL"; void st.offsetWidth; st.classList.add("go"); }, (first ? 700 : 250) + i * 220);
       });
@@ -181,7 +182,7 @@ export function initHome(root: HTMLElement): () => void {
     if (!RM) { const iv = window.setInterval(() => { ti++; judge(false); }, 5200); off.push(() => clearInterval(iv)); }
   }
 
-  /* ── early access for the Chrome extensions (Spy + Test) ── */
+  /* ── early access for the Chrome extensions (Spy + Analysis) ── */
   $$<HTMLFormElement>(".early").forEach((f) => f.addEventListener("submit", async (e) => {
     e.preventDefault();
     const input = f.querySelector("input"), msg = f.querySelector(".early-msg"), btn = f.querySelector("button");
@@ -198,6 +199,17 @@ export function initHome(root: HTMLElement): () => void {
     if (btn) btn.disabled = false;
   }));
 
+  /* ── hero: Spy → Make → Analysis, one at a time; the phone shows that tool's real screen ── */
+  const hv = $("#hv");
+  if (hv) {
+    let k = 0, iv = 0;
+    const go = (n: number) => { k = n % 3; hv.dataset.s = String(k); $$(".hv-dots button").forEach((b, i) => b.setAttribute("aria-selected", String(i === k))); };
+    const run = () => { window.clearInterval(iv); if (!RM) iv = window.setInterval(() => go(k + 1), 3800); };
+    go(0); run();
+    $$<HTMLButtonElement>(".hv-dots button").forEach((b) => b.addEventListener("click", () => { go(+(b.dataset.k || 0)); run(); }));
+    off.push(() => window.clearInterval(iv));
+  }
+
   /* ── nav + scroll ── */
   const nav = $("#nav");
   function onScroll() { nav?.classList.toggle("scrolled", scrollY > 8); if (started) { howScroll(); raceScroll(); } }
@@ -205,10 +217,7 @@ export function initHome(root: HTMLElement): () => void {
   off.push(() => removeEventListener("scroll", onScroll));
 
   /* ── headline language ── */
-  $$<HTMLButtonElement>(".toggle button").forEach((b) => b.addEventListener("click", () => {
-    $$<HTMLButtonElement>(".toggle button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
-    $$(".hl").forEach((h) => h.classList.toggle("on", h.dataset.l === b.dataset.l));
-  }));
+
 
   /* ── "Make my ads" → /make ── */
   $<HTMLFormElement>("#start")?.addEventListener("submit", (e) => {

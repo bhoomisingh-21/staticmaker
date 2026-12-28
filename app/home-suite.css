@@ -26,8 +26,8 @@
 .tort-svg { width: 100%; height: auto; display: block; animation: plod 1.4s ease-in-out infinite; }
 @keyframes plod { 50% { transform: translateY(-2px) rotate(-1deg); } }
 .hare { width: 118px; transform: translateX(calc(min(1, var(--p) * 1.7) * (min(1200px, 100vw - 40px) - 210px))); }
-.hare .hopper-svg { width: 100%; height: auto; display: block; animation: hop .42s ease-in-out infinite; transform-origin: 50% 100%; }
-@keyframes hop { 0%, 100% { transform: translateY(0) scaleY(1); } 30% { transform: translateY(-16px) scaleY(1.04); } 60% { transform: translateY(0) scaleY(.94); } }
+.hare .hopper-svg { width: 100%; height: auto; display: block; animation: bhop .42s ease-in-out infinite; transform-origin: 50% 100%; }
+@keyframes bhop { 0%, 100% { transform: translateY(0) scaleY(1); } 30% { transform: translateY(-16px) scaleY(1.04); } 60% { transform: translateY(0) scaleY(.94); } }
 .dust { position: absolute; left: -26px; bottom: 4px; width: 34px; height: 14px; border-radius: 50%; background: radial-gradient(circle, rgba(122,86,64,.45), rgba(122,86,64,0) 70%); animation: dust .42s ease-out infinite; }
 @keyframes dust { from { transform: scale(.4); opacity: .9; } to { transform: translateX(-24px) scale(1.4); opacity: 0; } }
 .finish { position: absolute; right: 60px; top: 0; bottom: 0; width: 18px; background: repeating-conic-gradient(var(--ink) 0 25%, #fff 0 50%) 0 0 / 18px 18px; }
@@ -55,7 +55,7 @@
 .n-test { left: 11%; top: 70%; animation-delay: 4s; } .n-test i { background: var(--pink); }
 @keyframes lit { 0%, 18%, 100% { transform: translate(-50%, -50%) scale(1); box-shadow: 4px 4px 0 var(--orange); } 6% { transform: translate(-50%, -50%) scale(1.14); box-shadow: 0 0 0 8px rgba(255,90,31,.35), 4px 4px 0 var(--orange); } }
 .loop-bun { position: absolute; left: 0; top: 0; width: 64px; offset-path: path("M180 40 A140 140 0 1 1 179.9 40"); offset-rotate: auto; animation: run-loop 6s linear infinite; }
-.loop-bun .hopper-svg { width: 100%; height: auto; display: block; transform: rotate(0deg) translateY(-10px); animation: hop .42s ease-in-out infinite; }
+.loop-bun .hopper-svg { width: 100%; height: auto; display: block; transform: rotate(0deg) translateY(-10px); animation: bhop .42s ease-in-out infinite; }
 @keyframes run-loop { from { offset-distance: 0%; } to { offset-distance: 100%; } }
 .loop-mid { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; margin: 0; font: 800 30px/1.05 var(--head); letter-spacing: -.04em; }
 .loop-mid em { font: italic 400 1.12em var(--serif); color: var(--orange); }
