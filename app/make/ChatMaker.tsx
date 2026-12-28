@@ -23,6 +23,7 @@ import { track } from "@/lib/client/track";
 import { SCENE_GROUPS, scenesFor, type Scene } from "@/lib/photo/scenes";
 import type { BrandKit, Product as KitProduct } from "@/lib/maker/brandParse";
 import type { PageProduct } from "@/lib/maker/productParse";
+import { quickIdeas, type Idea, type IdeaResearch } from "@/lib/maker/ideas";
 import { deleteStudio, getStudio, listStudio, studioPieces, type OldChat } from "@/lib/client/studioHistory";
 
 // ── types ──
@@ -35,6 +36,7 @@ type Msg =
   | { id: string; role: "bot"; kind: "kit"; text: string; items: KitProduct[] }
   | { id: string; role: "bot"; kind: "logo"; text: string; logos: string[]; site: string; done?: string } // "is this your logo?"
   | { id: string; role: "bot"; kind: "picker"; text: string; stage: Stage | "all"; only?: string[] }
+  | { id: string; role: "bot"; kind: "ideas"; text: string; ideas: Idea[]; loading?: boolean; found?: Omit<IdeaResearch, "ideas"> } // ad ideas for their product, to pick from
   | { id: string; role: "bot"; kind: "ad"; text: string; tplId: string; t: Words; lang: Lang; photo?: string; size?: Size; ex?: Extras }
   | { id: string; role: "bot"; kind: "images"; text: string; imgs: { src: string; label: string }[] } // AI ads from the old Studio
   | { id: string; role: "bot"; kind: "design"; text: string; img: string; aspect: Size; copy: DesignCopy; ask: string; engine: string; src?: string } // a whole ad drawn by AI
@@ -54,6 +56,7 @@ type Session = {
   pics?: string[]; // more product photos for Product photo mode (other angles, or other products in the same shot)
   pinned?: boolean; // pinned to the top of the sidebar
   project?: string; // the project this chat belongs to
+  price?: "show" | "off" | "none"; // put the price in the ads? asked once, before the first ad
 };
 type Project = { id: string; name: string; at: number };
 type Mode = "photo" | "design" | "template";
@@ -243,6 +246,11 @@ export default function ChatMaker() {
   const [cutAr, setCutAr] = useState<Record<string, number>>({}); // width ÷ height of each cut-out // product photo → the same photo with its plain background removed
 
   const up = useCallback((p: Partial<Session> | ((x: Session) => Partial<Session>)) => setS((x) => ({ ...x, ...(typeof p === "function" ? p(x) : p), at: Date.now() })), []);
+  // ── the price: only in the ads if they said so ──
+  const priceRef = useRef<Session["price"]>(undefined);
+  useEffect(() => { priceRef.current = s.price; }, [s.price]);
+  const withPrice = (p: Product, pick = priceRef.current): Product => (pick === "none" ? { ...p, price: null, was: null } : pick === "show" ? { ...p, was: null } : p);
+  const pendingIdea = useRef<Idea | string | null>(null); // what to make once they've answered the price question
   const say = useCallback((m: NewMsg) => { const id = m.id || uid(); setS((x) => ({ ...x, msgs: [...x.msgs.filter((y) => y.id !== id), { ...m, id } as Msg] })); return id; }, []);
   const unsay = useCallback((id: string) => setS((x) => ({ ...x, msgs: x.msgs.filter((m) => m.id !== id) })), []);
 
@@ -339,9 +347,9 @@ export default function ChatMaker() {
   const cutSrc = !s.keepBg ? cuts[s.product.image] : "";
   const base = useMemo(() => ({
     brand: { ...s.brand, logo: s.showLogo && s.brand.logo ? proxied(s.brand.logo) : undefined },
-    product: cutSrc ? { ...s.product, image: cutSrc, cut: true } : { ...s.product, image: proxied(s.product.image) },
+    product: cutSrc ? { ...withPrice(s.product, s.price), image: cutSrc, cut: true } : { ...withPrice(s.product, s.price), image: proxied(s.product.image) },
     photo: s.photo ? proxied(s.photo) : undefined,
-  }), [s.brand, s.showLogo, s.product, s.photo, cutSrc]);
+  }), [s.brand, s.showLogo, s.product, s.photo, cutSrc, s.price]); // eslint-disable-line react-hooks/exhaustive-deps
   const zoom = s.extras?.[tpl.id]?.scale;
   const data: AdData = { ...base, product: zoom ? { ...base.product, scale: zoom } : base.product, t, lang: s.lang };
   const ex = s.extras?.[tpl.id];
@@ -458,7 +466,7 @@ export default function ChatMaker() {
   }
   // Writes the words with AI. `o` lets callers pass fresh values that aren't in state yet (right after a fetch).
   async function writeCopy(idea = "", lang: Lang = s.lang, o: { tpl?: Template; product?: Product; brand?: Brand; about?: string; first?: boolean } = {}) {
-    const tp = o.tpl || tpl, pr = o.product || s.product, br = o.brand || s.brand, ab = o.about ?? s.about;
+    const tp = o.tpl || tpl, pr = withPrice(o.product || s.product), br = o.brand || s.brand, ab = o.about ?? s.about;
     if (!(pr.image || pr.name)) { say({ role: "bot", kind: "text", text: "First tell me which product: paste its link, or tap 📎 to upload a photo." }); return; }
     const cur = s.words[tp.id] && !o.product ? s.words[tp.id] : fillWords(tp, lang, pr, br);
     setBusy("copy");
@@ -540,7 +548,7 @@ export default function ChatMaker() {
       const th = say({ role: "bot", kind: "thinking", text: `Changing it: “${ask.slice(0, 80)}”…` });
       try {
         const r = await fetch("/api/edit", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
-          template: tpl.id, ask, current: cur, lang: s.lang, product: { name: s.product.name, price: s.product.price, was: s.product.was, about: s.about }, brand: { name: s.brand.name },
+          template: tpl.id, ask, current: cur, lang: s.lang, product: { name: s.product.name, price: withPrice(s.product).price, was: withPrice(s.product).was, about: s.about }, brand: { name: s.brand.name },
           hasPhoto, photoShown: shows(shownHtml, base.product.image) || !!ext.product, hasLogo, logoShown: !!ext.logo || shows(shownHtml, base.brand.logo) }) });
         const j = await r.json(); unsay(th);
         if (!r.ok) throw new Error(j.error || "Couldn't change it this time.");
@@ -662,7 +670,43 @@ export default function ChatMaker() {
       say({ role: "bot", kind: "text", text: "Got your product. Say the look, like **“beige background, minimal props”**, pick a ready-made scene, or tap one:", chips: [PICK_SCENE, ...SHOT_PRESETS.slice(0, 5).map((p) => p.label)] });
       return;
     }
-    askGoal();
+    suggest(pr, br, about);
+  }
+  // Ideas for THEIR product, straight away: quick picks now, then researched ones (what rivals run, what's booming)
+  async function suggest(pr: Product, br: Brand, about = "") {
+    const id = say({ role: "bot", kind: "ideas", loading: true, ideas: quickIdeas(pr), text: "Here are some ideas for your product. Pick one, or tell me your own. I'm also checking what your competitors are running and which statics are booming right now…" });
+    try {
+      const r = await fetch("/api/ideas", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ product: { name: pr.name, price: pr.price, was: pr.was, about }, brand: { name: br.name } }) });
+      const j = (await r.json()) as IdeaResearch;
+      if (!r.ok || !j.ideas?.length) throw new Error();
+      const { ideas, ...found } = j;
+      say({ id, role: "bot", kind: "ideas", ideas, found, text: found.offline ? "Ideas for your product. Pick one, or tell me your own:" : `I looked at what's working${found.rivals.length ? ` for ${found.rivals.slice(0, 3).join(", ")}` : " in your category"} and across D2C. Pick one, or tell me your own:` });
+    } catch {
+      say({ id, role: "bot", kind: "ideas", ideas: quickIdeas(pr), text: "Here are some ideas for your product. Pick one, or tell me your own:" });
+    }
+  }
+  // "Show the price in the ad?" once per chat, before the first ad, and only when there is a price
+  const PRICE_SHOW = "💰 Show the price", PRICE_OFF = "🏷️ Show the offer (MRP → price)", PRICE_NONE = "🙅 No price";
+  function needPrice() { return !s.price && !!s.product.price && !s.msgs.some((m) => m.role === "bot" && (m.kind === "ad" || m.kind === "design")); }
+  function askPrice(then: Idea | string) {
+    pendingIdea.current = then;
+    const p = s.product;
+    say({ role: "bot", kind: "text", text: `One thing first: should the price be in the ad${p.price ? ` (${rupee(p.price)}${p.was && p.was > p.price ? `, MRP ${rupee(p.was)}` : ""})` : ""}?`, chips: p.was && p.price && p.was > p.price ? [PRICE_OFF, PRICE_SHOW, PRICE_NONE] : [PRICE_SHOW, PRICE_NONE] });
+  }
+  function setPrice(pick: NonNullable<Session["price"]>) {
+    priceRef.current = pick; up({ price: pick });
+    const next = pendingIdea.current; pendingIdea.current = null;
+    if (typeof next === "string") send(next, false);
+    else if (next) runIdea(next);
+  }
+  function runIdea(x: Idea) {
+    const tp = templateById(x.tplId); if (!tp) return;
+    if (needPrice() && !priceRef.current) { say({ role: "user", text: `Make “${x.title}”` }); askPrice(x); return; }
+    if (!pendingIdea.current && !s.msgs.some((m) => m.role === "user" && m.text === `Make “${x.title}”`)) say({ role: "user", text: `Make “${x.title}”` });
+    const noPrice = priceRef.current === "none" ? " Don't show any price or discount." : "";
+    if (mode === "design") { direct(`Make a static ad in the style of a “${tp.name}” ad. The idea: ${x.angle}. Headline: “${x.hook}”.${noPrice}`, { fresh: true }); return; }
+    up({ tplId: tp.id, mode: "template" });
+    writeCopy(`The idea: ${x.title}. ${x.angle}. Use this headline (you may tighten it): “${x.hook}”.${noPrice}`, s.lang, { tpl: tp, first: !s.msgs.some((m) => m.role === "bot" && m.kind === "ad") });
   }
   // No template choice needed: start with a strong format for this product and write it straight away
   function firstAd(pr: Product, br: Brand, about = "") {
@@ -780,14 +824,15 @@ export default function ChatMaker() {
     say({ role: "bot", kind: "product", text: "Lovely photo. Add the product name and price below so the ads get them right." });
     if (!s.msgs.some((m) => m.role === "bot" && m.kind === "ad")) afterProduct(np, s.brand, s.about);
   }
-  function send(raw: string) {
+  function send(raw: string, echo = true) {
     const text = raw.trim();
     if (listening) stopVoice();
     if (att.length && busy !== "link") { const ds = att; setAtt([]); setInput(""); useImages(ds, text); return; }
     if (!text || busy === "link") return;
     setInput("");
     if (looksLikeLink(text)) { say({ role: "user", text }); readLink(text); return; }
-    say({ role: "user", text });
+    if (echo && hasProduct && mode !== "photo" && needPrice() && !/\b(price|₹|rs\.?|discount|off|mrp|offer|sale)\b/i.test(text)) { say({ role: "user", text }); askPrice(text); return; }
+    if (echo) say({ role: "user", text });
     const low = text.toLowerCase();
     if (needName.current && hasProduct) { // "Onion Hair Oil ₹449 MRP ₹599"
       needName.current = false;
@@ -1028,7 +1073,7 @@ export default function ChatMaker() {
     const eng = dEngine || "puter-openai";
     setBusy("design"); setDEdit(null);
     setWaitZ(aspect); const th = say({ role: "bot", kind: "thinking", text: prev ? "Changing your ad… (20-60 seconds)" : "Designing your ad: writing the words, then drawing it… (20-60 seconds)" });
-    const base = { ask, lang: s.lang, product: { name: s.product.name || "the product", price: s.product.price, was: s.product.was, about: s.about }, brand: { name: s.brand.name, primary: s.brand.primary, second: s.brand.second, ink: s.brand.ink, paper: s.brand.paper } };
+    const base = { ask, lang: s.lang, product: { name: s.product.name || "the product", price: withPrice(s.product).price, was: withPrice(s.product).was, about: s.about }, brand: { name: s.brand.name, primary: s.brand.primary, second: s.brand.second, ink: s.brand.ink, paper: s.brand.paper } };
     try {
       // 1. the words + scene (free Gemini text on the server, or Puter's free chat)
       let copy: DesignCopy | null = o.copy || null;
@@ -1124,7 +1169,7 @@ export default function ChatMaker() {
     const th = say({ role: "bot", kind: "thinking", text: o.refImage ? "Reading the reference ad…" : "On it…" });
     const input = {
       ask, lang: s.lang, engine: paid ? "paid" as const : "free" as const,
-      product: { name: s.product.name || "the product", price: s.product.price, was: s.product.was, about: s.about },
+      product: { name: s.product.name || "the product", price: withPrice(s.product).price, was: withPrice(s.product).was, about: s.about },
       brand: { name: s.brand.name, primary: s.brand.primary, second: s.brand.second, ink: s.brand.ink, paper: s.brand.paper, site: s.brand.site },
       prev, versions, size: s.size, hasRef: !!o.refImage,
     };
@@ -1182,7 +1227,7 @@ export default function ChatMaker() {
     }
     const size = plan.size !== "keep" ? (plan.size as Size) : s.size;
     const lang = plan.lang !== "keep" ? (plan.lang as Lang) : s.lang;
-    const product = plan.price ? { ...s.product, price: plan.price, was: plan.was || s.product.was } : s.product;
+    const product = plan.price ? { ...s.product, price: plan.price, was: plan.was || s.product.was } : withPrice(s.product);
     up({ size, lang, product });
     try {
       if (paid) {
@@ -1265,7 +1310,7 @@ export default function ChatMaker() {
     const hasAd = s.msgs.some((m) => m.role === "bot" && m.kind === "ad");
     const th = say({ role: "bot", kind: "thinking", text: "Reading what you want…" });
     const input = {
-      ask, product: { name: s.product.name, price: s.product.price, was: s.product.was, about: s.about },
+      ask, product: { name: s.product.name, price: withPrice(s.product).price, was: withPrice(s.product).was, about: s.about },
       brand: { name: s.brand.name, primary: s.brand.primary, second: s.brand.second, ink: s.brand.ink, paper: s.brand.paper },
       current: { tplId: tpl.id, size: s.size, lang: s.lang, hasAd },
     };
@@ -1299,6 +1344,7 @@ export default function ChatMaker() {
     say({ role: "bot", kind: "text", text: "What should this ad do? Say it in your own words, like **“Christmas sale, quirky headline, square”**. Or tap one:", chips: GOALS });
   }
   function chip(c: string) {
+    if (c === PRICE_SHOW || c === PRICE_OFF || c === PRICE_NONE) { say({ role: "user", text: c.replace(/^\S+\s/, "") }); setPrice(c === PRICE_NONE ? "none" : c === PRICE_SHOW ? "show" : "off"); return; }
     if (c === AS_LOGO) { useLogo(); return; }
     if (c === UP_LOGO) { logoRef.current?.click(); return; }
     if (c === PICK_SCENE) { setScenesOpen(true); return; }
@@ -1666,6 +1712,7 @@ export default function ChatMaker() {
                     </>}
                   </div>}
                   {m.kind === "kit" && <div className="cm-card cm-kit">{m.items.map((p2) => <button key={p2.handle} onClick={() => pickKit(p2)}><img src={proxied(p2.image)} alt="" loading="lazy" /><span>{shortName(p2.title)}</span>{p2.price != null && <small>{rupee(p2.price)}</small>}</button>)}</div>}
+                  {m.kind === "ideas" && <Ideas m={m} busy={!!busy} render={(x, hook) => { const w = wordsFor(x), k = (x.fields.find((f) => /^(headline|title|hook|hl|big|quote|line)$/i.test(f.key)) || x.fields.find((f) => /head|title/i.test(f.key)))?.key; return renderAd(x, { ...base, t: k && hook ? { ...w, [k]: hook } : w, lang: s.lang }, "4:5"); }} onPick={runIdea} />}
                   {m.kind === "picker" && <Picker m={m} current={s.tplId} onPick={pickTemplate} render={(x) => renderAd(x, { ...base, t: wordsFor(x), lang: s.lang }, "4:5")} />}
                   {m.kind === "ad" && adCard(m, m.id === lastAdId)}
                   {m.kind === "design" && designCard(m, m.id === lastDesign?.id)}
@@ -1825,6 +1872,27 @@ function Picker({ m, current, onPick, render }: { m: Extract<Msg, { kind: "picke
           <AdFrame html={render(x)} w={1080} h={1350} width={132} />
           <span>{x.name}</span><i className={"cm-st " + x.stage}>{x.stage.toUpperCase()}</i>
         </button>))}</div>
+    </div>
+  );
+}
+
+// Ad ideas for their product: the format, the angle, the headline and why it works (with what was seen where)
+function Ideas({ m, busy, render, onPick }: { m: Extract<Msg, { kind: "ideas" }>; busy: boolean; render: (x: Template, hook: string) => string; onPick: (x: Idea) => void }) {
+  return (
+    <div className="cm-card cm-ideas">
+      {m.found?.trend && <p className="cm-trend"><b>Booming now</b>{m.found.trend}</p>}
+      <div className="cm-rail cm-idea-rail" onWheel={sideways}>{m.ideas.map((x) => {
+        const tp = templateById(x.tplId); if (!tp) return null;
+        return (
+          <button key={x.tplId + x.title} className="cm-idea" onClick={() => onPick(x)} disabled={busy}>
+            <AdFrame html={render(tp, x.hook)} w={1080} h={1350} width={150} />
+            <span className="cm-idea-t"><i className={"cm-st " + tp.stage}>{tp.stage.toUpperCase()}</i><b>{x.title}</b><q>{x.hook.replace(/^["“”]+|["“”]+$/g, "")}</q><small>{x.why}</small>{x.seen && <em>Seen at {x.seen}</em>}</span>
+            <span className="cm-idea-go">Make this →</span>
+          </button>
+        );
+      })}</div>
+      {m.loading && <p className="cm-fine cm-idea-wait"><span className="cm-dots" aria-hidden="true"><i /><i /><i /></span> Checking competitors' ads and what's booming…</p>}
+      {!!m.found?.sources?.length && <details className="cm-src"><summary>Where this came from ({m.found.sources.length})</summary><ul>{m.found.sources.map((x, i) => <li key={i}><a href={x.url} target="_blank" rel="noopener noreferrer">{x.title || x.url}</a></li>)}</ul></details>}
     </div>
   );
 }
