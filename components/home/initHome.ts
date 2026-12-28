@@ -1,3 +1,4 @@
+import { track as trackEvent } from "@/lib/client/track";
 // Burrow homepage behaviour: the intro, reveals, colour bands that morph as you scroll,
 // the pinned "link in, ads out" machine, the spice dial, count-up prices and the footer wordmark.
 const MASALA: Record<string, string> = {
@@ -194,7 +195,7 @@ export function initHome(root: HTMLElement): () => void {
     const j = r ? await r.json().catch(() => ({})) : {};
     if (r?.ok) {
       f.classList.add("sent"); if (msg) msg.textContent = "You're on the list 🐇 We'll email you the day it opens.";
-      try { (window as unknown as { gtag?: (...a: unknown[]) => void }).gtag?.("event", "early_access", { tool: f.dataset.tool }); } catch { /* ignore */ }
+      trackEvent("early_access", { tool: f.dataset.tool || "" });
     } else { f.classList.add("err"); if (msg) msg.textContent = (j as { error?: string }).error || "Couldn't save that. Email us at tryburrow@gmail.com and we'll add you."; }
     if (btn) btn.disabled = false;
   }));

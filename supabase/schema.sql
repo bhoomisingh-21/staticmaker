@@ -51,6 +51,7 @@ revoke all on function public.record_login from public, anon, authenticated;
 grant execute on function public.record_login to service_role;
 
 -- Data deletion requests: delete from users where email = '...';  (their sign-ins go with it)
+--                         delete from events where email = '...';
 
 -- Early access list for burrow Ad Library (Spy) and burrow Ads Manager (Test), from the homepage
 create table if not exists public.waitlist (
@@ -62,3 +63,22 @@ create table if not exists public.waitlist (
   unique (email, tool)
 );
 alter table public.waitlist enable row level security;
+
+-- What people do on the site: page views and actions (made an ad, downloaded, used a tool…), for the /admin dashboard.
+-- email is set when they're signed in; vid is an anonymous visitor id (a cookie) so visits before sign-in count too.
+-- Never holds prompts, uploads or anything they typed: only the action, the page and a few options.
+create table if not exists public.events (
+  id      bigint generated always as identity primary key,
+  at      timestamptz not null default now(),
+  email   text,
+  vid     text,
+  event   text not null,
+  path    text,
+  props   jsonb,
+  device  text,
+  country text
+);
+create index if not exists events_at on public.events (at desc);
+create index if not exists events_email_at on public.events (email, at desc);
+alter table public.events enable row level security;
+-- Old events can be cleared now and then:  delete from events where at < now() - interval '180 days';

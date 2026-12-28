@@ -35,6 +35,7 @@ export default function Privacy() {
       <p>Like every website, our servers receive your IP address, browser and device type, the pages you open and error reports. We use these to keep burrow running, secure and fast.</p>
       <h3>Usage analytics</h3>
       <p>We use Google Analytics to understand how burrow is used: pages visited, and actions such as signing up, making an image or ad, using a free tool, picking a scene, resizing or downloading. Google Analytics uses cookies and a random ID; we don&apos;t send it your name, email, phone number, photos or what you type, and IP addresses are anonymised. You can block it with your browser&apos;s tracking protection or Google&apos;s opt-out add-on (tools.google.com/dlpage/gaoptout).</p>
+      <p>We also keep our own record of the same actions (which page, which action, when, your device type and country) so we can improve Burrow and help you if something goes wrong. If you&apos;re signed in, it&apos;s linked to your account email; if not, to a random visitor ID. It never includes your prompts, photos or anything you type. It&apos;s deleted with your account (see Data deletion).</p>
 
       <h2 id="use">3. How we use it</h2>
       <ul>
@@ -78,6 +79,7 @@ export default function Privacy() {
           <tr><td>ms_oauth</td><td>Protects the Google sign-in step</td><td>10 minutes</td></tr>
           <tr><td>bt_free</td><td>Remembers that this browser used its free tool run</td><td>12 months</td></tr>
           <tr><td>ms_evt</td><td>Tells our analytics once whether you just signed up or signed in</td><td>5 minutes</td></tr>
+          <tr><td>ms_vid</td><td>A random visitor ID, so visits before and after signing in count as one person</td><td>13 months</td></tr>
           <tr><td>_ga, _ga_*</td><td>Google Analytics: counts visits and usage with a random ID</td><td>Up to 2 years</td></tr>
           <tr><td>Browser storage</td><td>Your ad history, settings and the intro you&apos;ve already seen</td><td>Until you clear it</td></tr>
         </tbody>
