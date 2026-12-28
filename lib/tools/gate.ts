@@ -33,3 +33,16 @@ export async function markFreeRun(res: NextResponse) {
   res.cookies.set(FREE, await sign(FREE), { httpOnly: true, sameSite: "lax", path: "/", maxAge: 60 * 60 * 24 * 365 });
   return res;
 }
+
+// "Write more" on a result someone already has: no new research, so it doesn't use up the free run.
+// Anonymous people still get a daily cap per network so it can't be farmed.
+export async function gateMore(req: NextRequest): Promise<Gate> {
+  const user = await readSession(req.cookies.get(COOKIE)?.value);
+  const ip = (req.headers.get("x-forwarded-for") || "").split(",")[0].trim() || "local";
+  if (user) {
+    if (tooMany(`m:${user.email || user.phone}`, 60, 3600e3)) return { ok: false, res: NextResponse.json({ error: "You've made a lot in the last hour. Take a short break and try again." }, { status: 429 }) };
+    return { ok: true, anon: false };
+  }
+  if (tooMany(`m:ip:${ip}`, 12, 86400e3)) return { ok: false, res: NextResponse.json({ error: "signin" }, { status: 401 }) };
+  return { ok: true, anon: true };
+}

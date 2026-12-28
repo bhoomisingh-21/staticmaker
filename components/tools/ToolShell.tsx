@@ -18,6 +18,7 @@ export default function ToolShell({ slug, title, sub, note, children }: Props) {
       <div className="band"><div className="tl-wrap band-in"><div>
         <div className="tl-crumb"><BackButton fallback="/tools" /><nav aria-label="Breadcrumb"><Link href="/tools">Free tools</Link><span aria-hidden="true">/</span><span>{t.name}</span></nav></div>
         <header className="tl-head">
+          <p className="tl-who">{t.who}</p>
           <h1>{title}</h1>
           <p>{sub}</p>
           {note && <p className="tl-fine">{note}</p>}
@@ -38,7 +39,7 @@ export default function ToolShell({ slug, title, sub, note, children }: Props) {
 
 export function ToolCard({ slug }: { slug: string }) {
   const t = toolBySlug(slug);
-  const inner = <><span className="tc-t"><b>{t.name}</b><span>{t.live ? t.blurb : "Coming soon"}</span></span><Scene act={t.icon} /></>;
+  const inner = <><span className="tc-t"><i className="tc-who">{t.who}</i><b>{t.name}</b><span>{t.live ? t.blurb : "Coming soon"}</span></span><Scene act={t.icon} /></>;
   const p = { className: "tc", style: { ["--c" as string]: t.color } };
   return t.live ? <Link href={`/tools/${t.slug}`} {...p}>{inner}</Link> : <div {...p} aria-disabled="true">{inner}</div>;
 }

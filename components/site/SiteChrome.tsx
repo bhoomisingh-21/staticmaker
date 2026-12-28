@@ -5,7 +5,7 @@ export function SiteNav({ active }: { active?: "templates" | "tools" }) {
   return (
     <header className="sn">
       <div className="sn-in">
-        <Link className="sn-logo" href="/"><img src="/burrow-mark.svg" alt="" width={30} height={30} />burrow</Link>
+        <Link className="sn-logo" href="/"><img src="/burrow-mark.svg" alt="" width={30} height={30} />Burrow</Link>
         <nav aria-label="Main">
           <Link className={active === "templates" ? "on" : ""} href="/templates">Templates</Link>
           <Link className={active === "tools" ? "on" : ""} href="/tools">Free tools</Link>
@@ -21,7 +21,7 @@ export function SiteFooter() {
   return (
     <footer className="sf">
       <div className="sf-in">
-        <span>© 2026 burrow Private Limited · Made in Mumbai for Indian D2C brands</span>
+        <span>© 2026 Burrow Private Limited · Built for Indian D2C brands</span>
         <nav aria-label="Footer"><Link href="/tools">Free tools</Link><Link href="/templates">Templates</Link><Link href="/privacy">Privacy policy</Link><Link href="/terms">Terms of use</Link><Link href="/refund">Cancellation &amp; refunds</Link><Link href="/data-deletion">Data deletion</Link><Link href="/contact">Contact us</Link></nav>
       </div>
     </footer>

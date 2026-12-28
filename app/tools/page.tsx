@@ -8,8 +8,8 @@ import "../site.css";
 import "./tools.css";
 
 export const metadata: Metadata = {
-  title: "Free ad tools for D2C brands · burrow",
-  description: "Free tools for Indian D2C brands: break-even ROAS and CAC calculator with GST, COD and RTO, ad hook generator, creative strategy, target audience, customer avatars, mood boards and a first month Meta ads plan.",
+  title: "Free Meta ad tools for D2C brands · Burrow",
+  description: "8 free tools for Indian D2C teams: break-even ROAS and CAC with GST, COD and RTO, primary text and headline generator, hook generator, creative strategy, target audiences, customer avatars, mood boards and a first month Meta ads plan.",
 };
 
 export default function ToolsHub() {
@@ -18,8 +18,10 @@ export default function ToolsHub() {
       <SiteNav active="tools" />
       <div className="band dark"><div className="tl-wrap band-in">
         <header className="tl-head hub">
-          <h1>What are we <em>cooking today?</em></h1>
-          <p>Free tools for Indian D2C ads, with GST, COD, RTO and Hinglish already in the recipe.</p>
+          <div className="tl-crumb hub-back"><Link className="back-btn" href="/">← Back to home</Link></div>
+          <p className="tl-who">8 free tools · no card, no catch</p>
+          <h1>The free kit for <em>everyone on your ad team.</em></h1>
+          <p>Founders checking the maths, copywriters chasing a headline, editors who need a hook, designers planning a shoot. Each tool does one job well, built for Indian D2C, with GST, COD, RTO and Hinglish already counted in.</p>
         </header>
         <Kitchen />
       </div></div>
@@ -27,7 +29,7 @@ export default function ToolsHub() {
         <h2 className="sr">All the tools</h2>
         <div className="tc-g">{TOOLS.map((t) => <ToolCard key={t.slug} slug={t.slug} />)}</div>
         <section className="th-cta">
-          <div><h2>Want the finished ad?</h2><p>Paste your product link and burrow makes the Meta ads and product photos.</p></div>
+          <div><h2>Done planning? Make the ad.</h2><p>Paste your product link and Burrow turns it into ready-to-run Meta ads and studio product photos.</p></div>
           <Link className="tl-btn" href="/make">Make an ad</Link>
         </section>
       </main>
