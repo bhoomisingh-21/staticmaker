@@ -1,4 +1,4 @@
-// burrow homepage behaviour: the intro, reveals, colour bands that morph as you scroll,
+// Burrow homepage behaviour: the intro, reveals, colour bands that morph as you scroll,
 // the pinned "link in, ads out" machine, the spice dial, count-up prices and the footer wordmark.
 const MASALA: Record<string, string> = {
   safe: "Formats that already work in your category. Clean, clear, trusted.",
@@ -152,7 +152,7 @@ export function initHome(root: HTMLElement): () => void {
   let testRan = false;
   const TARGETS = [2.5, 3.5, 2];
   const TIPS: Record<string, [string, string, string]> = { // verdict, why, do this (for the receipt ad, shown in the side panel)
-    "2.5": ["Kill it, keep the idea", "ROAS 1.3× vs your 2.5×. CTR fell 38% in 5 days: the hook is tired.", "Pause it and move ₹12,750 to stat hero. burrow can remake it with a fresh first line."],
+    "2.5": ["Kill it, keep the idea", "ROAS 1.3× vs your 2.5×. CTR fell 38% in 5 days: the hook is tired.", "Pause it and move ₹12,750 to stat hero. Burrow can remake it with a fresh first line."],
     "3.5": ["Kill: it can't reach 3.5×", "ROAS 1.3× and falling, even with a strong offer. Stat hero earns 3× more per rupee.", "Pause it today and shift its budget to stat hero."],
     "2": ["Kill, then remake", "ROAS 1.3× vs 2×: the click is cheap, but the first line doesn't sell.", "Make 3 price-led versions in Make and test them against stat hero."],
   };

@@ -34,7 +34,7 @@ export function reviewsHtml(): string {
   if (REVIEWS.length) {
     return `<section class="sec" id="reviews">
   <div class="wrap">
-    <div class="head r"><p class="eyebrow">from brands using burrow</p><h2>Brands that stopped the scroll.</h2></div>
+    <div class="head r"><p class="eyebrow">from brands using Burrow</p><h2>Brands that stopped the scroll.</h2></div>
     <div class="rv-grid">${REVIEWS.map(card).join("")}</div>
   </div>
 </section>`;
@@ -42,7 +42,7 @@ export function reviewsHtml(): string {
   const blank = (i: number) => `<figure class="rv-card rv-blank r" style="--i:${i}"><div class="rv-stars" aria-hidden="true">★★★★★</div><blockquote>“Your words go here.”</blockquote><figcaption><i style="background:${TINTS[i % TINTS.length]}">?</i><span><b>Your name</b>Founder, your brand</span></figcaption></figure>`;
   return `<section class="sec" id="reviews" data-bg="#FFF8EE" data-fg="#17110D">
   <div class="wrap">
-    <div class="head r center"><p class="eyebrow">reviews</p><h2>Your brand could be <em>our first review.</em></h2><p class="lede">We're opening burrow to 50 founding D2C brands. Try it, run one ad, tell us honestly how it did.</p></div>
+    <div class="head r center"><p class="eyebrow">reviews</p><h2>Your brand could be <em>our first review.</em></h2><p class="lede">We're opening Burrow to 50 founding D2C brands. Try it, run one ad, tell us honestly how it did.</p></div>
     <div class="rv-grid">${[0, 1, 2].map(blank).join("")}</div>
     <p class="rv-cta r"><a class="btn" href="/make">Become a founding brand →</a></p>
   </div>

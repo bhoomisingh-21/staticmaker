@@ -1,5 +1,5 @@
-// burrow homepage. Copy lives here; behaviour in initHome.ts; styles in app/home.css.
-// Every ad image on this page is a real output of burrow's templates (public/images/home/*.jpg),
+// Burrow homepage. Copy lives here; behaviour in initHome.ts; styles in app/home.css.
+// Every ad image on this page is a real output of Burrow's templates (public/images/home/*.jpg),
 // made for example brands (fizzi, strd, glowe, scoop'd).
 import { reviewsHtml } from "@/lib/content/reviews";
 import { TOOLS } from "@/lib/tools/list";
@@ -11,14 +11,14 @@ const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;");
 // A small side-view bunny that hops along the footer
 const HOPPER = `<svg class="hopper-svg" viewBox="0 0 120 92" aria-hidden="true"><circle cx="20" cy="58" r="8" fill="#fff" stroke="#17110D" stroke-width="3"/><ellipse cx="38" cy="77" rx="15" ry="8" fill="#fff" stroke="#17110D" stroke-width="3"/><ellipse cx="50" cy="58" rx="30" ry="22" fill="#fff" stroke="#17110D" stroke-width="3"/><ellipse cx="74" cy="80" rx="8" ry="4.5" fill="#fff" stroke="#17110D" stroke-width="3"/><g class="h-ears"><g transform="rotate(-24 76 18)"><ellipse cx="76" cy="18" rx="5.5" ry="17" fill="#fff" stroke="#17110D" stroke-width="3"/><ellipse cx="76" cy="19" rx="2.4" ry="11" fill="#FFB8C9"/></g><g transform="rotate(-6 88 16)"><ellipse cx="88" cy="16" rx="5.5" ry="17" fill="#fff" stroke="#17110D" stroke-width="3"/><ellipse cx="88" cy="17" rx="2.4" ry="11" fill="#FFB8C9"/></g></g><circle cx="84" cy="42" r="17" fill="#fff" stroke="#17110D" stroke-width="3"/><circle cx="90" cy="39" r="2.8" fill="#17110D"/><ellipse cx="100" cy="44" rx="2.6" ry="2" fill="#FF8FA8"/><circle cx="88" cy="49" r="3.4" fill="#FFC2D1"/></svg>`;
 const FLAMES = (n: number) => `<div class="burner" aria-hidden="true">${Array.from({ length: n }, (_, i) => `<i class="fl" style="--d:${(i * 0.13).toFixed(2)}s"></i>`).join("")}</div>`;
-const LOGO = `<a class="logo" href="#top" aria-label="burrow home"><img src="/burrow-mark.svg" alt="" width="34" height="34">burrow</a>`;
+const LOGO = `<a class="logo" href="#top" aria-label="Burrow home"><img src="/burrow-mark.svg" alt="" width="34" height="34">Burrow</a>`;
 
 // A "typical AI ad": the same gradient, floating bottle and line every tool makes
 const GAD_HUES = [["#B9A7FF", "#F7B5D6"], ["#9FD3F7", "#C8B6FF"], ["#F9C3A9", "#F5A8C7"], ["#B6E3D0", "#A9C9F5"], ["#F3B6E1", "#BDB4FF"], ["#C9B8FF", "#FFD1B5"], ["#A8D8F0", "#F2B8D8"], ["#F6C1C9", "#C3B5F7"], ["#BFD9FF", "#E7B6F2"]];
 const GAD_LINES = ["Elevate your routine ✨", "Unlock your glow ✨", "Elevate your journey ✨", "Discover the difference ✨", "Elevate your everyday ✨", "Your glow, elevated ✨", "Elevate your self-care ✨", "Experience luxury ✨", "Elevate your vibe ✨"];
 const gad = (i: number) => `<div class="gad" style="--a:${GAD_HUES[i % 9][0]};--b:${GAD_HUES[i % 9][1]}"><i></i><b>${GAD_LINES[i % 9]}</b><span>Shop now</span></div>`;
 
-/* ── intro: a bunny digs its burrow and ads fly out like dirt; the wordmark rises from the ground; the burrow opens into the site ── */
+/* ── intro: a bunny digs its Burrow and ads fly out like dirt; the wordmark rises from the ground; the Burrow opens into the site ── */
 const DIG = ["sticky-note", "price-drop", "whatsapp-chat", "missing-poster", "stat-hero", "receipt", "billboard", "notes-app", "wanted-poster", "tweet-review", "ig-comments", "battery"];
 const BUNNY = BUNNY_SVG.replace('class="bunny-real"', 'class="i-bunny bunny-real"');
 const fling = (i: number, n: number) => {
@@ -29,7 +29,7 @@ const DIRT = Array.from({ length: 18 }, (_, i) => `<i class="dirt" style="--x:${
 const INTRO = `<div class="intro" id="intro" aria-hidden="true">
   <button class="intro-skip" type="button" tabindex="-1">Skip</button>
   <div class="i-glow"></div>
-  <div class="i-word"><span class="i-mask">${"burrow".split("").map((c, i) => `<b style="--i:${i}">${c}</b>`).join("")}<b class="dot" style="--i:6">.</b></span></div>
+  <div class="i-word"><span class="i-mask">${"Burrow".split("").map((c, i) => `<b style="--i:${i}">${c}</b>`).join("")}<b class="dot" style="--i:6">.</b></span></div>
   <div class="i-ground"></div>
   <p class="i-tag">the marketing suite that hops ahead</p>
   <div class="i-hole">
@@ -37,16 +37,16 @@ const INTRO = `<div class="intro" id="intro" aria-hidden="true">
     <div class="i-bun">${BUNNY}</div>
     <div class="i-dig">${DIG.map((id, i) => `<img src="/images/home/${id}.jpg" alt="" style="${fling(i, DIG.length)}">`).join("")}${DIRT}</div>
   </div>
-  <div class="i-count">digging the burrow <span id="intro-count">00</span>%</div>
+  <div class="i-count">digging the Burrow <span id="intro-count">00</span>%</div>
 </div>`;
 
 const FEED: string[] = ["g", "g", "search-autocomplete", "g", "whatsapp-chat", "g", "g", "sticky-note", "g", "g", "g"];
 let gi = 0;
 const post = (k: string) => k === "g"
   ? `<div class="post"><div class="p-head"><i></i><span><b>brand${++gi}</b> · Sponsored</span></div><div class="p-img">${gad(gi)}</div><div class="p-act">♡ &nbsp;💬 &nbsp;➤</div></div>`
-  : `<div class="post ours"><div class="p-head"><i class="o"></i><span><b>${k === "whatsapp-chat" ? "strd" : "fizzi"}</b> · Sponsored</span></div><div class="p-img">${img(k, "Ad made with burrow")}<span class="like">♥</span><span class="stop">thumb stopped</span></div><div class="p-act">♥ &nbsp;💬 &nbsp;➤</div></div>`;
+  : `<div class="post ours"><div class="p-head"><i class="o"></i><span><b>${k === "whatsapp-chat" ? "strd" : "fizzi"}</b> · Sponsored</span></div><div class="p-img">${img(k, "Ad made with Burrow")}<span class="like">♥</span><span class="stop">thumb stopped</span></div><div class="p-act">♥ &nbsp;💬 &nbsp;➤</div></div>`;
 
-// ── the suite: Spy (burrow Ad Library), Make (ads + product photos), Test (burrow Ads Manager)
+// ── the suite: Spy (Burrow Ad Library), Make (ads + product photos), Test (Burrow Ads Manager)
 const SPY_ADS: [string, number, string][] = [["stat-hero", 63, "fizzi"], ["whatsapp-chat", 41, "strd"], ["sticky-note", 9, "glowe"], ["receipt", 52, "scoop'd"], ["tweet-review", 4, "fizzi"], ["battery", 33, "strd"]];
 const spyCard = ([id, days, brand]: [string, number, string], i: number) => `<div class="sa${days >= 30 ? " win" : ""}" style="--i:${i}"><div class="sa-img">${img(id, "")}</div><div class="sa-meta"><b>${brand}</b><span>running <em data-days="${days}">0</em> days</span></div>${days >= 30 ? `<span class="sa-fire">🔥 winner</span>` : ""}</div>`;
 const TEST_ROWS: [string, string, number, number][] = [["stat-hero", "Stat hero · TOFU", 18400, 4.1], ["whatsapp-chat", "WhatsApp chat · MOFU", 9200, 2.6], ["receipt", "Receipt · BOFU", 12750, 1.3], ["sticky-note", "Sticky note · TOFU", 6300, 3.2]];
@@ -56,19 +56,19 @@ const LIB_ADS: [string, string, number, string][] = [["battery", "10 Nov 2026", 
 const EARLY = (tool: string, label: string) => `<form class="early" data-tool="${tool}" autocomplete="off"><label class="sr" for="ea-${tool}">Your email</label><input id="ea-${tool}" type="email" name="email" placeholder="you@brand.com" required><button class="btn" type="submit">${label} <span aria-hidden="true">→</span></button><p class="early-msg" role="status"></p></form>`;
 
 const FAQ: [string, string][] = [
-  ["What's in burrow?", "Three tools in one loop. Spy (burrow Ad Library) shows every ad your competitors run and which ones are winning. Make turns a product link into Meta ads and product photos. Analysis (burrow Ads Manager) scores your live ads and tells you what to kill, fix or scale."],
-  ["Is spying on competitors legal?", "Yes. Meta's Ad Library is public: anyone can see any page's ads. burrow just makes it fast, and shows you what's been running longest."],
-  ["Will my ads look AI-made?", "No. burrow uses your real product photo and formats that look like real posts: notes, chats, receipts, comments."],
+  ["What's in Burrow?", "Three tools in one loop. Spy (Burrow Ad Library) shows every ad your competitors run and which ones are winning. Make turns a product link into Meta ads and product photos. Analysis (Burrow Ads Manager) scores your live ads and tells you what to kill, fix or scale."],
+  ["Is spying on competitors legal?", "Yes. Meta's Ad Library is public: anyone can see any page's ads. Burrow just makes it fast, and shows you what's been running longest."],
+  ["Will my ads look AI-made?", "No. Burrow uses your real product photo and formats that look like real posts: notes, chats, receipts, comments."],
   ["How do credits work?", "One balance for the whole suite. An AI image is 2 credits. Templates, resizes, small edits and the free tools cost nothing."],
   ["Do you post anything to my accounts?", "Never. You download your ads and upload them yourself. The analysis suggests what to kill, fix or scale; you decide."],
-  ["Do I need design skills?", "No. Paste your product link, pick a format, and burrow does the layout, copy and sizes. You can still tweak any word."],
+  ["Do I need design skills?", "No. Paste your product link, pick a format, and Burrow does the layout, copy and sizes. You can still tweak any word."],
   ["Which languages can my ads be in?", "English, Hinglish and Hindi."],
   ["Can I cancel any time?", "Yes. Upgrade, downgrade or cancel whenever you like. No lock-in."],
 ];
 
 const GALLERY_A = ["sticky-note", "whatsapp-chat", "missing-poster", "receipt", "notes-app", "stat-hero", "overstock-news", "tweet-review", "battery", "wanted-poster", "advertorial"];
 const GALLERY_B = ["ig-comments", "apology-letter", "billboard", "venn", "lock-screen", "red-flags", "guarantee", "hype-vs-real", "shipping-label", "ingredient-callout", "meme-caption"];
-const row = (ids: string[]) => [...ids, ...ids].map((id, i) => `<figure${i >= ids.length ? ' aria-hidden="true"' : ""}>${img(id, i >= ids.length ? "" : "Example ad made with burrow")}</figure>`).join("");
+const row = (ids: string[]) => [...ids, ...ids].map((id, i) => `<figure${i >= ids.length ? ' aria-hidden="true"' : ""}>${img(id, i >= ids.length ? "" : "Example ad made with Burrow")}</figure>`).join("");
 
 export const markup = `
 <div class="bw" id="top">
@@ -79,6 +79,7 @@ ${INTRO}
     <nav class="links" aria-label="Main">
       <a href="#suite">The suite</a>
       <a href="/templates">Templates</a>
+      <a href="/tools">Free tools</a>
       <a href="#pricing">Pricing</a>
       <span id="nav-cta"><a class="btn sm" href="/make">Start free</a></span>
     </nav>
@@ -86,7 +87,7 @@ ${INTRO}
 </header>
 
 <main>
-<!-- HERO: a phone feed where thumbs scroll past AI ads and stop on burrow ads -->
+<!-- HERO: a phone feed where thumbs scroll past AI ads and stop on Burrow ads -->
 <section class="hero" data-bg="#FFFFFF" data-fg="#17110D">
   <div class="wrap hero-grid">
     <div class="hero-copy">
@@ -94,16 +95,16 @@ ${INTRO}
       <h1>
         <span class="hl on"><span class="ln"><span class="w">Find</span> <span class="w">the</span> <span class="w">ads</span> <span class="w">that</span> <span class="w scrib">win.<svg viewBox="0 0 300 24" preserveAspectRatio="none" aria-hidden="true"><path d="M4 16 C60 6 120 22 180 12 S270 8 296 14"/></svg></span></span><span class="ln"><span class="w">Make</span> <span class="w">yours</span> <span class="w mark">better.</span></span></span>
       </h1>
-      <p class="sub r">burrow spies on competitors’ ads, makes your version in seconds, and tells you which ones to scale.</p>
+      <p class="sub r">Burrow spies on competitors’ ads, makes your version in seconds, and tells you which ones to scale.</p>
       <form class="start r" id="start" autocomplete="off">
         <label class="sr" for="site">Your website or product link</label>
         <input id="site" name="site" type="text" inputmode="url" placeholder="yourbrand.com" required>
         <button class="btn" type="submit">Make my ads <span aria-hidden="true">→</span></button>
       </form>
     </div>
-    <div class="hero-visual r" id="hv" data-s="0" aria-label="The three burrow tools, one after another: spying on a competitor in Meta's Ad Library, making an ad, and an ad-level analysis in Ads Manager">
+    <div class="hero-visual r" id="hv" data-s="0" aria-label="The three Burrow tools, one after another: spying on a competitor in Meta's Ad Library, making an ad, and an ad-level analysis in Ads Manager">
       <div class="phone">
-        <!-- 1. Spy: Meta's Ad Library on the phone; burrow slides in with its read -->
+        <!-- 1. Spy: Meta's Ad Library on the phone; Burrow slides in with its read -->
         <div class="scr s-spy">
           <div class="sb"><b>9:41</b><span><svg viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5" width="3" height="7" rx="1"/><rect x="10" y="2" width="3" height="10" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg><svg viewBox="0 0 26 12"><rect x=".5" y=".5" width="22" height="11" rx="3" fill="none" stroke="currentColor"/><rect x="2" y="2" width="16" height="8" rx="1.5"/><rect x="23.5" y="4" width="2" height="4" rx="1"/></svg></span></div>
           <div class="url">🔒 facebook.com/ads/library</div>
@@ -117,7 +118,7 @@ ${INTRO}
             <div class="ml-link"><span><small>FIZZI.IN</small>Cherry Pop Soda</span><em>Shop now</em></div>
           </div>
           <div class="bp">
-            <div class="bp-h"><img src="/burrow-mark.svg" alt="" width="20" height="20"><b>burrow</b><span>spy report</span></div>
+            <div class="bp-h"><img src="/burrow-mark.svg" alt="" width="20" height="20"><b>Burrow</b><span>spy report</span></div>
             <p class="bp-win">🔥 Winner: live for <b>48 days</b>. It's making them money.</p>
             <p class="bp-row"><span>Hook</span>“Your energy at 4pm”</p>
             <p class="bp-row"><span>Offer</span>25% off till Sunday</p>
@@ -136,9 +137,9 @@ ${INTRO}
           <p class="ig-cap"><b>fizzi</b> WANTED: one soda that tastes like actual cherries. Reward: 25% off 🍒</p>
           <p class="ig-com">View all 184 comments</p>
           <div class="ig-float" aria-hidden="true"><i><svg viewBox="0 0 24 24"><path d="M12 21s-7.5-4.6-9.6-9.2C.8 8.3 3 4.5 6.6 4.5c2.1 0 3.6 1.2 4.4 2.5h2c.8-1.3 2.3-2.5 4.4-2.5 3.6 0 5.8 3.8 4.2 7.3C19.5 16.4 12 21 12 21z"/></svg></i><i><svg viewBox="0 0 24 24"><path d="M12 21s-7.5-4.6-9.6-9.2C.8 8.3 3 4.5 6.6 4.5c2.1 0 3.6 1.2 4.4 2.5h2c.8-1.3 2.3-2.5 4.4-2.5 3.6 0 5.8 3.8 4.2 7.3C19.5 16.4 12 21 12 21z"/></svg></i><i><svg viewBox="0 0 24 24"><path d="M12 21s-7.5-4.6-9.6-9.2C.8 8.3 3 4.5 6.6 4.5c2.1 0 3.6 1.2 4.4 2.5h2c.8-1.3 2.3-2.5 4.4-2.5 3.6 0 5.8 3.8 4.2 7.3C19.5 16.4 12 21 12 21z"/></svg></i></div>
-          <span class="ig-made"><img src="/burrow-mark.svg" alt="" width="14" height="14">Made with burrow in 9s</span>
+          <span class="ig-made"><img src="/burrow-mark.svg" alt="" width="14" height="14">Made with Burrow in 9s</span>
         </div>
-        <!-- 3. Analysis: Meta Ads Manager; burrow tags every ad -->
+        <!-- 3. Analysis: Meta Ads Manager; Burrow tags every ad -->
         <div class="scr s-ana">
           <div class="sb"><b>9:41</b><span><svg viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5" width="3" height="7" rx="1"/><rect x="10" y="2" width="3" height="10" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg><svg viewBox="0 0 26 12"><rect x=".5" y=".5" width="22" height="11" rx="3" fill="none" stroke="currentColor"/><rect x="2" y="2" width="16" height="8" rx="1.5"/><rect x="23.5" y="4" width="2" height="4" rx="1"/></svg></span></div>
           <div class="amm-top"><span>☰</span><b>Ads Manager</b><span>🔔</span></div>
@@ -146,7 +147,7 @@ ${INTRO}
           <div class="amm-tabs"><span>Campaigns</span><span>Ad sets</span><span class="on">Ads</span></div>
           ${([["stat-hero", "Stat hero · TOFU", "18,400", "4.1", "312", "s", "SCALE ↑", 86], ["whatsapp-chat", "WhatsApp chat · MOFU", "9,200", "2.6", "118", "f", "FIX", 61], ["receipt", "Receipt · BOFU", "12,750", "1.3", "41", "k", "KILL", 24]] as [string, string, string, string, string, string, string, number][]).map(([id, n, sp, ro, res, v, lab, sc], i) => `<div class="amm-row" style="--i:${i}"><span class="amm-th">${img(id, "")}</span><div class="amm-mid"><b>${n}</b><p>₹${sp} spent · <em class="${v}">${ro}× ROAS</em> · ${res} results</p><span class="amm-chip ${v}"><img src="/burrow-mark.svg" alt="" width="12" height="12">${lab} · ${sc}</span></div><span class="amm-tg"><i></i></span></div>`).join("")}
           <div class="bp bp-ana">
-            <div class="bp-h"><img src="/burrow-mark.svg" alt="" width="20" height="20"><b>burrow</b><span>ad analysis</span></div>
+            <div class="bp-h"><img src="/burrow-mark.svg" alt="" width="20" height="20"><b>Burrow</b><span>ad analysis</span></div>
             <p class="bp-win">Stat hero is beating your 2.5× target. <b>Scale it.</b></p>
             <p class="bp-row"><span>Do</span>Raise budget 20% today. Move ₹12,750 from Receipt.</p>
           </div>
@@ -170,7 +171,7 @@ ${INTRO}
 <!-- SUITE: three tools that hand off to each other -->
 <section class="sec suite" id="suite" data-bg="#17110D" data-fg="#FFFFFF">
   <div class="wrap">
-    <div class="head r"><p class="eyebrow">the burrow suite</p><h2>Everything a marketer <em>needs.</em></h2><p class="lede">Three tools that work as one loop: see what's winning, make your own version, then keep only what makes money.</p></div>
+    <div class="head r"><p class="eyebrow">the Burrow suite</p><h2>Everything a marketer <em>needs.</em></h2><p class="lede">Three tools that work as one loop: see what's winning, make your own version, then keep only what makes money.</p></div>
     <div class="suite-grid">
       <div class="loop r" aria-hidden="true">
         <svg viewBox="0 0 360 360" class="loop-ring"><circle cx="180" cy="180" r="140"/><circle class="loop-dash" cx="180" cy="180" r="140"/></svg>
@@ -181,23 +182,23 @@ ${INTRO}
         <p class="loop-mid"><span>find it, make it,<br><em>prove it.</em></span></p>
       </div>
       <div class="tunnels three">
-        <a class="tun r" href="#spy" style="--c:#FFC21A"><span class="tun-n">1</span><div><span class="tun-tag">Chrome extension · early access</span><h3>Spy <small>burrow Ad Library</small></h3><p>See every ad your competitors run on Meta, and which ones have been winning for weeks.</p></div><span class="tun-go">→</span></a>
+        <a class="tun r" href="#spy" style="--c:#FFC21A"><span class="tun-n">1</span><div><span class="tun-tag">Chrome extension · early access</span><h3>Spy <small>Burrow Ad Library</small></h3><p>See every ad your competitors run on Meta, and which ones have been winning for weeks.</p></div><span class="tun-go">→</span></a>
         <a class="tun r" href="#how" style="--c:#D7FF3A"><span class="tun-n">2</span><div><span class="tun-tag live">Live now</span><h3>Make <small>static ad maker</small></h3><p>Turn one product link into scroll-stopping ads and studio product photos.</p></div><span class="tun-go">→</span></a>
-        <a class="tun r" href="#test" style="--c:#FF8CC6"><span class="tun-n">3</span><div><span class="tun-tag">Chrome extension · early access</span><h3>Analysis <small>burrow Ads Manager</small></h3><p>Every live ad scored against your target. Kill, fix or scale, with the reason why.</p></div><span class="tun-go">→</span></a>
+        <a class="tun r" href="#test" style="--c:#FF8CC6"><span class="tun-n">3</span><div><span class="tun-tag">Chrome extension · early access</span><h3>Analysis <small>Burrow Ads Manager</small></h3><p>Every live ad scored against your target. Kill, fix or scale, with the reason why.</p></div><span class="tun-go">→</span></a>
       </div>
     </div>
   </div>
 </section>
 
-<!-- SPY: Meta's Ad Library as it really looks, with burrow's flags on each ad and its report docked on the right -->
+<!-- SPY: Meta's Ad Library as it really looks, with Burrow's flags on each ad and its report docked on the right -->
 <section class="sec spy" id="spy" data-bg="#FFF3CC" data-fg="#17110D">
   <div class="wrap">
     <div class="head r center spy3-head">
-      <p class="eyebrow">spy · burrow Ad Library</p>
+      <p class="eyebrow">spy · Burrow Ad Library</p>
       <h2>POV: you've hired a spy <em>on your competitors.</em></h2>
-      <p class="lede">Open any brand in Meta's Ad Library. burrow flags their winning ads,<br class="br-d"> pulls out the hook and offer, and turns them into your next ad.</p>
+      <p class="lede">Open any brand in Meta's Ad Library. Burrow flags their winning ads,<br class="br-d"> pulls out the hook and offer, and turns them into your next ad.</p>
     </div>
-    <div class="lib r" id="spy-ui" aria-label="Meta Ad Library showing a competitor's ads, with burrow's winner flags on each ad and the burrow spy report docked on the right">
+    <div class="lib r" id="spy-ui" aria-label="Meta Ad Library showing a competitor's ads, with Burrow's winner flags on each ad and the Burrow spy report docked on the right">
       <div class="lib-top"><i></i><i></i><i></i><span>facebook.com/ads/library/?country=IN&amp;q=<b>fizzi</b></span></div>
       <div class="lib-body">
         <div class="lib-main">
@@ -211,7 +212,7 @@ ${INTRO}
           </article>`).join("")}</div>
         </div>
         <aside class="lib-side">
-          <div class="ls-bar"><img src="/burrow-mark.svg" alt="" width="20" height="20"><b>burrow</b><span>spy report</span><i aria-hidden="true">×</i></div>
+          <div class="ls-bar"><img src="/burrow-mark.svg" alt="" width="20" height="20"><b>Burrow</b><span>spy report</span><i aria-hidden="true">×</i></div>
           <p class="ls-brand"><b>fizzi</b> · 6 active ads</p>
           <div class="ls-stat"><span><b data-days="3">0</b> winners</span><span><b data-days="48">0</b> days, longest</span></div>
           <p class="ls-k">Running the longest</p>
@@ -230,17 +231,17 @@ ${INTRO}
 </section>
 
 <!-- PROBLEM: spot the AI ad -->
-<section class="sec" id="problem" data-bg="#17110D" data-fg="#FFFFFF">
+<section class="sec" id="problem" data-bg="#FFFFFF" data-fg="#17110D">
   <div class="wrap thumb">
     <div class="thumb-copy r">
       <p class="eyebrow">make · the thumb test</p>
       <h2>Most ads get scrolled past. <em>Yours get the stop.</em></h2>
-      <p class="lede">AI ads all look the same, so thumbs skip them on sight. burrow makes ads that look like real posts people read: a chat, a receipt, a note.</p>
+      <p class="lede">AI ads all look the same, so thumbs skip them on sight. Burrow makes ads that look like real posts people read: a chat, a receipt, a note.</p>
       <ul class="thumb-tags"><li>❌ Pastel gradients</li><li>❌ Floating bottles</li><li>❌ “Elevate your routine ✨”</li><li class="ok">✅ Your real product, in formats people stop for</li></ul>
     </div>
-    <div class="lanes r" aria-label="Two feeds side by side: typical AI ads scroll past, burrow ads make people stop">
-      <div class="lane lane-skip"><p class="lane-h">Typical AI ads</p><div class="lane-win"><div class="lane-in">${[0, 1, 2, 3, 5, 6].concat([0, 1, 2, 3, 5, 6]).map((i) => `<div class="lc">${gad(i)}<span class="lt">👆 scrolled past</span></div>`).join("")}</div></div></div>
-      <div class="lane lane-stop"><p class="lane-h"><img src="/burrow-mark.svg" alt="" width="16" height="16">Made with burrow</p><div class="lane-win"><div class="lane-in">${["notes-app", "whatsapp-chat", "receipt", "sticky-note"].concat(["notes-app", "whatsapp-chat", "receipt", "sticky-note"]).map((id) => `<div class="lc">${img(id, "")}<span class="lt">✋ stopped · ❤️ saved</span></div>`).join("")}</div></div></div>
+    <div class="tt-lanes r" aria-label="Two feeds side by side: typical AI ads scroll past, Burrow ads make people stop">
+      <div class="tt-lane tt-skip"><p class="tt-h">Typical AI ads</p><div class="tt-win"><div class="tt-in">${[0, 1, 2, 3, 5, 6].concat([0, 1, 2, 3, 5, 6]).map((i) => `<div class="tt-c">${gad(i)}<span class="tt-tag">👆 scrolled past</span></div>`).join("")}</div></div></div>
+      <div class="tt-lane tt-stop"><p class="tt-h"><img src="/burrow-mark.svg" alt="" width="16" height="16">Made with Burrow</p><div class="tt-win"><div class="tt-in">${["notes-app", "whatsapp-chat", "receipt", "sticky-note"].concat(["notes-app", "whatsapp-chat", "receipt", "sticky-note"]).map((id) => `<div class="tt-c">${img(id, "")}<span class="tt-tag">✋ stopped · ❤️ saved</span></div>`).join("")}</div></div></div>
     </div>
   </div>
 </section>
@@ -256,13 +257,13 @@ ${INTRO}
       </div>
       <div class="m-arrow" aria-hidden="true"><svg viewBox="0 0 120 30"><path d="M2 15 H108 M96 5 L110 15 L96 25"/></svg></div>
       <div class="m-step">
-        <div class="m-box"><img src="/burrow-mark.svg" alt="" width="46" height="46"><span class="m-chips"><i>📸 Photo</i><i>📐 Template</i><i>✨ AI ad</i></span><span class="m-bar"><i></i></span></div>
-        <p><b>02</b> Pick photos, formats or AI ads</p>
+        <div class="m-box"><img src="/burrow-mark.svg" alt="" width="46" height="46"><span class="m-chips"><i>🎨 Your colours</i><i>🔤 Your logo</i><i>✍️ Hooks</i></span><span class="m-bar"><i></i></span></div>
+        <p><b>02</b> Burrow learns your brand and writes the ads</p>
       </div>
       <div class="m-arrow" aria-hidden="true"><svg viewBox="0 0 120 30"><path d="M2 15 H108 M96 5 L110 15 L96 25"/></svg></div>
       <div class="m-step">
         <div class="m-out">${img("stat-hero", "", ' class="o1"')}${img("battery", "", ' class="o2"')}${img("three-reasons", "", ' class="o3"')}</div>
-        <p><b>03</b> Download every size</p>
+        <p><b>03</b> Download them in every size</p>
       </div>
     </div>
     <div class="how-dots" aria-hidden="true"><i></i><i></i><i></i></div>
@@ -272,11 +273,11 @@ ${INTRO}
 <!-- FUNNEL: sticky stack of stages -->
 <section class="sec" id="funnel" data-bg="#FFFFFF" data-fg="#17110D">
   <div class="wrap">
-    <div class="head r"><p class="eyebrow">one product, whole funnel</p><h2>One sneaker. <em>Three moods.</em></h2><p class="lede">Strangers, comparers and almost-buyers need three different ads. burrow makes all three.</p></div>
+    <div class="head r"><p class="eyebrow">one product, whole funnel</p><h2>One sneaker. <em>Three moods.</em></h2><p class="lede">Strangers, comparers and almost-buyers need three different ads. Burrow makes all three.</p></div>
     <div class="stack">
-      <article class="sc" style="--i:0;--c:#FFC2E2;--heat:20%"><div class="sc-copy"><div class="sc-top"><span class="sc-big">TOFU</span><span class="sc-who">🥶 never heard of you</span></div><h3>Make strangers stop.</h3><p>For people who've never heard of you. An ad that feels like a post from a friend, not a brand.</p><div class="sc-hooks"><b>hooks burrow writes</b><span>“Calling everyone who walks 10k steps”</span><span>“Why Bengaluru is switching”</span></div><div class="sc-meter"><span>buying intent</span><i><b></b></i></div></div><div class="sc-ads">${img("audience-callout", "TOFU ad")}${img("advertorial", "TOFU ad")}</div></article>
-      <article class="sc" style="--i:1;--c:#FFE07A;--heat:58%"><div class="sc-copy"><div class="sc-top"><span class="sc-big">MOFU</span><span class="sc-who">🤔 comparing options</span></div><h3>Make them believe.</h3><p>For people comparing you with three other tabs. Proof, side-by-sides and real reviews.</p><div class="sc-hooks"><b>hooks burrow writes</b><span>“I’ve bought 5 ‘comfy’ sneakers…”</span><span>“Looks good. Feels like nothing.”</span></div><div class="sc-meter"><span>buying intent</span><i><b></b></i></div></div><div class="sc-ads">${img("review-hero", "MOFU ad")}${img("venn", "MOFU ad")}</div></article>
-      <article class="sc" style="--i:2;--c:#E6FF8A;--heat:92%"><div class="sc-copy"><div class="sc-top"><span class="sc-big">BOFU</span><span class="sc-who">🔥 one tap away</span></div><h3>Make them buy.</h3><p>For people with you in their cart. COD, free delivery and a reason to order today.</p><div class="sc-hooks"><b>hooks burrow writes</b><span>“₹3,299 → ₹2,499, this week”</span><span>“Love it, or your money back”</span></div><div class="sc-meter"><span>buying intent</span><i><b></b></i></div></div><div class="sc-ads">${img("price-drop", "BOFU ad")}${img("guarantee", "BOFU ad")}</div></article>
+      <article class="sc" style="--i:0;--c:#FFC2E2;--heat:20%"><div class="sc-copy"><div class="sc-top"><span class="sc-big">TOFU</span><span class="sc-who">🥶 never heard of you</span></div><h3>Make strangers stop.</h3><p>For people who've never heard of you. An ad that feels like a post from a friend, not a brand.</p><div class="sc-hooks"><b>hooks Burrow writes</b><span>“Calling everyone who walks 10k steps”</span><span>“Why Bengaluru is switching”</span></div><div class="sc-meter"><span>buying intent</span><i><b></b></i></div></div><div class="sc-ads">${img("audience-callout", "TOFU ad")}${img("advertorial", "TOFU ad")}</div></article>
+      <article class="sc" style="--i:1;--c:#FFE07A;--heat:58%"><div class="sc-copy"><div class="sc-top"><span class="sc-big">MOFU</span><span class="sc-who">🤔 comparing options</span></div><h3>Make them believe.</h3><p>For people comparing you with three other tabs. Proof, side-by-sides and real reviews.</p><div class="sc-hooks"><b>hooks Burrow writes</b><span>“I’ve bought 5 ‘comfy’ sneakers…”</span><span>“Looks good. Feels like nothing.”</span></div><div class="sc-meter"><span>buying intent</span><i><b></b></i></div></div><div class="sc-ads">${img("review-hero", "MOFU ad")}${img("venn", "MOFU ad")}</div></article>
+      <article class="sc" style="--i:2;--c:#E6FF8A;--heat:92%"><div class="sc-copy"><div class="sc-top"><span class="sc-big">BOFU</span><span class="sc-who">🔥 one tap away</span></div><h3>Make them buy.</h3><p>For people with you in their cart. COD, free delivery and a reason to order today.</p><div class="sc-hooks"><b>hooks Burrow writes</b><span>“₹3,299 → ₹2,499, this week”</span><span>“Love it, or your money back”</span></div><div class="sc-meter"><span>buying intent</span><i><b></b></i></div></div><div class="sc-ads">${img("price-drop", "BOFU ad")}${img("guarantee", "BOFU ad")}</div></article>
     </div>
   </div>
 </section>
@@ -284,10 +285,10 @@ ${INTRO}
 <!-- GALLERY: hot off the stove -->
 <section class="sec gallery" id="work" data-bg="#17110D" data-fg="#FFFFFF">
   <div class="wrap kitchen-row">
-    <div class="head r"><p class="eyebrow">fresh out of the burrow</p><h2>Hot ads, <em>served daily.</em></h2><p class="lede">Every one made from a single product link, for brands that don't exist (yet). Hover to pause.</p></div>
+    <div class="head r"><p class="eyebrow">fresh out of the Burrow</p><h2>Hot ads, <em>served daily.</em></h2><p class="lede">Every one made from a single product link, for brands that don't exist (yet). Hover to pause.</p></div>
     <div class="kitchen r" aria-hidden="true">
       <div class="pops">${img("battery", "", ' class="popad p1"')}${img("wanted-poster", "", ' class="popad p2"')}${img("tweet-review", "", ' class="popad p3"')}</div>
-      <svg class="pot" viewBox="0 0 220 120"><path class="steam s1" d="M70 10 q-10 -14 0 -28 q10 -14 0 -28"/><path class="steam s2" d="M110 6 q-10 -14 0 -28 q10 -14 0 -28"/><path class="steam s3" d="M150 10 q-10 -14 0 -28 q10 -14 0 -28"/><rect x="18" y="34" width="184" height="16" rx="8"/><path d="M28 48h164l-10 60a12 12 0 0 1-12 10H50a12 12 0 0 1-12-10z"/><rect x="4" y="52" width="26" height="10" rx="5"/><rect x="190" y="52" width="26" height="10" rx="5"/><text x="110" y="92" text-anchor="middle">burrow</text></svg>
+      <svg class="pot" viewBox="0 0 220 120"><path class="steam s1" d="M70 10 q-10 -14 0 -28 q10 -14 0 -28"/><path class="steam s2" d="M110 6 q-10 -14 0 -28 q10 -14 0 -28"/><path class="steam s3" d="M150 10 q-10 -14 0 -28 q10 -14 0 -28"/><rect x="18" y="34" width="184" height="16" rx="8"/><path d="M28 48h164l-10 60a12 12 0 0 1-12 10H50a12 12 0 0 1-12-10z"/><rect x="4" y="52" width="26" height="10" rx="5"/><rect x="190" y="52" width="26" height="10" rx="5"/><text x="110" y="92" text-anchor="middle">Burrow</text></svg>
       ${FLAMES(7)}
       <div class="stove"></div>
     </div>
@@ -318,25 +319,25 @@ ${INTRO}
   </div>
 </section>
 
-<!-- ANALYSIS: Meta Ads Manager with burrow's score, verdict and reason for every ad -->
+<!-- ANALYSIS: Meta Ads Manager with Burrow's score, verdict and reason for every ad -->
 <section class="sec test" id="test" data-bg="#F1ECFF" data-fg="#17110D">
   <div class="wrap">
-    <div class="head r center"><p class="eyebrow">analysis · burrow Ads Manager</p><p class="first-tag">🥇 1st ever</p><h2>The first ad analysis that works <em>inside Meta Ads Manager.</em></h2><p class="lede">No exports, no spreadsheets. burrow adds a score and a kill, fix or scale call<br class="br-d"> to every ad, right where you already manage them.</p></div>
-    <div class="amx r" id="test-ui" aria-label="Meta Ads Manager with a burrow column: each ad gets a score and a kill, fix or scale verdict, and a panel explains the selected ad">
+    <div class="head r center"><p class="eyebrow">analysis · Burrow Ads Manager</p><p class="first-tag">🥇 1st ever</p><h2>The first ad analysis that works <em>inside Meta Ads Manager.</em></h2><p class="lede">No exports, no spreadsheets. Burrow adds a score and a kill, fix or scale call<br class="br-d"> to every ad, right where you already manage them.</p></div>
+    <div class="amx r" id="test-ui" aria-label="Meta Ads Manager with a Burrow column: each ad gets a score and a kill, fix or scale verdict, and a panel explains the selected ad">
       <div class="lib-top"><i></i><i></i><i></i><span>adsmanager.facebook.com · <b>Ads</b></span></div>
       <div class="amx-body">
         <div class="amx-main">
-          <div class="amx-tabs"><span>📁 Campaigns</span><span>▦ Ad sets</span><span class="on">▭ Ads</span><span class="amx-target">burrow target: ROAS <b id="am-t">2.5</b>×</span></div>
+          <div class="amx-tabs"><span>📁 Campaigns</span><span>▦ Ad sets</span><span class="on">▭ Ads</span><span class="amx-target">Burrow target: ROAS <b id="am-t">2.5</b>×</span></div>
           <div class="amx-tools"><span class="amx-create">+ Create</span><span>⧉ Duplicate</span><span>✎ Edit</span><span>Last 7 days ▾</span></div>
-          <div class="am-head"><span>Off/On</span><span>Ad</span><span>Delivery</span><span>Amount spent</span><span>ROAS</span><span class="bcol">burrow score</span><span class="bcol">burrow verdict</span></div>
+          <div class="am-head"><span>Off/On</span><span>Ad</span><span>Delivery</span><span>Amount spent</span><span>ROAS</span><span class="bcol">Burrow score</span><span class="bcol">Burrow verdict</span></div>
           ${TEST_ROWS.map(testRow).join("")}
         </div>
         <aside class="amx-side">
-          <div class="bp-h"><img src="/burrow-mark.svg" alt="" width="20" height="20"><b>burrow</b><span>ad analysis</span></div>
+          <div class="bp-h"><img src="/burrow-mark.svg" alt="" width="20" height="20"><b>Burrow</b><span>ad analysis</span></div>
           <p class="ax-ad">Receipt · BOFU</p>
           <p class="ax-v" id="ax-v">Kill it, keep the idea</p>
           <p class="ls-k">Why</p><p class="ax-why" id="ax-why">ROAS 1.3× vs your 2.5×. CTR fell 38% in 5 days: the hook is tired.</p>
-          <p class="ls-k">Do this</p><p class="ax-why" id="am-tip">Pause it and move ₹12,750 to stat hero. burrow can remake it with a fresh first line.</p>
+          <p class="ls-k">Do this</p><p class="ax-why" id="am-tip">Pause it and move ₹12,750 to stat hero. Burrow can remake it with a fresh first line.</p>
           <span class="bp-btn">✨ Remake it in Make</span>
         </aside>
       </div>
@@ -366,7 +367,7 @@ ${reviewsHtml()}
 <section class="sec" id="faq" data-bg="#FFFFFF" data-fg="#17110D">
   <div class="wrap">
     <div class="head r center"><p class="eyebrow">questions</p><h2>Sawaal? <em>Jawaab.</em></h2></div>
-    <div class="qa">${FAQ.map(([q, a], i) => `<details class="qa-i r ${i % 2 ? "rt" : "lt"}"><summary>${esc(q)}<i aria-hidden="true">+</i></summary><p>${esc(a)}</p></details>`).join("")}</div>
+    <div class="qa">${FAQ.map(([q, a], i) => `<details class="qa-i r ${i % 2 ? "qa-r" : "qa-l"}"><summary>${esc(q)}<i aria-hidden="true">+</i></summary><p>${esc(a)}</p></details>`).join("")}</div>
     <p class="qa-more r">Something else? <a href="/contact">Write to us</a>. A real human replies.</p>
   </div>
 </section>
@@ -394,9 +395,9 @@ ${reviewsHtml()}
       <nav aria-label="Resources"><b>Resources</b><a href="/tools">Free tools</a><a href="#how">How it works</a><a href="#funnel">Funnel stages</a><a href="#faq">FAQ</a></nav>
       <nav aria-label="Company"><b>Company</b><a href="/contact">Contact</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/refund">Refunds</a><a href="/data-deletion">Data deletion</a></nav>
     </div>
-    <div class="word" id="word" aria-hidden="true">${"burrow".split("").map((c, i) => `<b style="--i:${i}">${c}</b>`).join("")}<b class="dot" style="--i:6">.</b></div>
+    <div class="word" id="word" aria-hidden="true">${"Burrow".split("").map((c, i) => `<b style="--i:${i}">${c}</b>`).join("")}<b class="dot" style="--i:6">.</b></div>
     <div class="ground" aria-hidden="true"><div class="hopper"><div class="hop">${HOPPER}</div></div></div>
-    <div class="ft-bottom"><span>© 2026 burrow Private Limited. All rights reserved.</span><span>Brands in the example ads are made up.</span></div>
+    <div class="ft-bottom"><span>© 2026 Burrow Private Limited. All rights reserved.</span><span>Brands in the example ads are made up.</span></div>
   </div>
 </footer>
 </div>`;
