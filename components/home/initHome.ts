@@ -204,8 +204,16 @@ export function initHome(root: HTMLElement): () => void {
   if (hv) {
     let k = 0, iv = 0;
     let seen = 0; // the steps fill in one by one and then stay
-    const go = (n: number) => { k = n % 3; seen = Math.max(seen, k); hv.dataset.s = String(k); hv.dataset.seen = String(seen); $$(".hv-dots button").forEach((b, i) => b.setAttribute("aria-selected", String(i === k))); };
-    const run = () => { window.clearInterval(iv); if (!RM) iv = window.setInterval(() => go(k + 1), 3800); };
+    const go = (n: number) => { k = n % 3; seen = Math.max(seen, k); hv.dataset.s = String(k); hv.dataset.seen = String(seen); $$(".hv-dots button").forEach((b, i) => b.setAttribute("aria-selected", String(i === k))); if (k === 1) likes(); };
+    // the Instagram post: likes keep rolling in while it's on screen
+    const likeEl = $("#ig-n");
+    const likes = () => {
+      if (!likeEl) return;
+      const t0 = performance.now(), from = 2341, to = 2486;
+      const step = (t: number) => { const e = Math.min(1, (t - t0 - 600) / 2800); likeEl.textContent = Math.round(from + (to - from) * Math.max(0, e)).toLocaleString("en-IN"); if (e < 1 && hv.dataset.s === "1") requestAnimationFrame(step); };
+      requestAnimationFrame(step);
+    };
+    const run = () => { window.clearInterval(iv); if (!RM) iv = window.setInterval(() => go(k + 1), 4600); };
     go(0); run();
     $$<HTMLButtonElement>(".hv-dots button").forEach((b) => b.addEventListener("click", () => { go(+(b.dataset.k || 0)); run(); }));
     off.push(() => window.clearInterval(iv));
