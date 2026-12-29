@@ -398,3 +398,60 @@
 .see-how:hover { gap: 10px; }
 .head.center .see-how { justify-content: center; }
 .hero h1 .ln:nth-child(3) .w { transition-delay: .2s; }
+
+/* ── Dec 29 round: real Burrow screens, play buttons, real statics ── */
+/* hero phone: Spy and Analyze show the real Burrow screen, whole, sliding up like the extension opening */
+.scr.s-real { padding: 0; background: #F4F2EF; }
+.s-real .sb { padding-left: 30px; padding-right: 26px; background: #fff; }
+.rs { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; padding: 8px 8px 34px; overflow: hidden; }
+.rs-img { display: block; max-width: 100%; max-height: 100%; width: auto; height: auto; border-radius: 12px; border: 1.5px solid rgba(23,17,13,.15); background: #fff; box-shadow: 0 14px 30px -16px rgba(23,17,13,.45); transform: translateY(46px); opacity: 0; }
+#hv[data-s="0"] .s-spy .rs-img, #hv[data-s="2"] .s-ana .rs-img { animation: rsUp .8s cubic-bezier(.2,.9,.25,1.15) .15s forwards; }
+@keyframes rsUp { to { transform: none; opacity: 1; } }
+/* a reading line sweeps down the screen, then a tap lands on the part that matters */
+.rs::after { content: ""; position: absolute; left: 8px; right: 8px; top: 8px; height: 60px; border-radius: 12px; background: linear-gradient(180deg, transparent, rgba(255,90,31,.22), transparent); opacity: 0; pointer-events: none; }
+#hv[data-s="0"] .s-spy .rs::after, #hv[data-s="2"] .s-ana .rs::after { animation: rsScan 1.6s .9s ease-in-out 2; }
+@keyframes rsScan { 0% { opacity: 0; transform: translateY(0); } 15% { opacity: 1; } 85% { opacity: 1; } 100% { opacity: 0; transform: translateY(480px); } }
+.rs-tap { position: absolute; z-index: 2; left: var(--x); top: var(--y); width: 0; height: 0; opacity: 0; }
+.rs-tap::before, .rs-tap::after { content: ""; position: absolute; left: -16px; top: -16px; width: 32px; height: 32px; border-radius: 50%; background: rgba(255,90,31,.35); }
+.rs-tap::after { background: var(--orange); left: -6px; top: -6px; width: 12px; height: 12px; border: 2px solid #fff; }
+#hv[data-s="0"] .s-spy .rs-tap, #hv[data-s="2"] .s-ana .rs-tap { animation: rsTapIn .3s 2.4s forwards; }
+#hv[data-s="0"] .s-spy .rs-tap::before, #hv[data-s="2"] .s-ana .rs-tap::before { animation: hotPulse2 1.2s 2.4s ease-out infinite; }
+@keyframes rsTapIn { to { opacity: 1; } }
+@keyframes hotPulse2 { from { transform: scale(.4); opacity: 1; } to { transform: scale(2.2); opacity: 0; } }
+.rs-tag { position: absolute; z-index: 3; left: 50%; bottom: 10px; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; padding: 4px 10px; border-radius: 99px; background: var(--ink); color: #fff; font: 700 10.5px var(--body); letter-spacing: .02em; }
+.rs-tag i { width: 7px; height: 7px; border-radius: 50%; background: #3BD16F; box-shadow: 0 0 0 3px rgba(59,209,111,.25); }
+/* a LIVE sticker so the phone reads as moving at first glance */
+.hv-live { position: absolute; z-index: 8; right: 236px; top: 4px; display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px 6px 10px; background: #fff; border: 2px solid var(--ink); border-radius: 99px; box-shadow: 3px 3px 0 var(--ink); font: 800 12px var(--body); letter-spacing: .04em; transform: rotate(-4deg); animation: liveBob 2.4s ease-in-out infinite; }
+.hv-live i { width: 9px; height: 9px; border-radius: 50%; background: #F2344B; animation: liveDot 1s steps(2, jump-none) infinite; }
+@keyframes liveDot { 50% { opacity: .2; } }
+@keyframes liveBob { 50% { transform: rotate(-2deg) translateY(-4px); } }
+/* the phone breathes a little, so it never looks like a still picture */
+#hv .phone { animation: phoneIn .9s cubic-bezier(.2,.9,.25,1.1) both, phoneFloat 5s 1s ease-in-out infinite; }
+@keyframes phoneIn { from { opacity: 0; transform: translateY(40px) rotate(4deg); } }
+@keyframes phoneFloat { 50% { transform: translateY(-8px) rotate(-.6deg); } }
+/* Spy, Make and Analyze: a play button opens each tool's page */
+.st-go { flex: none; position: relative; width: 32px; height: 32px; border-radius: 50%; background: var(--ink); display: grid; place-items: center; text-decoration: none; transition: transform .2s; }
+.st-go svg { width: 16px; height: 16px; fill: var(--lime); margin-left: 2px; }
+.st-go::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; border: 2px solid var(--orange); opacity: 0; animation: goPing 2s ease-out infinite; }
+.st-go:hover { transform: scale(1.12); }
+.st:has(.st-go) { padding-right: 10px; }
+@keyframes goPing { 0% { opacity: .9; transform: scale(.8); } 100% { opacity: 0; transform: scale(1.35); } }
+/* Spy and Analyze sections: the real Burrow panel, whole, in place of the drawn one */
+.lib-real { padding: 12px; align-items: center; justify-content: flex-start; background: #F4F2EF; position: relative; }
+.lib-real img { display: block; width: 100%; height: auto; border-radius: 12px; border: 1.5px solid rgba(23,17,13,.15); box-shadow: 0 14px 30px -18px rgba(23,17,13,.45); background: #fff; }
+.lib-real .rs-tag { position: static; transform: none; margin-top: 10px; align-self: center; }
+@media (min-width: 981px) { .amx-body { grid-template-columns: minmax(0, 1fr) 280px; } .lib-body { grid-template-columns: minmax(0, 1fr) 290px; } }
+@media (max-width: 980px) { .lib-real img { max-width: 360px; margin: 0 auto; } }
+/* headlines she asked to fit: the spy line on one line, the thumb test on two */
+@media (min-width: 900px) {
+  .spy3-head h2 { white-space: nowrap; font-size: clamp(28px, 3.3vw, 50px); }
+  .thumb h2 { font-size: clamp(28px, 2.85vw, 44px); }
+  .thumb h2 .nw { white-space: nowrap; }
+}
+/* real statics: one tidy ad shape everywhere they appear */
+:is(.sc-ads, .m-set, .marquee figure, .tt-c, .pops, .ig-img, .cta-rows) img[src*="/statics/full/"] { aspect-ratio: 4 / 5; object-fit: cover; object-position: top; height: auto; background: #fff; }
+@media (max-width: 980px) { .hv-live { right: auto; left: 50%; top: -6px; transform: translateX(-50%) rotate(-3deg); } }
+@media (prefers-reduced-motion: reduce) { .rs-img { transform: none; opacity: 1; } .rs-tap { opacity: 1; } #hv .phone, .hv-live { animation: none; } }
+.rs { position: absolute; top: 46px; left: 8px; right: 8px; bottom: 34px; padding: 6px 0 0; display: flex; align-items: center; justify-content: center; }
+.rs-img { max-width: 100%; max-height: 100%; }
+.rs::after { left: 0; right: 0; top: 6px; }
