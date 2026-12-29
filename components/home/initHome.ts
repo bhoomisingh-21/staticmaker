@@ -2,9 +2,9 @@ import { track as trackEvent } from "@/lib/client/track";
 // Burrow homepage behaviour: the intro, reveals, colour bands that morph as you scroll,
 // the pinned "link in, ads out" machine, the spice dial, count-up prices and the footer wordmark.
 const MASALA: Record<string, string> = {
-  safe: "Formats that already work in your category. Clean, clear, trusted.",
-  spicy: "Ads that look like real posts: sticky notes, chats, comments. They stop thumbs because they don't look like ads.",
-  full: "Rule-breaking ideas people screenshot and forward to the family group. For brands that like a little drama.",
+  safe: "Clear facts about the product: what is in it and what it costs. Clean, calm, trusted.",
+  spicy: "The same product as a real-looking post: a chat, a life-hack card. It stops thumbs because it doesn't look like an ad.",
+  full: "The same product with a cheeky, rule-breaking line people screenshot and forward to the family group.",
 };
 const MASALA_BG: Record<string, string> = { safe: "#EAF8EE", spicy: "#FFE2C4", full: "#FFC9C2" };
 const HOW_BG = ["#EAF6FF", "#EAF6FF", "#FFF3CC", "#FFE3F0"]; // by step: none yet, 1, 2, 3

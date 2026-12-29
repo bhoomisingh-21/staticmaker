@@ -251,11 +251,11 @@ ${INTRO}
 <!-- FUNNEL: sticky stack of stages -->
 <section class="sec" id="funnel" data-bg="#FFFFFF" data-fg="#17110D">
   <div class="wrap">
-    <div class="head r"><p class="eyebrow">one product, whole funnel</p><h2>One product. <em>Three moods.</em></h2><p class="lede">Strangers, comparers and almost-buyers need three different ads. Here are real winners for each, and Burrow makes all three for you.</p></div>
+    <div class="head r"><p class="eyebrow">one product, whole funnel</p><h2>One product. <em>Three moods.</em></h2><p class="lede">Strangers, comparers and almost-buyers need three different ads. Here is one product, a meal shake, with a real winning static at every stage. Burrow makes all three for yours.</p></div>
     <div class="stack">
-      <article class="sc" style="--i:0;--c:#FFC2E2;--heat:20%"><div class="sc-copy"><div class="sc-top"><span class="sc-big">TOFU</span><span class="sc-who">🥶 never heard of you</span></div><h3>Make strangers stop.</h3><p>For people who've never heard of you. An ad that feels like a post from a friend, not a brand.</p><div class="sc-hooks"><b>hooks Burrow writes</b><span>“Calling everyone who walks 10k steps”</span><span>“Why Bengaluru is switching”</span></div><div class="sc-meter"><span>buying intent</span><i><b></b></i></div></div><div class="sc-ads">${st("c11", "A winning TOFU static")}${st("w15", "A winning TOFU static")}</div></article>
-      <article class="sc" style="--i:1;--c:#FFE07A;--heat:58%"><div class="sc-copy"><div class="sc-top"><span class="sc-big">MOFU</span><span class="sc-who">🤔 comparing options</span></div><h3>Make them believe.</h3><p>For people comparing you with three other tabs. Proof, side-by-sides and real reviews.</p><div class="sc-hooks"><b>hooks Burrow writes</b><span>“I’ve bought 5 ‘comfy’ sneakers…”</span><span>“Looks good. Feels like nothing.”</span></div><div class="sc-meter"><span>buying intent</span><i><b></b></i></div></div><div class="sc-ads">${st("w30", "A winning MOFU static")}${st("c26", "A winning MOFU static")}</div></article>
-      <article class="sc" style="--i:2;--c:#E6FF8A;--heat:92%"><div class="sc-copy"><div class="sc-top"><span class="sc-big">BOFU</span><span class="sc-who">🔥 one tap away</span></div><h3>Make them buy.</h3><p>For people with you in their cart. COD, free delivery and a reason to order today.</p><div class="sc-hooks"><b>hooks Burrow writes</b><span>“₹3,299 → ₹2,499, this week”</span><span>“Love it, or your money back”</span></div><div class="sc-meter"><span>buying intent</span><i><b></b></i></div></div><div class="sc-ads">${st("c28", "A winning BOFU static")}${st("w31", "A winning BOFU static")}</div></article>
+      <article class="sc" style="--i:0;--c:#FFC2E2;--heat:20%"><div class="sc-copy"><div class="sc-top"><span class="sc-big">TOFU</span><span class="sc-who">🥶 never heard of you</span></div><h3>Make strangers stop.</h3><p>For people who've never heard of you. An ad that feels like a post from a friend, not a brand.</p><div class="sc-hooks"><b>hooks in these ads</b><span>“Skipping breakfast isn’t cool”</span><span>“My breakfast costs less than your coffee”</span></div><div class="sc-meter"><span>buying intent</span><i><b></b></i></div></div><div class="sc-ads">${st("w12", "TOFU static for a meal shake")}${st("w04", "TOFU static for the same meal shake")}</div></article>
+      <article class="sc" style="--i:1;--c:#FFE07A;--heat:58%"><div class="sc-copy"><div class="sc-top"><span class="sc-big">MOFU</span><span class="sc-who">🤔 comparing options</span></div><h3>Make them believe.</h3><p>For people comparing you with three other tabs. Proof, side-by-sides and real reviews.</p><div class="sc-hooks"><b>hooks in these ads</b><span>“Old me vs new me”</span><span>“Day 1 to day 30”</span></div><div class="sc-meter"><span>buying intent</span><i><b></b></i></div></div><div class="sc-ads">${st("w19", "MOFU static for the same meal shake")}${st("w22", "MOFU static for the same meal shake")}</div></article>
+      <article class="sc" style="--i:2;--c:#E6FF8A;--heat:92%"><div class="sc-copy"><div class="sc-top"><span class="sc-big">BOFU</span><span class="sc-who">🔥 one tap away</span></div><h3>Make them buy.</h3><p>For people with you in their cart. COD, free delivery and a reason to order today.</p><div class="sc-hooks"><b>hooks in these ads</b><span>“A week of breakfast for under $20”</span><span>“Free welcome kit”</span></div><div class="sc-meter"><span>buying intent</span><i><b></b></i></div></div><div class="sc-ads">${st("w33", "BOFU static for the same meal shake")}${st("w34", "BOFU static for the same meal shake")}</div></article>
     </div>
   </div>
 </section>
@@ -281,7 +281,8 @@ ${INTRO}
     <div class="r">
       <p class="eyebrow">your call</p>
       <h2>How spicy should <em>your ads be?</em></h2>
-      <p class="lede" id="masala-text">Formats that already work in your category. Clean, clear, trusted.</p>
+      <p class="m-same">Same product, a meal shake, at three heat levels.</p>
+      <p class="lede" id="masala-text">Clear facts about the product: what is in it and what it costs. Clean, calm, trusted.</p>
       <div class="dial">
         <div class="dial-flames" id="heat">${FLAMES(5)}</div>
         <input type="range" id="spice" min="0" max="100" value="10" aria-label="How spicy: safe to full masala">
@@ -289,9 +290,9 @@ ${INTRO}
       </div>
     </div>
     <div class="masala-ads r" id="masala-ads">
-      <div class="m-set on" data-m="safe">${st("c23", "A clean product ad")}${st("c14", "A clean product ad")}</div>
-      <div class="m-set" data-m="spicy">${st("w19", "An old me, new me ad")}${st("w13", "A bold one-line ad")}</div>
-      <div class="m-set" data-m="full">${st("s007", "A loud headline ad")}${st("w12", "A cheeky headline ad")}</div>
+      <div class="m-set on" data-m="safe">${st("w03", "Safe: the meal shake with clear facts")}${st("w20", "Safe: the meal shake side by side with eggs and yogurt")}</div>
+      <div class="m-set" data-m="spicy">${st("w01", "Spicy: the same shake as a chat screenshot")}${st("w09", "Spicy: the same shake as a life-hack card")}</div>
+      <div class="m-set" data-m="full">${st("w29", "Full masala: the same shake with a cheeky gift line")}${st("w05", "Full masala: the same shake telling you not to buy it")}</div>
       <span class="m-badge" id="m-badge">SAFE</span>
     </div>
   </div>
