@@ -81,7 +81,7 @@ async function Overview() {
           <tbody>{users.map((x) => <tr key={x.email}><td><Link href={`/admin?u=${encodeURIComponent(x.email)}`} className="ad-who">{x.picture ? <img src={x.picture} alt="" width={26} height={26} referrerPolicy="no-referrer" /> : <i>{(x.name || x.email)[0]?.toUpperCase()}</i>}<span><b>{x.name || "—"}</b>{x.email}</span></Link></td><td>{IST(x.first_seen)}</td><td>{ago(x.last_seen)}</td><td>{x.login_count}</td><td>{byUser[x.email] || 0}</td><td>{x.first_method || "—"}</td><td>{x.country || "—"}</td></tr>)}</tbody></table></div>
       </section>
       <section className="ad-card"><h2>Early access list ({waitN})</h2>
-        {wait.length ? <div className="ad-scroll"><table className="ad-t"><thead><tr><th>Email</th><th>Tool</th><th>When</th><th>Country</th></tr></thead><tbody>{wait.map((w) => <tr key={w.email + w.tool}><td>{w.email}</td><td>{w.tool === "ad-library" ? "Spy (Ad Library)" : "Analysis (Ads Manager)"}</td><td>{IST(w.at)}</td><td>{w.country || "—"}</td></tr>)}</tbody></table></div> : <p className="ad-note">Nobody yet.</p>}
+        {wait.length ? <div className="ad-scroll"><table className="ad-t"><thead><tr><th>Email</th><th>Tool</th><th>When</th><th>Country</th></tr></thead><tbody>{wait.map((w) => <tr key={w.email + w.tool}><td>{w.email}</td><td>{w.tool === "ad-library" ? "Spy (Ad Library)" : "Analyze (Ads Manager)"}</td><td>{IST(w.at)}</td><td>{w.country || "—"}</td></tr>)}</tbody></table></div> : <p className="ad-note">Nobody yet.</p>}
       </section>
     </main>
   );
