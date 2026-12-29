@@ -1,18 +1,12 @@
 import Gallery from "./Gallery";
-import { adFonts } from "../fonts";
-import "@/lib/templates/ad.css";
 import "../site.css";
 import "./templates.css";
 
 export const metadata = {
   title: "Ad templates · burrow",
-  description: "Proven static ad formats for TOFU, MOFU and BOFU: search bars, WhatsApp chats, receipts, brand letters and more. Fill any of them with your own product.",
+  description: "Real winning static ads sorted by TOFU, MOFU, BOFU, festive and category. Search by what an ad looks like, like before after, chat screenshot or free gift, then make your own version.",
 };
 
 export default function TemplatesPage() {
-  return (
-    <div className={adFonts}>
-      <Gallery />
-    </div>
-  );
+  return <Gallery />;
 }

@@ -295,15 +295,37 @@ export default function ChatMaker() {
     wasBusy.current = busy;
   }, [busy]); // eslint-disable-line react-hooks/exhaustive-deps
   const auto = useRef(false);
+  const refAd = useRef(""); // a static picked in /templates ("Make my version"): its layout is copied once the product is in
   useEffect(() => {
     if (auto.current) return; auto.current = true;
+    const ref = q.get("ref") || "";
+    if (/^[a-z]\d{2,3}$/.test(ref)) {
+      refAd.current = `/statics/full/${ref}.webp`;
+      say({ role: "bot", kind: "text", text: "You picked a static from the templates. Paste your product link, or tap 📎 to upload a product photo. I'll copy that layout for your product." });
+    }
     const site = q.get("site") || q.get("url");
     if (site) send(site);
-    else if (chosen.current) say({ role: "bot", kind: "text", text: `You picked **${qn(templateById(chosen.current)?.name)}**. Paste your product link, or tap 📎 to upload a product photo. I\'ll put your product into this exact format and rewrite every line for it.` });
+    else if (chosen.current && !refAd.current) say({ role: "bot", kind: "text", text: `You picked **${qn(templateById(chosen.current)?.name)}**. Paste your product link, or tap 📎 to upload a product photo. I\'ll put your product into this exact format and rewrite every line for it.` });
     // From the free hook generator: keep their hook ready in the box
     const hook = (q.get("hook") || "").slice(0, 200);
     if (hook) { setInput(`Use this hook: “${hook}”`); say({ role: "bot", kind: "text", text: `Nice hook. Paste your product link first, then send the hook and I'll build ads around it.` }); }
   }); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // "Make my version" from /templates: once the product photo is in, copy the picked static's layout (once)
+  useEffect(() => {
+    const src = refAd.current; if (!src || !s.product.image || busy) return;
+    refAd.current = "";
+    (async () => {
+      try {
+        const r = await fetch(src); if (!r.ok) throw new Error();
+        const b = await r.blob();
+        const d = await new Promise<string>((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result)); fr.onerror = no; fr.readAsDataURL(b); });
+        if (mode !== "design") up({ mode: "design" });
+        say({ role: "user", text: "Make my version of this static", img: d });
+        direct("Copy the layout and format of the attached reference ad for my product. Keep my product, brand and prices.", { refImage: d });
+      } catch { say({ role: "bot", kind: "text", tone: "bad", text: "Couldn't load the static you picked. Go back to Templates and tap it again." }); }
+    })();
+  }, [s.product.image, busy]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── autosave the session into history (only once it has something in it) ──
   useEffect(() => {
@@ -663,6 +685,7 @@ export default function ChatMaker() {
   const firstLine = (tp: Template) => chosen.current === tp.id ? `Here's your product in the ${qn(tp.name)} format, every line written for it.` : `Here's a first ad, as a ${qn(tp.name)}. Tell me what to change, or tap “Another format” to try a different look.`;
   // A product just arrived: if they came from a format, make that format right away; otherwise ask what the ad is for
   function afterProduct(pr: Product, br: Brand, about = "", lang?: Lang) {
+    if (refAd.current) return; // a static from /templates is waiting: the effect above makes that first
     const tp = templateById(chosen.current);
     if (tp && !s.msgs.some((m) => m.role === "bot" && m.kind === "ad")) { up({ tplId: tp.id, mode: "template" }); writeCopy("", lang || s.lang, { tpl: tp, product: pr, brand: br, about, first: true }); return; }
     if (mode === "photo") { // listing photos: no ad goals, just the look

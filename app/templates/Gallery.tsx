@@ -1,194 +1,244 @@
 "use client";
-// The template gallery: a sidebar of filters (funnel stage, format type, language), a grid of live previews,
-// and a big preview with every size before you use one. Clicking "Use" opens it in /make with your product.
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+// The template library: real statics (images) sorted by funnel stage, top winners, festive and category, with a
+// search that finds a static by what it looks like ("before after", "chat screenshot"), not by its exact name.
+// Clicking a static opens a big preview; "Make my version" opens /make with it as the layout to copy.
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import BackButton from "@/components/site/BackButton";
-import AdFrame from "@/components/ad/AdFrame";
 import { SiteFooter, SiteNav } from "@/components/site/SiteChrome";
-import { DIMS, GROUPS, STAGES, demoData, renderAd, templateById, templates, type Group, type Lang, type Size, type Stage, type Template } from "@/lib/templates";
-import { DEMO_WORDS, type DemoCat } from "@/lib/templates/demos";
+import { LIB, ORDER, famLabel, fullSrc, isWinner, search, similarTo, statics, thumbSrc, type Stage, type StaticAd } from "@/lib/statics/search";
 
-const LOOK: Record<Stage, { emoji: string; short: string; line: string; color: string; tint: string }> = {
-  tofu: { emoji: "👀", short: "Stop the scroll", line: "For strangers. Name the pain or the person in one glance.", color: "#FF5A1F", tint: "#FFE7DC" },
-  mofu: { emoji: "🤔", short: "Build belief", line: "For the curious. Proof, comparisons, real words.", color: "#7C5CFF", tint: "#ECE6FF" },
-  bofu: { emoji: "🛒", short: "Get the sale", line: "For the almost-buyers. A reason to buy today.", color: "#10A35A", tint: "#DDF5E7" },
+const STAGE: Record<Stage, { label: string; short: string; line: string; c: string }> = {
+  tofu: { label: "TOFU", short: "Stop the scroll", line: "For strangers. Hooks that name the pain or the person.", c: "#FF5A1F" },
+  mofu: { label: "MOFU", short: "Build belief", line: "For the curious. Proof, comparisons and real words.", c: "#7C5CFF" },
+  bofu: { label: "BOFU", short: "Close the sale", line: "For almost-buyers. Offers and a reason to buy today.", c: "#10A35A" },
+  festive: { label: "FESTIVE", short: "Festive & seasonal", line: "Gifting, sales and seasonal drops.", c: "#F2344B" },
 };
-const TOWER = [["upi-success", "nutrition-label", "whatsapp-chat", "wedding-card", "recipe-card", "diary-note", "receipt"], ["cricket-scorecard", "meal-plan", "imessage", "reddit-thread", "boarding-pass", "news-headline", "notes-app"]];
-// Search also finds templates by the kind of brand shown in their preview ("protein", "jewellery", "service")
-const KIND: Record<DemoCat, string> = {
-  skin: "skincare beauty serum", sneaker: "sneakers shoes fashion footwear", soda: "soda drinks beverage", froyo: "dessert ice cream food",
-  protein: "protein whey supplement fitness gym nutrition", plan: "service coaching meal plan nutrition diet course subscription", coffee: "coffee drinks beverage food",
-  jewel: "jewellery jewelry earrings fashion gifting", hair: "haircare hair oil beauty", pet: "pet dog cat food", ghee: "ghee food grocery kitchen",
-  candle: "candle home decor fragrance gifting", buds: "earbuds electronics gadgets tech audio",
-};
-const SUGGEST = ["protein", "service", "jewellery", "chat", "offer"];
+type Tab = "all" | "top" | Stage | "category";
+const TABS: [Tab, string][] = [["all", "All statics"], ["top", "Top winners"], ["tofu", "TOFU · Stop the scroll"], ["mofu", "MOFU · Build belief"], ["bofu", "BOFU · Close the sale"], ["festive", "Festive & seasonal"], ["category", "By category"]];
+const FEATURED = ["before-after", "us-vs-them", "screenshot", "review", "handwritten", "lofi", "offer", "gift", "stat", "callouts", "headline", "festive"];
+const HINTS = ["before after", "us vs them", "chat screenshot", "free gift", "handwritten note", "price per day", "diwali offer", "customer review", "ugly static"];
+const CATS = [...new Set(ORDER.filter((i) => i.cat).map((i) => i.cat))];
+const inTab = (it: StaticAd, t: Tab) => t === "all" ? true : t === "top" ? isWinner(it) : t === "category" ? !!it.cat : it.stage === t;
 
 export default function Gallery() {
-  const [stage, setStage] = useState<Stage | "all">("all");
-  const [group, setGroup] = useState<Group | "all">("all");
-  const [lang, setLang] = useState<Lang>("en");
+  const [tab, setTab] = useState<Tab>("all");
+  const [lay, setLay] = useState("");
+  const [cat, setCat] = useState("");
   const [q, setQ] = useState("");
-  const [dense, setDense] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
+  const mainRef = useRef<HTMLElement>(null);
+  const qRef = useRef<HTMLInputElement>(null);
 
-  const match = useCallback((t: Template, s: Stage | "all" = stage, g: Group | "all" = group) =>
-    (s === "all" || t.stage === s) && (g === "all" || t.group === g) &&
-    (!q.trim() || (t.name + " " + t.why + " " + GROUPS[t.group] + " " + (KIND[DEMO_WORDS[t.id]?.[0] ?? "skin"] || "")).toLowerCase().includes(q.trim().toLowerCase())), [stage, group, q]);
-  const list = useMemo(() => STAGES.flatMap((s) => templates.filter((t) => t.stage === s.id && match(t))), [match]);
-  const nStage = (s: Stage | "all") => templates.filter((t) => match(t, s, group)).length;
-  const nGroup = (g: Group | "all") => templates.filter((t) => match(t, stage, g)).length;
-
-  // Cards fill their columns exactly at any width
-  const gridRef = useRef<HTMLDivElement>(null);
-  const [cardW, setCardW] = useState(240);
+  // Deep links: /templates?q=before+after, ?tab=bofu, ?s=w19
   useEffect(() => {
-    const el = gridRef.current; if (!el) return;
-    const fit = () => {
-      const W = el.clientWidth, small = W < 560;
-      const min = small ? 150 : dense ? 170 : 230, gap = small ? 12 : 18;
-      const cols = Math.max(small ? 2 : 1, Math.floor((W + gap) / (min + gap)));
-      setCardW(Math.floor((W - gap * (cols - 1)) / cols));
-    };
-    fit(); const ro = new ResizeObserver(fit); ro.observe(el); return () => ro.disconnect();
-  }, [dense]);
+    const p = new URLSearchParams(location.search);
+    const t = p.get("tab") as Tab | null; if (t && TABS.some(([x]) => x === t)) setTab(t);
+    if (p.get("q")) setQ(p.get("q")!.slice(0, 80));
+    if (p.get("s") && statics.some((i) => i.id === p.get("s"))) setOpen(p.get("s"));
+  }, []);
+  useEffect(() => {
+    const p = new URLSearchParams(); if (q.trim()) p.set("q", q.trim()); if (tab !== "all") p.set("tab", tab); if (open) p.set("s", open);
+    history.replaceState(null, "", location.pathname + (p.size ? "?" + p : ""));
+  }, [q, tab, open]);
+  // "/" jumps to search
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => { if (e.key === "/" && document.activeElement?.tagName !== "INPUT") { e.preventDefault(); qRef.current?.focus(); } };
+    addEventListener("keydown", k); return () => removeEventListener("keydown", k);
+  }, []);
+  // The search box shows a new example every few seconds while it's empty
+  const [hint, setHint] = useState(0);
+  useEffect(() => { const t = setInterval(() => setHint((h) => (h + 1) % HINTS.length), 2600); return () => clearInterval(t); }, []);
 
-  const tower = useMemo(() => TOWER.map((col) => col.map((id) => templateById(id)).filter(Boolean) as Template[]), []);
-  const clear = () => { setStage("all"); setGroup("all"); setQ(""); };
-  const filtered = stage !== "all" || group !== "all" || !!q.trim();
+  const jump = () => requestAnimationFrame(() => mainRef.current?.scrollIntoView({ behavior: "smooth" }));
+  const go = (o: { tab?: Tab; lay?: string; cat?: string; q?: string }) => {
+    setTab(o.tab ?? "all"); setLay(o.lay ?? ""); setCat(o.cat ?? ""); setQ(o.q ?? ""); setOpen(null); jump();
+  };
+
+  const res = useMemo(() => (q.trim() ? search(q) : null), [q]);
+  const base = useMemo(() => ORDER.filter((i) => inTab(i, tab) && (!cat || i.cat === cat)), [tab, cat]);
+  const layCounts = useMemo(() => Object.keys(LIB.fam).map((f) => [f, base.filter((i) => i.fam.includes(f)).length] as const).filter(([, n]) => n).sort((a, b) => b[1] - a[1]), [base]);
+  const list = useMemo(() => base.filter((i) => !lay || i.fam.includes(lay)), [base, lay]);
+  const best = res ? res.best.filter((i) => inTab(i, tab) && (!lay || i.fam.includes(lay)) && (!cat || i.cat === cat)) : [];
+  const similar = res ? res.similar.filter((i) => inTab(i, tab)).slice(0, 20) : [];
+  const home = !res && tab === "all" && !lay && !cat;
+  const current = [...best, ...similar].length ? [...best, ...similar] : list;
+  const tower = useMemo(() => { const w = ORDER.filter(isWinner); return [w.slice(0, 10), w.slice(10, 20)]; }, []);
 
   return (
-    <div className="tg">
+    <div className="tl">
       <SiteNav active="templates" />
 
-      <div className="tg-back"><BackButton /></div>
-      <section className="tg-hero">
-        <div className="tg-hero-copy">
-          <p className="tg-hand">the swipe file, ready to use</p>
-          <h1>{templates.length} ad formats that <em>already sell.</em></h1>
-          <p>UPI screens, WhatsApp chats, cricket scorecards, wedding-card invites, nutrition labels. Formats for every kind of Indian brand, from protein and ghee to jewellery and coaching plans, drawn in code so your words and prices are always right.</p>
-          <div className="tg-search">
-            <span aria-hidden="true">🔍</span>
-            <label className="sr" htmlFor="tg-q">Search formats</label>
-            <input id="tg-q" type="search" placeholder="Search formats: chat, receipt, review…" value={q} onChange={(e) => setQ(e.target.value)} />
-          </div>
-          <div className="tg-try">Try: {SUGGEST.map((s) => <button key={s} onClick={() => { setQ(s); document.getElementById("browse")?.scrollIntoView({ behavior: "smooth" }); }}>{s}</button>)}</div>
+      <section className="tl-wrap tl-hero">
+        <div>
+          <p className="tl-hand">the swipe file, real winning ads</p>
+          <h1>{statics.length} real statics. <em>Find yours in seconds.</em></h1>
+          <p className="tl-sub">Describe the ad you're picturing, like “before after” or “chat screenshot”. Search finds it even when you don't know what it's called.</p>
+          <form className="tl-search" role="search" onSubmit={(e) => { e.preventDefault(); jump(); }}>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+            <label className="sr" htmlFor="tl-q">Search statics</label>
+            <input id="tl-q" ref={qRef} type="search" autoComplete="off" placeholder={`Try “${HINTS[hint]}”`} value={q} onChange={(e) => { setQ(e.target.value); setOpen(null); }} />
+            {q && <button type="button" className="x" aria-label="Clear search" onClick={() => setQ("")}>✕</button>}
+            <button className="go" type="submit">Search</button>
+          </form>
         </div>
-        <div className="tg-tower" aria-hidden="true">
+        <div className="tl-tower" aria-hidden="true">
           {tower.map((col, c) => (
-            <div key={c} className={"tg-col c" + c}><div className="tg-col-in">
-              {[...col, ...col].map((t, i) => <div key={t.id + i} className="tg-tcard"><AdFrame html={renderAd(t, demoData(t, "en"), "4:5")} w={1080} h={1350} width={180} /></div>)}
+            <div key={c} className={"tl-col c" + c}><div className="tl-col-in">
+              {[...col, ...col].map((it, i) => <img key={it.id + i} src={thumbSrc(it.id)} width={it.w} height={it.h} alt="" />)}
             </div></div>
           ))}
         </div>
       </section>
 
-      <div className="tg-body" id="browse">
-        <aside className="tg-side" aria-label="Filters">
-          <div className="tg-sb">
-            <h3>Funnel stage</h3>
-            <button className={"tg-st all" + (stage === "all" ? " on" : "")} onClick={() => setStage("all")}><b>All stages</b><span className="tg-n">{nStage("all")}</span></button>
-            {STAGES.map((s) => (
-              <button key={s.id} className={"tg-st" + (stage === s.id ? " on" : "")} style={{ ["--sc" as string]: LOOK[s.id].color, ["--st" as string]: LOOK[s.id].tint }} onClick={() => setStage(stage === s.id ? "all" : s.id)}>
-                <span className="tg-st-e" aria-hidden="true">{LOOK[s.id].emoji}</span>
-                <span className="tg-st-t"><b>{s.id.toUpperCase()} · {LOOK[s.id].short}</b><small>{LOOK[s.id].line}</small></span>
-                <span className="tg-n">{nStage(s.id)}</span>
+      <div className="tl-bar">
+        <div className="tl-wrap">
+          <div className="tl-tabs" role="tablist" aria-label="Collections">
+            {TABS.map(([t, l]) => (
+              <button key={t} role="tab" aria-selected={tab === t} className={"tl-tab" + (tab === t ? " on" : "")} onClick={() => go({ tab: t, q })}>
+                {t in STAGE && <i style={{ ["--c" as string]: STAGE[t as Stage].c }} />}{l}<small>{t === "category" ? CATS.length : statics.filter((i) => inTab(i, t)).length}</small>
               </button>
             ))}
           </div>
-          <div className="tg-sb">
-            <h3>Format type</h3>
-            <button className={"tg-ty" + (group === "all" ? " on" : "")} onClick={() => setGroup("all")}>All types<span className="tg-n">{nGroup("all")}</span></button>
-            {(Object.keys(GROUPS) as Group[]).map((g) => <button key={g} className={"tg-ty" + (group === g ? " on" : "")} onClick={() => setGroup(group === g ? "all" : g)}>{GROUPS[g]}<span className="tg-n">{nGroup(g)}</span></button>)}
+          <div className="tl-lay" aria-label="Layouts">
+            <button className={"tl-chip" + (!lay ? " on" : "")} onClick={() => setLay("")}>All layouts</button>
+            {layCounts.map(([f, n]) => <button key={f} className={"tl-chip" + (lay === f ? " on" : "")} onClick={() => { setLay(lay === f ? "" : f); jump(); }}>{famLabel(f)}<small>{n}</small></button>)}
           </div>
-          <div className="tg-sb">
-            <h3>Example words</h3>
-            <div className="tg-seg"><button className={lang === "en" ? "on" : ""} onClick={() => setLang("en")}>English</button><button className={lang === "hl" ? "on" : ""} onClick={() => setLang("hl")}>Hinglish</button></div>
-          </div>
-          <div className="tg-tip"><p className="tg-hand">new to this?</p><p>Run all three stages together: TOFU finds new people, MOFU convinces them, BOFU closes the sale. Start with 2 or 3 from each.</p></div>
-        </aside>
-
-        <main className="tg-main">
-          <div className="tg-mfilters">
-            <div className="tg-mchips">
-              <button className={stage === "all" ? "on" : ""} onClick={() => setStage("all")}>All</button>
-              {STAGES.map((s) => <button key={s.id} className={stage === s.id ? "on" : ""} onClick={() => setStage(s.id)}>{LOOK[s.id].emoji} {s.id.toUpperCase()}</button>)}
-            </div>
-            <select aria-label="Format type" value={group} onChange={(e) => setGroup(e.target.value as Group | "all")}>
-              <option value="all">All types</option>
-              {(Object.keys(GROUPS) as Group[]).map((g) => <option key={g} value={g}>{GROUPS[g]}</option>)}
-            </select>
-          </div>
-          <div className="tg-tool">
-            <b>{list.length} {list.length === 1 ? "format" : "formats"}</b>
-            {filtered && <button className="tg-clear" onClick={clear}>Clear filters ✕</button>}
-            <div className="tg-seg sm" role="group" aria-label="Card size"><button className={!dense ? "on" : ""} onClick={() => setDense(false)}>Big</button><button className={dense ? "on" : ""} onClick={() => setDense(true)}>Small</button></div>
-          </div>
-          <div className="tg-grid" ref={gridRef} style={{ gridTemplateColumns: `repeat(auto-fill,${cardW}px)` }}>
-            {list.map((t, i) => (
-              <article key={t.id} className="tg-card" style={{ animationDelay: `${Math.min(i, 10) * 35}ms` }}>
-                <button className="tg-prev" onClick={() => setOpen(t.id)} aria-label={`Preview ${t.name}`}>
-                  <AdFrame html={renderAd(t, demoData(t, lang), "4:5")} w={1080} h={1350} width={cardW} />
-                  <span className="tg-tag" style={{ background: LOOK[t.stage].color }}>{t.stage.toUpperCase()}</span>
-                  <span className="tg-over"><span className="tg-why">{t.why}</span><span className="tg-look">Preview all sizes</span></span>
-                </button>
-                <div className="tg-name">
-                  <span><b>{t.name}</b><small>{GROUPS[t.group]}</small></span>
-                  <Link href={`/make?t=${t.id}`} className="tg-use">Use this</Link>
-                </div>
-              </article>
-            ))}
-          </div>
-          {!list.length && <div className="tg-empty"><p>No formats match “{q}”.</p><button onClick={clear}>Clear filters</button></div>}
-        </main>
+        </div>
       </div>
 
-      <section className="tg-end">
+      <main className="tl-wrap tl-main" ref={mainRef}>
+        {res ? (
+          best.length ? (
+            <>
+              <div className="tl-rh"><h2>{best.length} {best.length === 1 ? "static looks" : "statics look"} like “{q.trim()}”</h2><button className="tl-clear" onClick={() => setQ("")}>Clear search ✕</button></div>
+              {!!res.fams.length && <div className="tl-means">Showing layouts like {res.fams.map((f) => <span key={f}>{famLabel(f)}</span>)}</div>}
+              <Grid items={best} onOpen={setOpen} />
+              {!!similar.length && <div className="tl-sim"><h3>Similar layouts</h3><p>Not an exact match, but built the same way.</p><Grid items={similar} onOpen={setOpen} /></div>}
+            </>
+          ) : (
+            <div className="tl-empty">
+              <h2>Nothing looks like “{q.trim()}” yet</h2>
+              <p>Try describing what's in the ad: a chat, a price, two pictures side by side.</p>
+              <div className="tl-try">{HINTS.slice(0, 7).map((h) => <button key={h} onClick={() => setQ(h)}>{h}</button>)}</div>
+            </div>
+          )
+        ) : home ? (
+          <>
+            <Shelf title="★ Top winners" sub="The statics that ran the longest. Start here." items={statics.filter(isWinner)} more={() => go({ tab: "top" })} onOpen={setOpen} />
+            <section className="tl-shelf">
+              <div className="tl-sh"><div><h2>Browse by layout</h2><p>Don't know the name? Pick what the ad looks like.</p></div></div>
+              <div className="tl-tiles">{FEATURED.map((f) => { const its = ORDER.filter((i) => i.fam.includes(f)).sort((a, b) => Number(b.fam[0] === f) - Number(a.fam[0] === f)); return <Tile key={f} label={famLabel(f)} items={its} onClick={() => go({ lay: f })} />; })}</div>
+            </section>
+            {(["tofu", "mofu", "bofu", "festive"] as Stage[]).map((s) => <Shelf key={s} title={`${STAGE[s].label} · ${STAGE[s].short}`} sub={STAGE[s].line} items={ORDER.filter((i) => i.stage === s)} more={() => go({ tab: s })} onOpen={setOpen} />)}
+            <section className="tl-shelf">
+              <div className="tl-sh"><div><h2>By category</h2><p>See what works for brands like yours.</p></div></div>
+              <div className="tl-tiles">{CATS.map((c) => <Tile key={c} label={c} items={ORDER.filter((i) => i.cat === c)} onClick={() => go({ tab: "category", cat: c })} />)}</div>
+            </section>
+          </>
+        ) : tab === "category" && !cat ? (
+          <>
+            <div className="tl-sh"><div><h2>Pick your category</h2><p>A proven static for each category, from banking to pet food.</p></div></div>
+            <div className="tl-tiles">{CATS.map((c) => <Tile key={c} label={c} items={ORDER.filter((i) => i.cat === c)} onClick={() => go({ tab: "category", cat: c })} />)}</div>
+          </>
+        ) : (
+          <>
+            <div className="tl-rh">
+              <h2>{cat || (lay ? famLabel(lay) : TABS.find(([t]) => t === tab)![1])} <span className="tl-n">· {list.length}</span></h2>
+              <button className="tl-clear" onClick={() => go({})}>Show everything ✕</button>
+            </div>
+            {tab in STAGE && !lay && <p className="tl-line">{STAGE[tab as Stage].line}</p>}
+            <Grid items={list} onOpen={setOpen} />
+          </>
+        )}
+      </main>
+
+      <section className="tl-end">
         <h2>Found one you like?</h2>
-        <p>Paste your product link. It fills in with your photo, price and brand colours in seconds.</p>
-        <Link className="tg-btn" href="/make">Make my first ad →</Link>
-        <small>Example brands are made up. Your ads use your own product, words and brand.</small>
+        <p>Open it and tap “Make my version”. Burrow copies the layout with your product, price and brand colours.</p>
+        <Link className="tl-btn sm" href="/make">Make my first ad →</Link>
+        <small>Examples are real ads from other brands, shown for their layout. Your ad uses your own product, words and brand.</small>
       </section>
       <SiteFooter />
 
-      {open && <Preview id={open} lang={lang} list={list} onClose={() => setOpen(null)} onGo={setOpen} />}
+      {open && <Preview id={open} list={current} onClose={() => setOpen(null)} onGo={setOpen} onLay={(f) => go({ lay: f })} onCat={(c) => go({ tab: "category", cat: c })} />}
     </div>
   );
 }
 
-function Preview({ id, lang, list, onClose, onGo }: { id: string; lang: Lang; list: Template[]; onClose: () => void; onGo: (id: string) => void }) {
-  const t = templateById(id)!;
-  const [size, setSize] = useState<Size>("4:5");
+function Card({ it, onOpen }: { it: StaticAd; onOpen: (id: string) => void }) {
+  const st = STAGE[it.stage];
+  return (
+    <button className="tl-card" onClick={() => onOpen(it.id)} aria-label={`Preview ${it.name}`}>
+      <span className="tl-img" style={{ ["--c" as string]: st.c }}>
+        <img loading="lazy" src={thumbSrc(it.id)} width={it.w} height={it.h} alt="" />
+        <span className="tl-pill">{st.label}</span>
+        {isWinner(it) && <span className="tl-win">★ Winner</span>}
+        <span className="tl-over">{it.why}<b>Make my version →</b></span>
+      </span>
+      <span className="tl-cap"><b>{it.name}</b><small>{famLabel(it.fam[0])}{it.cat ? " · " + it.cat : ""}</small></span>
+    </button>
+  );
+}
+function Grid({ items, onOpen }: { items: StaticAd[]; onOpen: (id: string) => void }) {
+  return <div className="tl-grid">{items.map((it) => <Card key={it.id} it={it} onOpen={onOpen} />)}</div>;
+}
+function Shelf({ title, sub, items, more, onOpen }: { title: string; sub: string; items: StaticAd[]; more: () => void; onOpen: (id: string) => void }) {
+  const row = useRef<HTMLDivElement>(null);
+  const move = (d: number) => row.current?.scrollBy({ left: d * row.current.clientWidth * 0.8, behavior: "smooth" });
+  return (
+    <section className="tl-shelf">
+      <div className="tl-sh">
+        <div><h2>{title}</h2><p>{sub}</p></div>
+        <div className="tl-sh-r">
+          <button className="tl-arr" onClick={() => move(-1)} aria-label="Scroll left">←</button>
+          <button className="tl-arr" onClick={() => move(1)} aria-label="Scroll right">→</button>
+          <button className="tl-more" onClick={more}>See all {items.length} →</button>
+        </div>
+      </div>
+      <div className="tl-row" ref={row}>{items.slice(0, 16).map((it) => <Card key={it.id} it={it} onOpen={onOpen} />)}</div>
+    </section>
+  );
+}
+function Tile({ label, items, onClick }: { label: string; items: StaticAd[]; onClick: () => void }) {
+  if (!items.length) return null;
+  return (
+    <button className="tl-tile" onClick={onClick}>
+      <span className="tl-col3">{items.slice(0, 3).map((i) => <img key={i.id} src={thumbSrc(i.id)} alt="" />)}</span>
+      <b>{label}</b><small>{items.length} {items.length === 1 ? "static" : "statics"}</small>
+    </button>
+  );
+}
+
+function Preview({ id, list, onClose, onGo, onLay, onCat }: { id: string; list: StaticAd[]; onClose: () => void; onGo: (id: string) => void; onLay: (f: string) => void; onCat: (c: string) => void }) {
+  const it = statics.find((x) => x.id === id)!;
+  const st = STAGE[it.stage];
+  const like = useMemo(() => similarTo(it, 8), [it]);
   const idx = list.findIndex((x) => x.id === id);
-  const prev = list[(idx - 1 + list.length) % list.length], next = list[(idx + 1) % list.length];
+  const prev = idx >= 0 ? list[(idx - 1 + list.length) % list.length] : null, next = idx >= 0 ? list[(idx + 1) % list.length] : null;
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); if (e.key === "ArrowRight" && next) onGo(next.id); if (e.key === "ArrowLeft" && prev) onGo(prev.id); };
     addEventListener("keydown", k); document.documentElement.style.overflow = "hidden";
     return () => { removeEventListener("keydown", k); document.documentElement.style.overflow = ""; };
   }, [onClose, onGo, next, prev]);
-  const [w, h] = DIMS[size];
-  const maxH = Math.min(innerHeight * 0.62, 600);
-  const width = Math.max(160, Math.min(Math.round((maxH * w) / h), innerWidth - 80, 440));
-  const look = LOOK[t.stage];
   return (
-    <div className="tg-modal" role="dialog" aria-modal="true" aria-label={t.name} onClick={onClose}>
-      <div className="tg-dlg" onClick={(e) => e.stopPropagation()}>
-        <button className="tg-x" onClick={onClose} aria-label="Close">✕</button>
-        <div className="tg-dlg-prev" style={{ background: look.tint }}>
-          <AdFrame html={renderAd(t, demoData(t, lang), size)} w={w} h={h} width={width} />
-          <div className="tg-seg">{(["1:1", "4:5", "9:16"] as Size[]).map((s) => <button key={s} className={size === s ? "on" : ""} onClick={() => setSize(s)}>{s}</button>)}</div>
-        </div>
-        <div className="tg-dlg-info">
-          <span className="tg-tag static" style={{ background: look.color }}>{t.stage.toUpperCase()} · {look.short}</span>
-          <h2>{t.name}</h2>
-          <p className="tg-dlg-g">{GROUPS[t.group]}</p>
+    <div className="tl-modal" role="dialog" aria-modal="true" aria-label={it.name} onClick={onClose}>
+      <div className="tl-dlg" onClick={(e) => e.stopPropagation()}>
+        <button className="tl-x" onClick={onClose} aria-label="Close">✕</button>
+        <div className="tl-dprev"><img key={it.id} src={fullSrc(it.id)} width={it.w} height={it.h} alt={it.name} /></div>
+        <div className="tl-dinfo">
+          <div className="tl-tags"><span className="tl-pill" style={{ ["--c" as string]: st.c }}>{st.label} · {st.short}</span>{isWinner(it) && <span className="tl-win">★ Top winner</span>}</div>
+          <h2>{it.name}</h2>
           <h3>Why it works</h3>
-          <p>{t.why}</p>
-          <h3>Best for</h3>
-          <p>{STAGES.find((s) => s.id === t.stage)?.tip}</p>
-          <Link className="tg-btn" href={`/make?t=${t.id}`}>Make this with my product →</Link>
-          <p className="tg-fine">Opens in burrow with your product, price and brand colours.</p>
-          {list.length > 1 && <div className="tg-nav2"><button onClick={() => onGo(prev.id)}>← {prev.name}</button><button onClick={() => onGo(next.id)}>{next.name} →</button></div>}
+          <p>{it.why}</p>
+          <h3>Layout</h3>
+          <div className="tl-chips">
+            {it.fam.map((f) => <button key={f} className="tl-chip" onClick={() => onLay(f)}>{famLabel(f)}</button>)}
+            {it.cat && <button className="tl-chip" onClick={() => onCat(it.cat)}>{it.cat}</button>}
+          </div>
+          <Link className="tl-btn" href={`/make?ref=${it.id}`}>Make my version →</Link>
+          <p className="tl-fine">Opens the maker with this layout. Your product, words and brand go in; theirs stay out.</p>
+          {!!like.length && <><h3>More like this</h3><div className="tl-like">{like.map((x) => <button key={x.id} onClick={() => onGo(x.id)} aria-label={x.name}><img src={thumbSrc(x.id)} alt="" /></button>)}</div></>}
+          {prev && next && list.length > 1 && <div className="tl-nav2"><button onClick={() => onGo(prev.id)}>← {prev.name}</button><button onClick={() => onGo(next.id)}>{next.name} →</button></div>}
         </div>
       </div>
     </div>
