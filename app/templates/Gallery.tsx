@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { SiteFooter, SiteNav } from "@/components/site/SiteChrome";
-import { LIB, ORDER, famLabel, fullSrc, isWinner, search, similarTo, statics, thumbSrc, type Stage, type StaticAd } from "@/lib/statics/search";
+import { ORDER, famLabel, fullSrc, isWinner, search, similarTo, statics, thumbSrc, type Stage, type StaticAd } from "@/lib/statics/search";
 
 const STAGE: Record<Stage, { label: string; short: string; line: string; c: string }> = {
   tofu: { label: "TOFU", short: "Stop the scroll", line: "For strangers. Hooks that name the pain or the person.", c: "#FF5A1F" },
@@ -15,7 +15,6 @@ const STAGE: Record<Stage, { label: string; short: string; line: string; c: stri
 };
 type Tab = "all" | "top" | Stage | "category";
 const TABS: [Tab, string][] = [["all", "All statics"], ["top", "Top winners"], ["tofu", "TOFU · Stop the scroll"], ["mofu", "MOFU · Build belief"], ["bofu", "BOFU · Close the sale"], ["festive", "Festive & seasonal"], ["category", "By category"]];
-const FEATURED = ["before-after", "us-vs-them", "screenshot", "review", "handwritten", "lofi", "offer", "gift", "stat", "callouts", "headline", "festive"];
 const HINTS = ["before after", "us vs them", "chat screenshot", "free gift", "handwritten note", "price per day", "diwali offer", "customer review", "ugly static"];
 const CATS = [...new Set(ORDER.filter((i) => i.cat).map((i) => i.cat))];
 const inTab = (it: StaticAd, t: Tab) => t === "all" ? true : t === "top" ? isWinner(it) : t === "category" ? !!it.cat : it.stage === t;
@@ -56,25 +55,25 @@ export default function Gallery() {
 
   const res = useMemo(() => (q.trim() ? search(q) : null), [q]);
   const base = useMemo(() => ORDER.filter((i) => inTab(i, tab) && (!cat || i.cat === cat)), [tab, cat]);
-  const layCounts = useMemo(() => Object.keys(LIB.fam).map((f) => [f, base.filter((i) => i.fam.includes(f)).length] as const).filter(([, n]) => n).sort((a, b) => b[1] - a[1]), [base]);
   const list = useMemo(() => base.filter((i) => !lay || i.fam.includes(lay)), [base, lay]);
   const best = res ? res.best.filter((i) => inTab(i, tab) && (!lay || i.fam.includes(lay)) && (!cat || i.cat === cat)) : [];
   const similar = res ? res.similar.filter((i) => inTab(i, tab)).slice(0, 20) : [];
   const home = !res && tab === "all" && !lay && !cat;
   const current = [...best, ...similar].length ? [...best, ...similar] : list;
 
-  // the deck in the hero: a few winners that shuffle by themselves
-  const deck = useMemo(() => ORDER.filter(isWinner).slice(0, 5), []);
-  const [top, setTop] = useState(0);
-  const [hold, setHold] = useState(false);
-  useEffect(() => { if (hold) return; const t = setInterval(() => setTop((x) => (x + 1) % deck.length), 2800); return () => clearInterval(t); }, [hold, deck.length]);
-  // the wall shows a page at a time
+  // the film strip under the hero: winners rolling past like frames of a reel
+  const reel = useMemo(() => ORDER.filter(isWinner).slice(0, 14), []);
+  // a section view shows a page at a time
   const PAGE = 40;
   const [shown, setShown] = useState(PAGE);
   useEffect(() => setShown(PAGE), [tab, lay, cat, q]);
-  const wall = useMemo(() => [...ORDER].sort((a, b) => Number(isWinner(b)) - Number(isWinner(a))), []);
-  const scroller = useRef<HTMLDivElement>(null);
-  const slide = (d: number) => scroller.current?.scrollBy({ left: d * scroller.current.clientWidth * 0.8, behavior: "smooth" });
+  // cards slide in as each section scrolls into view
+  useEffect(() => {
+    const els = document.querySelectorAll(".tl-rv:not(.in)");
+    if (!("IntersectionObserver" in window)) { els.forEach((e) => e.classList.add("in")); return; }
+    const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }), { threshold: 0.12 });
+    els.forEach((e) => io.observe(e)); return () => io.disconnect();
+  });
 
   return (
     <div className="tl">
@@ -82,30 +81,26 @@ export default function Gallery() {
 
       <section className="tl-hero">
         <div className="tl-wrap tl-hero-in">
-          <div className="tl-hero-l">
-            <p className="tl-hand">the swipe file · real winning ads</p>
-            <h1>{statics.length} winning statics. <em>Pick one. Make it yours.</em></h1>
-            <p className="tl-sub">Search by what the ad looks like. Burrow finds it even when you don't know what it's called.</p>
-            <form className="tl-search" role="search" onSubmit={(e) => { e.preventDefault(); jump(); }}>
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
-              <label className="sr" htmlFor="tl-q">Search statics</label>
-              <input id="tl-q" ref={qRef} type="search" autoComplete="off" placeholder={`Try “${HINTS[hint]}”`} value={q} onChange={(e) => { setQ(e.target.value); setOpen(null); }} />
-              {q && <button type="button" className="x" aria-label="Clear search" onClick={() => setQ("")}>✕</button>}
-              <button className="go" type="submit">Search</button>
-            </form>
-            <div className="tl-try"><span>Try</span>{HINTS.slice(0, 5).map((h) => <button key={h} type="button" onClick={() => { setQ(h); setOpen(null); jump(); }}>{h}</button>)}</div>
-          </div>
-          <div className="tl-deck" onMouseEnter={() => setHold(true)} onMouseLeave={() => setHold(false)}>
-            {deck.map((it, i) => {
-              const pos = (i - top + deck.length) % deck.length;
-              return (
-                <button key={it.id} type="button" className="tl-dk" style={{ ["--p" as string]: pos, zIndex: deck.length - pos }} onClick={() => (pos ? setTop(i) : setOpen(it.id))} aria-label={pos ? `Show ${it.name}` : `Preview ${it.name}`} tabIndex={pos ? -1 : 0}>
-                  <img src={thumbSrc(it.id)} width={it.w} height={it.h} alt="" />
-                  {!pos && <span className="tl-dk-cap"><b>{it.name}</b><small>{famLabel(it.fam[0])}</small></span>}
-                </button>
-              );
-            })}
-            <span className="tl-sticker" aria-hidden="true">★ ran the<br />longest</span>
+          <p className="tl-hand">the swipe file · real winning ads</p>
+          <h1>{statics.length} winning statics. <em>Pick one. Make it yours.</em></h1>
+          <p className="tl-sub">Search by what the ad looks like. Burrow finds it even when you don't know what it's called.</p>
+          <form className="tl-search" role="search" onSubmit={(e) => { e.preventDefault(); jump(); }}>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+            <label className="sr" htmlFor="tl-q">Search statics</label>
+            <input id="tl-q" ref={qRef} type="search" autoComplete="off" placeholder={`Try “${HINTS[hint]}”`} value={q} onChange={(e) => { setQ(e.target.value); setOpen(null); }} />
+            {q && <button type="button" className="x" aria-label="Clear search" onClick={() => setQ("")}>✕</button>}
+            <button className="go" type="submit">Search</button>
+          </form>
+          <div className="tl-try"><span>Try</span>{HINTS.slice(0, 5).map((h) => <button key={h} type="button" onClick={() => { setQ(h); setOpen(null); jump(); }}>{h}</button>)}</div>
+        </div>
+        <div className="tl-reel" aria-label="Top winners">
+          <div className="tl-reel-in">
+            {[...reel, ...reel].map((it, i) => (
+              <button key={it.id + i} type="button" className="tl-frame" onClick={() => setOpen(it.id)} tabIndex={i < reel.length ? 0 : -1} aria-hidden={i >= reel.length} aria-label={`Preview ${it.name}`}>
+                <img src={thumbSrc(it.id)} width={it.w} height={it.h} alt="" />
+                <span>{String((i % reel.length) + 1).padStart(2, "0")}</span>
+              </button>
+            ))}
           </div>
         </div>
       </section>
@@ -118,10 +113,6 @@ export default function Gallery() {
                 {t in STAGE && <i style={{ ["--c" as string]: STAGE[t as Stage].c }} />}{l}<small>{t === "category" ? CATS.length : statics.filter((i) => inTab(i, t)).length}</small>
               </button>
             ))}
-          </div>
-          <div className="tl-lay" aria-label="Layouts">
-            <button className={"tl-chip" + (!lay ? " on" : "")} onClick={() => setLay("")}>All layouts</button>
-            {layCounts.map(([f, n]) => <button key={f} className={"tl-chip" + (lay === f ? " on" : "")} onClick={() => { setLay(lay === f ? "" : f); jump(); }}>{famLabel(f)}<small>{n}</small></button>)}
           </div>
         </div>
       </div>
@@ -144,19 +135,17 @@ export default function Gallery() {
           )
         ) : home ? (
           <>
-            <section className="tl-looks">
-              <div className="tl-sh"><div><h2>Pick a look</h2><p>Don't know the name? Pick what the ad looks like.</p></div>
-                <div className="tl-sh-r"><button className="tl-arr" onClick={() => slide(-1)} aria-label="Scroll left">←</button><button className="tl-arr" onClick={() => slide(1)} aria-label="Scroll right">→</button></div></div>
-              <div className="tl-strip" ref={scroller}>{FEATURED.map((f) => { const its = ORDER.filter((i) => i.fam.includes(f)).sort((a, b) => Number(b.fam[0] === f) - Number(a.fam[0] === f)); return <Fan key={f} label={famLabel(f)} items={its} onClick={() => go({ lay: f })} />; })}</div>
+            <Sec n={1} title="★ Top winners" sub="The statics that ran the longest. Start here." items={statics.filter(isWinner)} more={() => go({ tab: "top" })} onOpen={setOpen} />
+            {(["tofu", "mofu", "bofu", "festive"] as Stage[]).map((st, k) => <Sec key={st} n={k + 2} c={STAGE[st].c} title={`${STAGE[st].label} · ${STAGE[st].short}`} sub={STAGE[st].line} items={ORDER.filter((i) => i.stage === st)} more={() => go({ tab: st })} onOpen={setOpen} />)}
+            <section className="tl-sec">
+              <div className="tl-sh"><div><span className="tl-no">06</span><h2>By category</h2><p>See what works for brands like yours.</p></div></div>
+              <div className="tl-fans tl-rv">{CATS.map((c, k) => <Fan key={c} k={k} label={c} items={ORDER.filter((i) => i.cat === c)} onClick={() => go({ tab: "category", cat: c })} />)}</div>
             </section>
-            <div className="tl-cats"><span>Brands like yours</span>{CATS.map((c) => <button key={c} className="tl-chip" onClick={() => go({ tab: "category", cat: c })}>{c}</button>)}</div>
-            <div className="tl-rh"><h2>★ Winners first <span className="tl-n">· all {statics.length}</span></h2></div>
-            <Wall items={wall} shown={shown} more={() => setShown((n) => n + PAGE)} onOpen={setOpen} />
           </>
         ) : tab === "category" && !cat ? (
           <>
             <div className="tl-rh"><h2>Pick your category</h2></div>
-            <div className="tl-fans">{CATS.map((c) => <Fan key={c} label={c} items={ORDER.filter((i) => i.cat === c)} onClick={() => go({ tab: "category", cat: c })} />)}</div>
+            <div className="tl-fans tl-rv">{CATS.map((c, k) => <Fan key={c} k={k} label={c} items={ORDER.filter((i) => i.cat === c)} onClick={() => go({ tab: "category", cat: c })} />)}</div>
           </>
         ) : (
           <>
@@ -184,10 +173,10 @@ export default function Gallery() {
   );
 }
 
-function Card({ it, onOpen }: { it: StaticAd; onOpen: (id: string) => void }) {
+function Card({ it, k = 0, onOpen }: { it: StaticAd; k?: number; onOpen: (id: string) => void }) {
   const st = STAGE[it.stage];
   return (
-    <button className="tl-card" onClick={() => onOpen(it.id)} aria-label={`Preview ${it.name}`}>
+    <button className="tl-card" style={{ ["--k" as string]: k % 12 }} onClick={() => onOpen(it.id)} aria-label={`Preview ${it.name}`}>
       <span className="tl-img" style={{ ["--c" as string]: st.c }}>
         <img loading="lazy" src={thumbSrc(it.id)} width={it.w} height={it.h} alt="" />
         <span className="tl-pill">{st.label}</span>
@@ -203,16 +192,28 @@ function Wall({ items, shown, more, onOpen }: { items: StaticAd[]; shown: number
   const left = items.length - shown;
   return (
     <>
-      <div className="tl-wall">{items.slice(0, shown).map((it) => <Card key={it.id} it={it} onOpen={onOpen} />)}</div>
+      <div className="tl-wall tl-rv">{items.slice(0, shown).map((it, k) => <Card key={it.id} it={it} k={k} onOpen={onOpen} />)}</div>
       {left > 0 && <div className="tl-moreb"><button className="tl-more" onClick={more}>Show {Math.min(left, 40)} more <small>· {left} left</small></button></div>}
     </>
   );
 }
+// one section of the landing page: a numbered header, one row of six, and a way into the full list
+function Sec({ n, c, title, sub, items, more, onOpen }: { n: number; c?: string; title: string; sub: string; items: StaticAd[]; more: () => void; onOpen: (id: string) => void }) {
+  return (
+    <section className="tl-sec" style={c ? { ["--c" as string]: c } : undefined}>
+      <div className="tl-sh">
+        <div><span className="tl-no">{String(n).padStart(2, "0")}</span><h2>{title}</h2><p>{sub}</p></div>
+        <button className="tl-more" onClick={more}>See all {items.length} →</button>
+      </div>
+      <div className="tl-six tl-rv">{items.slice(0, 6).map((it, k) => <Card key={it.id} it={it} k={k} onOpen={onOpen} />)}</div>
+    </section>
+  );
+}
 // three statics fanned out like cards in a hand; they spread on hover
-function Fan({ label, items, onClick }: { label: string; items: StaticAd[]; onClick: () => void }) {
+function Fan({ label, items, onClick, k = 0 }: { label: string; items: StaticAd[]; onClick: () => void; k?: number }) {
   if (!items.length) return null;
   return (
-    <button className="tl-fan" onClick={onClick}>
+    <button className="tl-fan" style={{ ["--i" as string]: k % 12 }} onClick={onClick}>
       <span className="tl-fan-c">{items.slice(0, 3).map((i, k) => <img key={i.id} src={thumbSrc(i.id)} alt="" style={{ ["--k" as string]: k - 1 }} loading="lazy" />)}</span>
       <b>{label}</b><small>{items.length} {items.length === 1 ? "static" : "statics"}</small>
     </button>

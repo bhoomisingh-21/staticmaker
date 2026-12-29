@@ -33,38 +33,35 @@ export function initSuite(root: HTMLElement): () => void {
   if (!fl || !N) return () => off.forEach((f) => f());
   let cur = -1, playing = false, piv = 0;
 
-  // the camera: zoom the screen so the part that matters fills the frame, then ring it
+  // fit the whole screen inside the frame (never cropped), and mark the spot that matters with a pulse
   const frame = (fig: HTMLElement) => {
     const w = +fig.dataset.w!, h = +fig.dataset.h!, [a, b, c, d] = fig.dataset.f!.split(",").map(Number);
     const W = fig.clientWidth, H = fig.clientHeight; if (!W || !H) return null;
-    const bx = a * w, by = b * h, bw = (c - a) * w, bh = (d - b) * h;
-    const fit = fig.classList.contains("tall") ? W / w : Math.min(W / w, H / h);
-    // phones: zoom in closer so the words stay readable, even if the sides of the box get cut
-    const ph = W < 520, s = Math.max(fit, Math.min(W / (bw * (ph ? 0.9 : 1.2)), H / (bh * (ph ? 1.1 : 1.3)), fit * (ph ? 3.4 : 1.9)));
-    const iw = w * s, ih = h * s;
-    let tx = W / 2 - (bx + bw / 2) * s, ty = H / 2 - (by + bh / 2) * s;
-    tx = iw <= W ? (W - iw) / 2 : Math.min(0, Math.max(W - iw, tx));
-    ty = ih <= H ? (fig.classList.contains("tall") ? 0 : (H - ih) / 2) : Math.min(0, Math.max(H - ih, ty));
-    const im = fig.querySelector("img") as HTMLElement, ring = fig.querySelector(".sh-ring") as HTMLElement;
-    im.style.transform = `translate(${tx}px, ${ty}px) scale(${s})`;
-    const r = { x: bx * s + tx, y: by * s + ty, w: bw * s, h: bh * s };
-    const L = Math.max(4, r.x - 6), T = Math.max(4, r.y - 6), R = Math.min(W - 4, r.x + r.w + 6), B = Math.min(H - 4, r.y + r.h + 6);
-    ring.style.cssText = `left:${L}px;top:${T}px;width:${R - L}px;height:${B - T}px`;
+    const pad = W < 520 ? 10 : 20, s = Math.min((W - pad * 2) / w, (H - pad * 2) / h);
+    const iw = w * s, ih = h * s, x0 = (W - iw) / 2, y0 = (H - ih) / 2;
+    const im = fig.querySelector("img") as HTMLElement, hot = fig.querySelector(".sh-hot") as HTMLElement;
+    im.style.cssText = `left:${x0}px;top:${y0}px;width:${iw}px;height:${ih}px`;
+    const r = { x: x0 + ((a + c) / 2) * w * s, y: y0 + ((b + d) / 2) * h * s };
+    if (hot) hot.style.cssText = `left:${r.x}px;top:${r.y}px`;
     return r;
   };
   const point = (i: number) => {
     const v = views[i], fig = v?.querySelector<HTMLElement>(".sh"), box = $("#fm-views");
     if (!v || !fig || !box) return;
+    views.forEach((x) => x.querySelectorAll<HTMLElement>(".sh").forEach((f) => frame(f)));
     const r = frame(fig); if (!r || !cursor) return;
     const fr = fig.getBoundingClientRect(), br = box.getBoundingClientRect();
-    cursor.style.left = fr.left - br.left + Math.max(10, Math.min(fr.width - 30, r.x + r.w * 0.62)) + "px";
-    cursor.style.top = fr.top - br.top + Math.max(10, Math.min(fr.height - 30, r.y + r.h * 0.55)) + "px";
+    cursor.style.left = fr.left - br.left + r.x - 4 + "px";
+    cursor.style.top = fr.top - br.top + r.y - 2 + "px";
     cursor.classList.remove("tap"); void cursor.offsetWidth; cursor.classList.add("tap");
   };
   const show = (i: number) => {
     i = Math.max(0, Math.min(N - 1, i)); if (i === cur) return;
     const back = i < cur; cur = i;
-    views.forEach((v, k) => { v.classList.toggle("on", k === i); v.classList.toggle("past", k < i); v.setAttribute("aria-hidden", String(k !== i)); });
+    views.forEach((v, k) => { v.classList.toggle("on", k === i); v.classList.toggle("past", k < i); v.setAttribute("aria-hidden", String(k !== i));  v.style.setProperty("--o", String(k - i)); });
+    // the strip rolls on like film through a projector
+    const film = $(".fm-film"); film?.classList.remove("roll"); void film?.offsetWidth; film?.classList.add("roll");
+    const fno = $("#fm-fno"); if (fno) fno.textContent = String(i + 1).padStart(2, "0");
     fl.classList.toggle("rev", back);
     chs.forEach((b, k) => b.setAttribute("aria-current", String(k === i)));
     const sc = chs[i]; if (cap && sc) cap.innerHTML = sc.querySelector(".fm-txt")!.innerHTML;

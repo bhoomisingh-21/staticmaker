@@ -29,10 +29,10 @@ export const FILMS: Record<Tool, Film> = {
     h1: `Know which ads to kill <em>before breakfast.</em>`,
     lede: "Burrow works inside Meta Ads Manager. It only reads, and your numbers stay in your browser.",
     scenes: [
-      { t: "Open Ads Manager", p: "Burrow opens beside your ads and sorts every one of them in seconds.", dock: "am", shot: S("an-reading", 820, 620, [0.06, 0.23, 0.85, 0.82], true) },
+      { t: "Open Ads Manager", p: "Burrow opens beside your ads and sorts every one of them in seconds.", dock: "am", shot: S("an-reading", 820, 1600, [0.06, 0.09, 0.94, 0.35], true) },
       { t: "Your account at a glance", p: "ROAS, spend, orders and CPM against your own best, then a count of every tag.", dock: "am", shot: S("an-overview", 799, 1600, [0.02, 0.13, 0.98, 0.37], true) },
       { t: "Every ad gets a call", p: "Breakthrough, Winning, Watch, Too early, Reiterate or Kill, right next to the ad's name.", shot: S("an-table", 1164, 748, [0.44, 0.12, 0.87, 0.95]) },
-      { t: "Hover for the full story", p: "Hook, hold, CPM and the step where buyers drop, in one small card.", shot: S("an-hover", 1492, 860, [0.32, 0.43, 0.84, 0.96]) },
+      { t: "Hover for the full story", p: "Hook, hold, CPM and the step where buyers drop, in one small card.", shot: S("an-hover", 1492, 918, [0.32, 0.40, 0.84, 0.90]) },
       { t: "See where people drop off", p: "From reach to paid, Burrow finds the step that breaks and says what to try next.", shot: S("an-funnel", 806, 1102, [0.03, 0.0, 0.97, 0.58], true) },
       { t: "Who, where, placement, device", p: "Pick any dates and see which audience, place and placement is winning.", dock: "bd", shot: S("an-breakdown", 792, 248, [0.02, 0.04, 0.99, 0.95]) },
       { t: "Tired ad? Get new angles", p: "When the idea worked but the ad got tired, one tap opens fresh angles to test.", shot: S("an-funnel", 806, 1102, [0.04, 0.8, 0.96, 0.92], true) },
@@ -76,7 +76,7 @@ const BD = `<div class="dk-bd" aria-hidden="true"><p class="dk-bdh">Winning righ
   ["Device", "Mobile", "Keep", 52, "y"], ["Placement", "Audience Network", "Cut", 18, "r"],
 ].map(([k, v, t, w, c]) => `<div class="dk-bdr"><small>${k}</small><b>${v}</b><span class="dk-bdb"><i style="--w:${w}%" class="${c}"></i></span><em class="${c}">${t}</em></div>`).join("")}</div>`;
 
-const shot = (s: Shot, i: number, bd = false) => `<figure class="sh${s.tall ? " tall" : ""}"${bd ? ` style="aspect-ratio:${s.w}/${s.h};flex:none"` : ""} data-w="${s.w}" data-h="${s.h}" data-f="${s.f.join(",")}"><img src="${s.src}" alt="" width="${s.w}" height="${s.h}" draggable="false"${i > 1 ? ' loading="lazy"' : ""}><span class="sh-ring" aria-hidden="true"></span></figure>`;
+const shot = (s: Shot, i: number, bd = false) => `<figure class="sh${s.tall ? " tall" : ""}"${bd ? ` style="aspect-ratio:${s.w}/${s.h};flex:none"` : ""} data-w="${s.w}" data-h="${s.h}" data-f="${s.f.join(",")}"><img src="${s.src}" alt="" width="${s.w}" height="${s.h}" draggable="false"${i > 1 ? ' loading="lazy"' : ""}><span class="sh-hot" aria-hidden="true"><i></i></span></figure>`;
 
 const view = (sc: Scene, i: number) => `<div class="fv${sc.dock === "bd" ? " bd" : sc.dock ? " dock" : ""}" data-i="${i}" aria-hidden="${i ? "true" : "false"}">
   <div class="fv-bar"><i></i><i></i><i></i><span>${sc.dock === "adlib" ? "facebook.com/ads/library" : sc.dock === "am" ? "adsmanager.facebook.com" : "Burrow"}</span></div>
@@ -98,7 +98,7 @@ ${nav(tool)}
         <ol class="fm-ch" id="fm-ch">${F.scenes.map((sc, i) => `<li><button type="button" data-i="${i}" aria-current="${i === 0}"><span class="fm-num">${String(i + 1).padStart(2, "0")}</span><span class="fm-txt"><b>${sc.t}</b><small>${sc.p}</small></span></button></li>`).join("")}</ol>
       </div>
       <div class="fm-screen">
-        <div class="fm-views" id="fm-views">${F.scenes.map(view).join("")}<span class="fm-cursor" id="fm-cursor" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 2l15 9-6.5 1.5L16 20l-3 1.5-3.4-7.4L4 18z"/></svg></span></div>
+        <div class="fm-film"><span class="fm-fno" id="fm-fno" aria-hidden="true">01</span><div class="fm-views" id="fm-views">${F.scenes.map(view).join("")}<span class="fm-cursor" id="fm-cursor" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 2l15 9-6.5 1.5L16 20l-3 1.5-3.4-7.4L4 18z"/></svg></span></div></div>
         <div class="fm-cap" id="fm-cap" aria-live="polite"><b>${F.scenes[0].t}</b><span>${F.scenes[0].p}</span></div>
         <div class="fm-ctl">
           <button type="button" class="fm-play" id="fm-play" aria-label="Play">▶</button>

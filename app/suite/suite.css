@@ -45,11 +45,23 @@
 .fv-bar span { margin-left: 8px; background: #fff; border-radius: 99px; padding: 3px 12px; border: 1px solid var(--line); }
 .fv-body { position: relative; flex: 1; min-height: 0; display: flex; }
 .fv.dock .fv-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 37%); }
-.sh { position: relative; flex: 1; margin: 0; overflow: hidden; background: #fff; min-height: 0; }
+/* each screen is shown whole, as a floating card on a dotted desk, never cropped */
+.sh { position: relative; flex: 1; margin: 0; overflow: hidden; min-height: 0; perspective: 1200px; background: radial-gradient(color-mix(in srgb, var(--c) 45%, transparent) 1.1px, transparent 1.2px) 0 0/18px 18px, color-mix(in srgb, var(--c) 10%, #FBF8F3); }
+.sh img { position: absolute; max-width: none; border-radius: 12px; border: 1.5px solid rgba(23,17,13,.18); background: #fff; box-shadow: 0 18px 40px -18px rgba(23,17,13,.45), 0 2px 6px rgba(23,17,13,.08); user-select: none; -webkit-user-select: none; transform-origin: 50% 60%; }
+.fv.on .sh img { animation: shIn .9s cubic-bezier(.2,.9,.25,1.15) both, shFloat 6s 1.1s ease-in-out infinite; }
+.fv.dock.on .sh img { animation: shSlide .8s .15s cubic-bezier(.2,.9,.25,1.1) both, shFloat 6s 1.2s ease-in-out infinite; }
+@keyframes shIn { from { opacity: 0; transform: translateY(34px) rotateX(14deg) scale(.92); } 60% { opacity: 1; } }
+@keyframes shSlide { from { opacity: 0; transform: translateX(60px) rotate(2deg); } }
+@keyframes shFloat { 50% { transform: translateY(-5px) rotate(-.25deg); } }
+/* the spot that matters: a soft pulse where the cursor clicks */
+.sh-hot { position: absolute; z-index: 2; width: 0; height: 0; pointer-events: none; opacity: 0; }
+.fv.on .sh-hot { animation: hotIn .4s 1.05s ease-out forwards; }
+.sh-hot::before, .sh-hot::after { content: ""; position: absolute; left: -22px; top: -22px; width: 44px; height: 44px; border-radius: 50%; background: color-mix(in srgb, var(--orange) 30%, transparent); animation: hotPulse 1.8s ease-out infinite; }
+.sh-hot::after { animation-delay: .9s; }
+.sh-hot i { position: absolute; left: -7px; top: -7px; width: 14px; height: 14px; border-radius: 50%; background: var(--orange); border: 2.5px solid #fff; box-shadow: 0 2px 6px rgba(23,17,13,.35); }
+@keyframes hotIn { to { opacity: 1; } }
+@keyframes hotPulse { from { transform: scale(.3); opacity: .9; } to { transform: scale(1.9); opacity: 0; } }
 .fv.dock .sh { border-left: 2px solid var(--ink); box-shadow: -10px 0 24px rgba(23,17,13,.12); }
-.sh img { position: absolute; left: 0; top: 0; max-width: none; transform-origin: 0 0; transition: transform 1s cubic-bezier(.2,.8,.2,1); user-select: none; -webkit-user-select: none; }
-.sh-ring { position: absolute; border: 3px solid var(--orange); border-radius: 14px; box-shadow: 0 0 0 2000px rgba(23,17,13,.07), 0 0 0 6px color-mix(in srgb, var(--orange) 18%, transparent); pointer-events: none; transition: all 1s cubic-bezier(.2,.8,.2,1); animation: ring 2.4s ease-in-out infinite; }
-@keyframes ring { 50% { border-color: color-mix(in srgb, var(--orange) 55%, #fff); } }
 
 /* the pointer that clicks through each scene */
 .fm-cursor { position: absolute; z-index: 5; left: 50%; top: 50%; width: 30px; height: 30px; pointer-events: none; transition: left 1s cubic-bezier(.2,.8,.2,1), top 1s cubic-bezier(.2,.8,.2,1); filter: drop-shadow(2px 3px 0 rgba(23,17,13,.35)); }
@@ -143,6 +155,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .fp *, .fp *::before, .fp *::after { animation: none !important; transition: none !important; }
+  .fv.on .sh-hot { opacity: 1; }
 }
 
 /* Analyze: the breakdown strip, with what it tells you drawn underneath */
@@ -176,3 +189,38 @@ html:has(.fp[data-page="make"]), html:has(.fp[data-page="make"]) body { backgrou
 html:has(.fp[data-page="analyze"]), html:has(.fp[data-page="analyze"]) body { background: color-mix(in srgb, #FF8CC6 22%, #fff); }
 .fv-body, .sh { clip-path: inset(0); }
 html:has(.fp) body { margin: 0; }
+/* a bigger screen, so whole screenshots stay readable */
+.fm .wrap.fm-in { width: min(1380px, 100% - 40px); grid-template-columns: minmax(0, 320px) minmax(0, 1fr); }
+.fv.dock .fv-body { grid-template-columns: minmax(0, 1fr) minmax(0, 42%); }
+@media (max-width: 900px) { .fm .wrap.fm-in { width: min(1200px, 100% - 32px); grid-template-columns: minmax(0, 1fr); } .fv.dock .fv-body { grid-template-columns: minmax(0, 1fr); } }
+
+/* ── the film look, matching the templates page: a white page, the screen inside a strip of film ── */
+.fp { --tint: #fff; background: #fff; }
+html:has(.fp), html:has(.fp) body, html:has(.fp[data-page]) , html:has(.fp[data-page]) body { background: #fff; }
+.fm-film { position: relative; flex: 1; min-height: 0; display: flex; background: #17110D; border-radius: 18px; padding: 30px 44px; overflow: hidden; box-shadow: 0 24px 40px -24px rgba(23,17,13,.7); }
+.fm-film::before, .fm-film::after { content: ""; position: absolute; left: 0; right: 0; z-index: 3; height: 11px; background: repeating-linear-gradient(90deg, transparent 0 12px, #fff 12px 28px, transparent 28px 40px); opacity: .92; pointer-events: none; }
+.fm-film::before { top: 9px; } .fm-film::after { bottom: 9px; }
+.fm-film.roll::before, .fm-film.roll::after { animation: sprocket .8s cubic-bezier(.65,0,.35,1); }
+@keyframes sprocket { from { background-position: 0 0; } to { background-position: -120px 0; } }
+.fm-fno { position: absolute; z-index: 4; right: 54px; bottom: 34px; font: 800 12px var(--body); letter-spacing: .14em; color: #fff; background: rgba(23,17,13,.7); border: 1.5px solid rgba(255,255,255,.5); border-radius: 6px; padding: 2px 7px; pointer-events: none; }
+.fm-film .fm-views { flex: 1; overflow: visible; }
+/* each scene is a frame on the strip: the one playing in the middle, its neighbours peeking in at the edges */
+.fm-film .fv { opacity: 1; border: 0; border-radius: 8px; box-shadow: none; transform: translateX(calc(var(--o, 1) * (100% + 14px))) scale(.92); filter: brightness(.55) saturate(.7); transition: transform .8s cubic-bezier(.65,0,.35,1), filter .8s ease; }
+.fm-film .fv.past { transform: translateX(calc(var(--o, -1) * (100% + 14px))) scale(.92); }
+.fm-film .fv.on { transform: none; filter: none; }
+.fm-film.roll .fv.on { animation: blurIn .8s cubic-bezier(.65,0,.35,1); }
+@keyframes blurIn { 0% { filter: blur(3px) brightness(.8); } 100% { filter: none; } }
+.fm-film .fv-bar { background: #F3F1EE; border-bottom: 1px solid var(--line); }
+.sh { background: #fff; }
+.fv.bd .fv-body { background: #fff; }
+.sh img { border-color: rgba(23,17,13,.14); box-shadow: 0 14px 30px -18px rgba(23,17,13,.4), 0 1px 4px rgba(23,17,13,.08); }
+.fm-ch button[aria-current="true"] { box-shadow: 3px 3px 0 var(--c); }
+@media (max-width: 900px) {
+  .fm-film { padding: 24px 16px; border-radius: 14px; }
+  .fm-film::before, .fm-film::after { height: 8px; top: 7px; background: repeating-linear-gradient(90deg, transparent 0 8px, #fff 8px 20px, transparent 20px 28px); }
+  .fm-film::after { top: auto; bottom: 7px; }
+  .fm-fno { right: 22px; bottom: 28px; }
+  .fm-film .fv { transform: translateX(calc(var(--o, 1) * (100% + 12px))) scale(.94); }
+  .fm-film .fv.past { transform: translateX(calc(var(--o, -1) * (100% + 12px))) scale(.94); }
+}
+@media (prefers-reduced-motion: reduce) { .fm-film .fv { transition: none; } }
