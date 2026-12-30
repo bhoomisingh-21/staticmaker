@@ -27,6 +27,10 @@ export function initSuite(root: HTMLElement): () => void {
     location.href = "/make" + (v ? "?site=" + encodeURIComponent(v) : "");
   });
 
+  /* ── the film as a video: chapters, timeline and play button drive the demo video ── */
+  const vid = $<HTMLVideoElement>("#fm-vid");
+  if (vid) { off.push(videoFilm(root, vid, RM)); return () => off.forEach((f) => f()); }
+
   /* ── the film ── */
   const fl = $("#fm"), views = $$(".fv"), chs = $$<HTMLButtonElement>("#fm-ch button"), cap = $("#fm-cap"), time = $("#fm-time"), fill = $("#fm-fill"), knob = $("#fm-knob"), count = $("#fm-count"), cursor = $("#fm-cursor"), play = $<HTMLButtonElement>("#fm-play");
   const N = views.length;
@@ -111,4 +115,61 @@ export function initSuite(root: HTMLElement): () => void {
 
   show(0); fromScroll();
   return () => off.forEach((f) => f());
+}
+
+// The same film controls, driving one demo video: each chapter is a stretch of the video
+function videoFilm(root: HTMLElement, vid: HTMLVideoElement, RM: boolean): () => void {
+  const $ = <T extends Element = HTMLElement>(s: string) => root.querySelector(s) as T | null;
+  const chs = Array.from(root.querySelectorAll<HTMLButtonElement>("#fm-ch button"));
+  const fl = $("#fm"), film = $(".fm-film"), cap = $("#fm-cap"), time = $("#fm-time"), fill = $("#fm-fill"), knob = $("#fm-knob"), count = $("#fm-count"), fno = $("#fm-fno"), play = $<HTMLButtonElement>("#fm-play");
+  const AT = (vid.dataset.at || "0").split(",").map(Number), N = chs.length;
+  const off: (() => void)[] = [];
+  let cur = -1, held = false, raf = 0; // held: the visitor paused it, so scrolling back doesn't restart it
+  const dur = () => (isFinite(vid.duration) && vid.duration > 0 ? vid.duration : AT[N - 1] + 3);
+  const chapterAt = (t: number) => { let i = 0; for (let k = 0; k < N; k++) if (t >= AT[k] - 0.05) i = k; return i; };
+  const mark = (i: number) => {
+    if (i === cur) return; cur = i;
+    film?.classList.remove("roll"); void film?.offsetWidth; film?.classList.add("roll");
+    if (fno) fno.textContent = String(i + 1).padStart(2, "0");
+    chs.forEach((b, k) => b.setAttribute("aria-current", String(k === i)));
+    const sc = chs[i]; if (cap && sc) cap.innerHTML = sc.querySelector(".fm-txt")!.innerHTML;
+    time?.setAttribute("aria-valuenow", String(i + 1)); if (count) count.textContent = `${i + 1} / ${N}`;
+  };
+  const tick = () => {
+    const t = vid.currentTime, pct = Math.min(100, (t / dur()) * 100);
+    fill?.style.setProperty("width", pct + "%"); knob?.style.setProperty("left", pct + "%");
+    mark(chapterAt(t));
+  };
+  const loop = () => { tick(); raf = requestAnimationFrame(loop); };
+  const btn = () => { if (!play) return; const on = !vid.paused; play.textContent = on ? "❚❚" : "▶"; play.setAttribute("aria-label", on ? "Pause" : "Play"); };
+  const start = () => { vid.play().catch(() => {}); };
+  const go = (i: number) => { i = (i + N) % N; vid.currentTime = AT[i]; mark(i); tick(); held = false; start(); };
+  vid.addEventListener("play", () => { btn(); cancelAnimationFrame(raf); loop(); });
+  vid.addEventListener("pause", () => { btn(); cancelAnimationFrame(raf); tick(); });
+  vid.addEventListener("seeked", tick); vid.addEventListener("loadedmetadata", tick);
+  off.push(() => cancelAnimationFrame(raf));
+
+  chs.forEach((b) => b.addEventListener("click", () => go(+(b.dataset.i || 0))));
+  root.querySelectorAll<HTMLButtonElement>(".fm-nx").forEach((b) => b.addEventListener("click", () => go(cur + +(b.dataset.d || 1))));
+  const toggle = () => { if (vid.paused) { held = false; start(); } else { held = true; vid.pause(); } };
+  play?.addEventListener("click", toggle);
+  $("#fm-views")?.addEventListener("click", toggle);
+  if (time) {
+    let down = false, was = false;
+    const at = (x: number) => { const r = time.getBoundingClientRect(); vid.currentTime = Math.max(0, Math.min(0.999, (x - r.left) / r.width)) * dur(); tick(); };
+    time.addEventListener("pointerdown", (e) => { down = true; was = !vid.paused; vid.pause(); time.setPointerCapture(e.pointerId); time.classList.add("drag"); at(e.clientX); });
+    time.addEventListener("pointermove", (e) => { if (down) at(e.clientX); });
+    const up = () => { if (!down) return; down = false; time.classList.remove("drag"); if (was) start(); };
+    time.addEventListener("pointerup", up); time.addEventListener("pointercancel", up);
+    time.addEventListener("keydown", (e) => { if (e.key === "ArrowRight") { e.preventDefault(); go(cur + 1); } if (e.key === "ArrowLeft") { e.preventDefault(); go(cur - 1); } });
+  }
+  const key = (e: KeyboardEvent) => { if ((e.target as HTMLElement)?.closest("input, textarea, [role=slider]") || !fl) return; const r = fl.getBoundingClientRect(); if (r.top > innerHeight * 0.5 || r.bottom < innerHeight * 0.5) return; if (e.key === "ArrowRight") go(cur + 1); if (e.key === "ArrowLeft") go(cur - 1); if (e.key === " " && document.activeElement === document.body) { e.preventDefault(); toggle(); } };
+  addEventListener("keydown", key); off.push(() => removeEventListener("keydown", key));
+  // plays by itself while on screen (not for people who turn motion off), pauses when scrolled away
+  if ("IntersectionObserver" in window) {
+    const io = new IntersectionObserver(([e]) => { if (e.intersectionRatio >= 0.35) { if (!RM && !held) start(); } else vid.pause(); }, { threshold: [0, 0.35, 0.6] });
+    io.observe(vid); off.push(() => io.disconnect());
+  } else if (!RM) start();
+  mark(0); tick(); btn();
+  return () => { vid.pause(); off.forEach((f) => f()); };
 }

@@ -5,7 +5,10 @@ import { img, MARK, nav, outro, footer, early, TOOLS, type Tool } from "./shell"
 // a screen: picture, its size, and the part to look at, as fractions of the picture [left, top, right, bottom]
 type Shot = { src: string; w: number; h: number; f: [number, number, number, number]; tall?: boolean };
 type Scene = { t: string; p: string; shot: Shot; dock?: "adlib" | "am" | "bd" };
-type Film = { h1: string; lede: string; scenes: Scene[]; endH: string; endCta: string };
+// a demo video of the tool: its file, a still to show before it plays, and the second each scene starts
+type Video = { src: string; poster: string; at: number[]; dur: number };
+type Film = { h1: string; lede: string; scenes: Scene[]; endH: string; endCta: string; video?: Video };
+const V = (name: string, at: number[], dur: number): Video => ({ src: `/suite/video/${name}.mp4`, poster: `/suite/video/${name}.webp`, at, dur });
 
 const S = (src: string, w: number, h: number, f: [number, number, number, number], tall = false): Shot => ({ src: `/suite/${src}.webp`, w, h, f, tall });
 
@@ -22,6 +25,7 @@ export const FILMS: Record<Tool, Film> = {
       { t: "Their offers, side by side", p: "Every price and discount they run, strongest first. Tap one to see its ads.", shot: S("spy-offers", 1588, 1594, [0.02, 0.2, 0.98, 0.77]) },
       { t: "What they push hardest", p: "Their top products, ranked by how many ads and how many days.", shot: S("spy-products", 1592, 1588, [0.02, 0.2, 0.97, 0.77]) },
     ],
+    video: V("spy", [0, 2.3, 5.3, 8.5, 11.4, 14.4, 17.2], 20),
     endH: `Know what's working <em>before you spend a rupee.</em>`,
     endCta: early("ad-library", "Get early access"),
   },
@@ -37,6 +41,7 @@ export const FILMS: Record<Tool, Film> = {
       { t: "Who, where, placement, device", p: "Pick any dates and see which audience, place and placement is winning.", dock: "bd", shot: S("an-breakdown", 792, 248, [0.02, 0.04, 0.99, 0.95]) },
       { t: "Tired ad? Get new angles", p: "When the idea worked but the ad got tired, one tap opens fresh angles to test.", shot: S("an-funnel", 806, 1102, [0.04, 0.8, 0.96, 0.92], true) },
     ],
+    video: V("analyze", [0, 4.0, 6.7, 9.3, 12.0, 14.8, 17.6], 22),
     endH: `Your two-minute <em>morning check.</em>`,
     endCta: early("ads-manager", "Get early access"),
   },
@@ -52,6 +57,7 @@ export const FILMS: Record<Tool, Film> = {
       { t: "Change any word, any size", p: "Edit the words for free, switch 1:1, 4:5 or 9:16, and download.", shot: S("mk-edit", 1263, 679, [0.29, 0.07, 0.97, 1.0]) },
       { t: "Or just product photos", p: "Clean listing photos of your real product, with your logo on top.", shot: S("mk-photo", 1317, 808, [0.27, 0.2, 0.58, 0.82]) },
     ],
+    video: V("make", [0, 4.0, 6.7, 9.7, 12.6, 15.2, 18.6], 22),
     endH: `Your next ad is <em>one link away.</em>`,
     endCta: `<form class="start" id="start" autocomplete="off"><label class="sr" for="site">Your website or product link</label><input id="site" name="site" type="text" inputmode="url" placeholder="yourbrand.com" required><button class="btn" type="submit">Make my ads <span aria-hidden="true">→</span></button></form>`,
   },
@@ -83,12 +89,15 @@ const view = (sc: Scene, i: number) => `<div class="fv${sc.dock === "bd" ? " bd"
   <div class="fv-body">${sc.dock === "adlib" ? ADLIB : sc.dock === "am" ? AM : ""}${shot(sc.shot, i, sc.dock === "bd")}${sc.dock === "bd" ? BD : ""}</div>
 </div>`;
 
+// the demo video in place of the screens: muted, plays inline, the film strip around it stays the same
+const videoView = (v: Video, name: string) => `<div class="fv vid on" data-i="0"><div class="fv-body"><video class="fm-vid" id="fm-vid" src="${v.src}" poster="${v.poster}" data-at="${v.at.join(",")}" width="1280" height="832" muted playsinline loop preload="metadata" aria-label="A short video of ${name} at work"></video></div></div>`;
+
 export const filmMarkup = (tool: Tool) => {
   const F = FILMS[tool], T = TOOLS[tool], n = F.scenes.length;
   return `<div class="bw fp" data-page="${tool}" style="--c:${T.c}">
 ${nav(tool)}
 <main>
-<section class="fm" id="fm" style="--n:${n}">
+<section class="fm${F.video ? " vid" : ""}" id="fm" style="--n:${n}">
   <div class="fm-stage">
     <div class="wrap fm-in">
       <div class="fm-side">
@@ -98,12 +107,12 @@ ${nav(tool)}
         <ol class="fm-ch" id="fm-ch">${F.scenes.map((sc, i) => `<li><button type="button" data-i="${i}" aria-current="${i === 0}"><span class="fm-num">${String(i + 1).padStart(2, "0")}</span><span class="fm-txt"><b>${sc.t}</b><small>${sc.p}</small></span></button></li>`).join("")}</ol>
       </div>
       <div class="fm-screen">
-        <div class="fm-film"><span class="fm-fno" id="fm-fno" aria-hidden="true">01</span><div class="fm-views" id="fm-views">${F.scenes.map(view).join("")}<span class="fm-cursor" id="fm-cursor" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 2l15 9-6.5 1.5L16 20l-3 1.5-3.4-7.4L4 18z"/></svg></span></div></div>
+        <div class="fm-film"><span class="fm-fno" id="fm-fno" aria-hidden="true">01</span><div class="fm-views" id="fm-views">${F.video ? videoView(F.video, T.name) : F.scenes.map(view).join("") + `<span class="fm-cursor" id="fm-cursor" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 2l15 9-6.5 1.5L16 20l-3 1.5-3.4-7.4L4 18z"/></svg></span>`}</div></div>
         <div class="fm-cap" id="fm-cap" aria-live="polite"><b>${F.scenes[0].t}</b><span>${F.scenes[0].p}</span></div>
         <div class="fm-ctl">
           <button type="button" class="fm-play" id="fm-play" aria-label="Play">▶</button>
           <div class="fm-time" id="fm-time" role="slider" tabindex="0" aria-label="Scene" aria-valuemin="1" aria-valuemax="${n}" aria-valuenow="1">
-            ${F.scenes.map((_, i) => `<i style="--i:${i}"></i>`).join("")}
+            ${F.scenes.map((_, i) => F.video ? `<i style="left:${((F.video.at[i] / F.video.dur) * 100).toFixed(2)}%"></i>` : `<i style="--i:${i}"></i>`).join("")}
             <span class="fm-fill" id="fm-fill"></span>
             <span class="fm-knob" id="fm-knob">${MARK}</span>
           </div>

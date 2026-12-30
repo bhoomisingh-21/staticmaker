@@ -224,3 +224,17 @@ html:has(.fp), html:has(.fp) body, html:has(.fp[data-page]) , html:has(.fp[data-
   .fm-film .fv.past { transform: translateX(calc(var(--o, -1) * (100% + 12px))) scale(.94); }
 }
 @media (prefers-reduced-motion: reduce) { .fm-film .fv { transition: none; } }
+/* the film as a demo video: the strip stays, the video sits whole inside it */
+.fm.vid { height: auto; }
+.fm-film .fv.vid { transform: none; filter: none; background: #0B0806; border-radius: 8px; }
+.fm-film.roll .fv.vid { animation: none; }
+.fv.vid .fv-body { align-items: center; justify-content: center; }
+.fm-vid { display: block; width: 100%; height: 100%; object-fit: contain; background: #0B0806; border-radius: 8px; }
+.fm.vid .fm-fill { transition: none; }
+.fm.vid .fm-knob { transition: none; }
+@media (max-width: 900px) {
+  .fm.vid .fm-stage { height: auto; position: relative; padding-bottom: 28px; }
+  .fm.vid .fm-film { flex: none; padding: 22px 8px; }
+  .fm.vid .fm-views { flex: none; width: 100%; aspect-ratio: 1280 / 832; }
+  .fm.vid .fm-fno { right: 14px; bottom: 26px; }
+}
