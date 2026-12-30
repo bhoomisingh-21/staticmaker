@@ -43,9 +43,10 @@ export const ENGINE_LABEL: Record<string, string> = {
   "puter-openai": "Free test · GPT Image (Puter)",
 };
 
-export async function generate(engine: Engine, prompt: string, images: InImage[], aspect: Aspect): Promise<GenResult> {
+// quality "low" is for empty backdrops (the real product is placed on top in the browser): about a quarter of the price
+export async function generate(engine: Engine, prompt: string, images: InImage[], aspect: Aspect, quality?: "low"): Promise<GenResult> {
   if (engine === "cloudflare") return cloudflare(prompt, images, aspect);
-  return engine === "openai" ? openai(prompt, images, aspect) : gemini(prompt, images, aspect);
+  return engine === "openai" ? openai(prompt, images, aspect, quality) : gemini(prompt, images, aspect);
 }
 
 // ── Cloudflare Workers AI: FLUX.2 [klein] 4B (multipart form, even for text-only requests) ──
@@ -111,7 +112,7 @@ const O_SIZES: Record<Aspect, { custom: string; std: string }> = {
   "4:5": { custom: "1088x1360", std: "1024x1536" },
   "9:16": { custom: "1008x1792", std: "1024x1536" },
 };
-async function openai(prompt: string, images: InImage[], aspect: Aspect): Promise<GenResult> {
+async function openai(prompt: string, images: InImage[], aspect: Aspect, quality?: "low"): Promise<GenResult> {
   const key = process.env.OPENAI_API_KEY;
   if (!key) throw new Error("OPENAI_API_KEY is not set.");
   const model = O_MODEL();
@@ -124,14 +125,14 @@ async function openai(prompt: string, images: InImage[], aspect: Aspect): Promis
   let r: Response;
   if (images.length) {
     const f = new FormData();
-    f.set("model", model); f.set("prompt", prompt); f.set("size", size); f.set("quality", O_QUALITY());
+    f.set("model", model); f.set("prompt", prompt); f.set("size", size); f.set("quality", quality || O_QUALITY());
     f.set("output_format", "jpeg"); f.set("n", "1");
     images.forEach((im, i) => f.append("image[]", new Blob([Buffer.from(im.b64, "base64")], { type: im.mime }), `ref${i}.${im.mime.split("/")[1] || "png"}`));
     r = await fetch(`${O_BASE()}/v1/images/edits`, { method: "POST", headers: { Authorization: "Bearer " + key }, body: f });
   } else {
     r = await fetch(`${O_BASE()}/v1/images/generations`, {
       method: "POST", headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
-      body: JSON.stringify({ model, prompt, size, quality: O_QUALITY(), output_format: "jpeg", n: 1 }),
+      body: JSON.stringify({ model, prompt, size, quality: quality || O_QUALITY(), output_format: "jpeg", n: 1 }),
     });
   }
   const j = await r.json().catch(() => null) as { data?: { b64_json?: string }[] } | null;

@@ -320,7 +320,7 @@
 
 /* full-screen image viewer, like ChatGPT */
 .cm-oimg-b{border:0;padding:0;background:none;cursor:zoom-in;border-radius:14px;line-height:0}
-.cm-view{position:fixed;inset:0;z-index:80;background:rgba(10,10,10,.92);display:flex;flex-direction:column;color:#eee;animation:cmFade .15s ease-out}
+.cm-view{position:fixed;inset:0;z-index:80;background:rgba(10,10,10,.97);display:flex;flex-direction:column;color:#eee;animation:cmFade .15s ease-out}
 .cm-view-top{display:flex;align-items:center;gap:12px;padding:12px 16px}
 .cm-view-top p{flex:1;margin:0;font-size:14px;color:#bbb;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cm-view-act{display:flex;gap:4px}
@@ -387,9 +387,9 @@ html:has(.cm[data-theme=dark]),body:has(.cm[data-theme=dark]){background:#262624
 .cm-scn-tabs{display:flex;gap:6px;padding:8px 18px;overflow-x:auto;flex-shrink:0}
 .cm-scn-tabs button{border:1px solid var(--line);background:none;border-radius:999px;padding:5px 12px;font-size:13px;white-space:nowrap;color:var(--ink2)}
 .cm-scn-tabs button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-.cm-scn-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;padding:8px 18px 14px;overflow-y:auto}
-.cm-scn-c{position:relative;border:2px solid transparent;border-radius:12px;padding:0;overflow:hidden;aspect-ratio:1/1;cursor:pointer;display:block}
-.cm-scn-c img{width:100%;height:100%;object-fit:cover;display:block}
+.cm-scn-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;padding:8px 18px 14px;overflow-y:auto;flex:1 1 auto;min-height:0;align-content:start}
+.cm-scn-c{position:relative;border:2px solid transparent;border-radius:12px;padding:0 0 100%;height:0;overflow:hidden;cursor:pointer;display:block}
+.cm-scn-c img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
 .cm-scn-c span{position:absolute;left:0;right:0;bottom:0;padding:18px 8px 7px;font-size:12.5px;font-weight:600;color:#fff;text-align:left;background:linear-gradient(transparent,rgba(0,0,0,.6))}
 .cm-scn-c:hover{border-color:var(--line)}
 .cm-scn-c.on{border-color:var(--ink);box-shadow:0 0 0 2px var(--bg) inset}
@@ -435,3 +435,24 @@ html:has(.cm[data-theme=dark]),body:has(.cm[data-theme=dark]){background:#262624
 .cm-cuts img{width:120px;height:120px;object-fit:contain;border-radius:10px;border:1px solid var(--line);background:repeating-conic-gradient(#eee 0 25%,#fff 0 50%) 0 0/16px 16px}
 .cm-cuts .cm-spin{margin:50px}
 .cm-cuts figcaption{font-size:12px;color:var(--mute);text-align:center}
+
+/* tap the ad to open it full size */
+.cm-open{display:block;position:relative;padding:0;border:0;background:none;cursor:zoom-in;font:inherit;color:inherit}
+.cm-open:focus-visible{outline:2px solid var(--ink,#141110);outline-offset:3px}
+.cm-open-wait{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(20,17,16,.78);color:#fff;font-size:13px;line-height:1;padding:9px 14px;border-radius:99px}
+
+/* scene colours, mixing two, and how to shoot */
+.cm-scn-cols{display:flex;flex-direction:column;gap:8px;padding:10px 16px;border-top:1px solid var(--line)}
+.cm-scn-cols>div{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px}
+.cm-scn-cols b{font-weight:600;min-width:96px}
+.cm-scn-cols span{display:flex;gap:6px;flex-wrap:wrap}
+.cm-scn-cols button{width:24px;height:24px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px var(--line);cursor:pointer;padding:0}
+.cm-scn-cols button.on{box-shadow:0 0 0 2px var(--ink,#141110)}
+.cm-scn-cols small{color:var(--mut,#777)}
+.cm-scn-opts{display:flex;flex-direction:column;gap:8px;padding:10px 16px;border-top:1px solid var(--line);font-size:13px}
+.cm-scn-opts label{display:flex !important;flex-direction:row !important;justify-content:flex-start;text-align:left;gap:8px;align-items:center;cursor:pointer;margin:0}
+.cm-scn-opts label input{width:16px;height:16px;margin:0;flex:none}
+.cm-scn-way{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.cm-scn-way button{text-align:left;border:1px solid var(--line);border-radius:12px;padding:8px 10px;background:none;cursor:pointer;display:flex;flex-direction:column;gap:2px;font:inherit;color:inherit}
+.cm-scn-way button.on{border-color:var(--ink,#141110);box-shadow:0 0 0 1px var(--ink,#141110)}
+.cm-scn-way small{color:var(--mut,#777);font-size:12px;line-height:1.3}

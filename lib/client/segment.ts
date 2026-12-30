@@ -5,7 +5,7 @@
 import { loadImg } from "./images";
 
 type Ort = {
-  env: { wasm: { wasmPaths: string; numThreads: number } };
+  env: { wasm: { wasmPaths: string; numThreads: number; proxy: boolean } };
   InferenceSession: { create: (url: string, o: object) => Promise<Sess> };
   Tensor: new (t: string, d: Float32Array, dims: number[]) => unknown;
 };
@@ -22,6 +22,7 @@ function session(): Promise<Sess> {
     document.head.appendChild(sc);
   }).then((ort) => {
     ort.env.wasm.wasmPaths = "/ort/";
+    ort.env.wasm.proxy = true; // run the model in a background worker, so the page never freezes while it works
     ort.env.wasm.numThreads = (self as unknown as { crossOriginIsolated?: boolean }).crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1;
     return ort.InferenceSession.create("/models/isnet-u8.onnx", { executionProviders: ["wasm"], graphOptimizationLevel: "all" });
   }).catch((e) => { sessP = null; throw e; });

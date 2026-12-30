@@ -165,6 +165,8 @@ function sized(base: number, sample: string, text: string, boxW = 0, f: Font = "
   return size;
 }
 
+// A soft shadow where a cut-out product touches the ground, so it sits in the scene instead of floating
+const ground = (W: number) => `<div style="position:absolute;left:14%;right:14%;bottom:-1.2%;height:${Math.max(10, W * 0.028)}px;border-radius:50%;background:radial-gradient(closest-side,rgba(0,0,0,.42),rgba(0,0,0,.18) 55%,rgba(0,0,0,0));filter:blur(${W * 0.004}px)"></div>`;
 function productImg(d: AdData, L: Extract<Layer, { t: "pro" }>, W: number) {
   const p = d.product;
   const flip = L.flip ? "transform:scaleX(-1);" : "";
@@ -172,7 +174,8 @@ function productImg(d: AdData, L: Extract<Layer, { t: "pro" }>, W: number) {
   const zoom = p.scale && p.scale !== 1 ? `transform:scale(${p.scale})${L.flip ? " scaleX(-1)" : ""};` : flip;
   if (p.cut) {
     const shadow = L.sh === 2 ? "filter:drop-shadow(0 4% 6% rgba(0,0,0,.45))" : L.sh ? `filter:drop-shadow(0 ${W * 0.018}px ${W * 0.02}px rgba(0,0,0,.28))` : "";
-    return `<img src="${esc(p.image)}" alt="" style="width:100%;height:100%;object-fit:contain;${zoom}${shadow}">`;
+    // stands on the surface: the cut-out sits on the bottom of its spot over a soft contact shadow
+    return `<div style="position:relative;width:100%;height:100%">${ground(W)}<img src="${esc(p.image)}" alt="" style="position:relative;width:100%;height:100%;object-fit:contain;object-position:center bottom;${zoom}${shadow}"></div>`;
   }
   // A photo with its own background: shown as a neat photo card in the product's spot (cropped to fill),
   // unless the layout asks for a plain box behind it (bg)
@@ -199,9 +202,9 @@ function placed(d: AdData, b: B, W: number, H: number, z: number) {
   const [x, y, w, h = 50] = b;
   if (d.product.gift && d.product.cut) { // the product plus its free gift, both cut out
     const fs = Math.max(14, w * W / 100 * 0.07), sh = `filter:drop-shadow(0 ${W * 0.015}px ${W * 0.02}px rgba(0,0,0,.3))`;
-    return `<div style="position:absolute;left:${x * W / 100}px;top:${y * H / 100}px;width:${w * W / 100}px;height:${h * H / 100}px;z-index:${z}"><img src="${esc(d.product.image)}" alt="" style="position:absolute;left:0;top:0;width:80%;height:100%;object-fit:contain;object-position:center bottom;${sh}"><div style="position:absolute;right:-2%;bottom:0;width:40%;height:42%;display:flex;flex-direction:column;align-items:center;justify-content:flex-end"><span style="${FONT.i};font-weight:800;font-size:${fs}px;line-height:1;color:${on(d.brand.primary)};background:${d.brand.primary};padding:${fs * 0.3}px ${fs * 0.6}px;border-radius:99px;margin-bottom:${fs * 0.3}px;white-space:nowrap">+ FREE</span><img src="${esc(d.product.gift)}" alt="" style="width:100%;flex:1;min-height:0;object-fit:contain;${sh}"></div></div>`;
+    return `<div style="position:absolute;left:${x * W / 100}px;top:${y * H / 100}px;width:${w * W / 100}px;height:${h * H / 100}px;z-index:${z}"><div style="position:absolute;left:0;top:0;width:80%;height:100%">${ground(W)}<img src="${esc(d.product.image)}" alt="" style="position:relative;width:100%;height:100%;object-fit:contain;object-position:center bottom;${sh}"></div><div style="position:absolute;right:-2%;bottom:0;width:40%;height:42%;display:flex;flex-direction:column;align-items:center;justify-content:flex-end"><span style="${FONT.i};font-weight:800;font-size:${fs}px;line-height:1;color:${on(d.brand.primary)};background:${d.brand.primary};padding:${fs * 0.3}px ${fs * 0.6}px;border-radius:99px;margin-bottom:${fs * 0.3}px;white-space:nowrap">+ FREE</span><img src="${esc(d.product.gift)}" alt="" style="width:100%;flex:1;min-height:0;object-fit:contain;${sh}"></div></div>`;
   }
-  return `<div style="position:absolute;left:${x * W / 100}px;top:${y * H / 100}px;width:${w * W / 100}px;height:${h * H / 100}px;z-index:${z}"><img src="${esc(d.product.image)}" alt="" style="width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 ${W * 0.02}px ${W * 0.025}px rgba(0,0,0,.3))"></div>`;
+  return `<div style="position:absolute;left:${x * W / 100}px;top:${y * H / 100}px;width:${w * W / 100}px;height:${h * H / 100}px;z-index:${z}">${d.product.cut ? ground(W) : ""}<img src="${esc(d.product.image)}" alt="" style="position:relative;width:100%;height:100%;object-fit:contain;object-position:center bottom;filter:drop-shadow(0 ${W * 0.02}px ${W * 0.025}px rgba(0,0,0,.3))"></div>`;
 }
 
 // Templates whose own picture is used as the background, with the other brand's words, logo, product
