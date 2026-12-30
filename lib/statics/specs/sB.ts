@@ -16,7 +16,7 @@ export const sB: Spec[] = [
       { t: "txt", k: "head", b: [5, 25, 38], s: 6, f: "m", c: "#1D1D1D", u: 1, r: 9, lh: 1.35 },
       { t: "svg", b: [8, 44, 24, 6], d: `<path d="M5 30 C 40 10, 70 20, 90 15 M20 70 C 50 50, 80 70, 60 80" stroke="#1D1D1D" stroke-width="3" fill="none"/>`, r: 9 },
       { t: "box", b: [53, 14, 45, 36], c: "#93D5E9", r: -15, sh: 1 },
-      { t: "txt", k: "sub", b: [56, 19, 40], s: 5.4, f: "m", c: "#1D1D1D", u: 1, r: -15, lh: 1.35 },
+      { t: "txt", k: "sub", b: [58.5, 18.5, 38], s: 5, f: "m", c: "#1D1D1D", u: 1, r: -15, lh: 1.35 },
       { t: "pro", b: [26, 49, 56, 49], sh: 2, r: -3 },
     ] },
   // Handwritten note on lined paper next to the product on a tiled floor
@@ -51,7 +51,7 @@ export const sB: Spec[] = [
       { t: "box", b: [8, -1, 90, 103], c: LINED(5.4, "#B7BFCB", "#F1EDE3"), r: 1, sh: 1 },
       { t: "box", b: [8, -1, 3, 103], c: "linear-gradient(90deg,rgba(0,0,0,.18),transparent)" },
       { t: "txt", k: "body", b: [14, 18, 58], s: 5.6, f: "h", w: 500, c: "#1E1E1E", lh: 1.6, r: -3 },
-      { t: "pro", b: [76, 30, 22, 60], sh: 2, r: 6 },
+      { t: "pro", b: [63, 50, 35, 48], sh: 2, r: 4 },
     ] },
   // Whiteboard scribble with a curly arrow down to the product
   { id: "s055", size: "1:1", bg: "linear-gradient(180deg,#F6F6F4 0%,#E8E9E6 100%)", fit: ["playful", "witty", "meme", "relatable"],
@@ -60,7 +60,7 @@ export const sB: Spec[] = [
       { t: "txt", k: "head", b: [16, 6, 78], s: 9.6, f: "h", w: 400, c: "#2C2C2C", lh: 1.08 },
       { t: "svg", b: [22, 50, 13, 16], d: CURLY_ARROW },
       { t: "box", b: [4, 68, 6, 6], c: "radial-gradient(circle at 35% 35%,#6F86D6,#2B3D8C)", shape: "circle" },
-      { t: "pro", b: [36, 46, 46, 54], sh: 1 },
+      { t: "pro", b: [31, 40, 54, 60], sh: 1 },
     ] },
   // Words written on skin: their lifestyle photo fills the ad, small handwritten-style line on it
   { id: "s056", size: "4:5", bg: "photo", ps: [22, 6, 56, 44], fit: ["beauty", "fashion", "premium", "story"],
@@ -118,22 +118,23 @@ export const sB: Spec[] = [
     ] },
   // "This is NOT …" headline with a boxed word, 2x2 benefit tiles, stars, product right
   { id: "s061", size: "9:16", bg: "linear-gradient(160deg,#F4F0FA 0%,#EADFF6 30%,#F6F2E4 55%,#DDEFF2 75%,#F3E6F5 100%)", fit: ["bold", "features", "health", "witty", "launch"],
-    w: { h1: "THIS IS", not: "NOT", h2: "A GIMMICK.", t1: "Feel\ngood", t2: "Sharp\nfocus", t3: "All day\nenergy", t4: "Made\nclean", body: "It's {product} + more\nmade simple, made to last\nnothing you don't need", foot: "4.9 based on 5,000+ reviews" },
+    w: { h1: "THIS IS", not: "NOT", h2: "A GIMMICK.", t1: "Feel\ngood", t2: "Sharp\nfocus", t3: "All day\nenergy", t4: "Made\nclean", e1: "😌", e2: "🎯", e3: "⚡", e4: "🌿", body: "It's {product} + more\nmade simple, made to last\nnothing you don't need", foot: "4.9 based on 5,000+ reviews" },
+    lab: { e1: "Tile 1 emoji", e2: "Tile 2 emoji", e3: "Tile 3 emoji", e4: "Tile 4 emoji" },
     L: [
       { t: "txt", k: "h1", b: [3, 24.4, 37], s: 9.4, f: "d", c: "#1C1840", n: 1 },
       { t: "box", b: [38.6, 24.2, 29.5, 5.6], c: "#2A1E5C", rad: 1.2 },
       { t: "txt", k: "not", b: [38.6, 24.2, 29.5, 5.6], s: 9.4, f: "d", c: "#FFFFFF", a: "c", v: "m", n: 1 },
       { t: "txt", k: "h2", b: [3, 30.6, 70], s: 9.4, f: "d", c: "#1C1840", n: 1 },
-      ...([[2.5, 39.6, "t1", "heart", "#E8578D"], [24.6, 39.6, "t2", "bolt", "#7C5CFF"], [2.5, 51.4, "t3", "spark", "#F2B21B"], [24.6, 51.4, "t4", "leaf", "#3BAA6B"]] as const).flatMap(([x, y, k, n, c]) => [
-        { t: "box" as const, b: [x, y, 18, 10.6] as [number, number, number, number], c: "rgba(255,255,255,.75)", rad: 2.4, bd: "3px solid #3B2A7A" },
-        { t: "ico" as const, b: [x + 5.5, y + 1.3, 7, 3.6] as [number, number, number, number], n, c },
+      ...([[2.5, 39.6, "t1", "e1"], [24.6, 39.6, "t2", "e2"], [2.5, 51.4, "t3", "e3"], [24.6, 51.4, "t4", "e4"]] as const).flatMap(([x, y, k, e]) => [
+        { t: "box" as const, b: [x, y, 18, 10.6] as [number, number, number, number], c: "#FFFFFF", rad: 2.4, bd: "3px solid #3B2A7A" },
+        { t: "txt" as const, k: e, b: [x + 1, y + 1, 16, 4.2] as [number, number, number, number], s: 6, f: "i" as const, c: "#1C1840", a: "c" as const, v: "m" as const, n: 1, lh: 1 },
         { t: "txt" as const, k, b: [x + 1, y + 5.4, 16] as [number, number, number], s: 2.5, f: "d" as const, c: "#1C1840", a: "c" as const, u: 1 as const, lh: 1 },
       ]),
-      { t: "txt", k: "body", b: [3, 63.4, 44], s: 2.4, f: "d", c: "#1C1840", u: 1, lh: 1.08 },
-      { t: "stars", b: [3, 70.2, 9], c: "#1C1840" },
-      { t: "txt", k: "foot", b: [3, 71.6, 30], s: 1.3, f: "d", c: "#1C1840", u: 1, n: 1 },
+      { t: "txt", k: "body", b: [3, 65, 44], s: 2.4, f: "d", c: "#1C1840", u: 1, lh: 1.08 },
+      { t: "stars", b: [3, 76.2, 9], c: "#1C1840" },
+      { t: "txt", k: "foot", b: [3, 77.8, 30], s: 1.3, f: "d", c: "#1C1840", u: 1, n: 1 },
       { t: "pro", b: [50, 36, 47, 44], sh: 2 },
-      { t: "logo", b: [78, 74.6, 19, 2.4], a: "r", c: "#1C1840" },
+      { t: "logo", b: [78, 77.2, 19, 2.4], a: "r", c: "#1C1840" },
     ] },
   // This vs this: a plain shape left, the product right, two captions, a line and the logo
   { id: "s062", size: "4:5", bg: "#FFFFFF", fit: ["witty", "minimal", "compare", "food", "pun"],
@@ -198,7 +199,7 @@ export const sB: Spec[] = [
     L: [] },
 
   // Weird image hook: an odd, unstyled photo with no words (taller frame)
-  { id: "s069", size: "9:16", bg: "photo", ps: [14, 20, 72, 60], fit: ["minimal", "problem", "story"],
+  { id: "s069", size: "9:16", bg: "photo", ps: [10, 20, 80, 52], fit: ["minimal", "problem", "story"],
     w: {},
     L: [] },
   // Weird image hook: a candid at-home photo with no words
@@ -224,8 +225,8 @@ export const sB: Spec[] = [
   { id: "s072", size: "9:16", bg: "photo", ps: [6, 30, 46, 34], fit: ["urgency", "bestseller", "proof", "playful"],
     w: { head: "Sold out 4 times.\nBack today.", sub: "51,837 ★★★★★ reviews — loved for\none simple reason: it just works", note: "last\nones!" },
     L: [
-      { t: "box", b: [40, 61.6, 56, 12.4], c: "#FFFFFF", r: -14, sh: 1 },
-      { t: "box", b: [40, 61.6, 56, 7.4], c: "#E8473E", r: -14 },
+      { t: "box", b: [43.6, 68.4, 54, 5.6], c: "#FFFFFF", r: -14, sh: 1 },
+      { t: "box", b: [41, 61.6, 54, 7.4], c: "#E8473E", r: -14 },
       { t: "txt", k: "head", b: [42, 62.2, 52, 6.6], s: 5.2, f: "c", c: "#111", a: "c", v: "m", u: 1, r: -14, lh: 1 },
       { t: "txt", k: "sub", b: [43, 69.4, 50], s: 2.3, f: "i", w: 600, c: "#111", r: -14, lh: 1.1 },
       { t: "box", b: [14, 64, 25, 14], c: "#F5EC6C", r: -9, sh: 1 },
@@ -238,24 +239,23 @@ export const sB: Spec[] = [
       ...([["t1", 49.6, 17.2], ["t2", 69.6, 27.2], ["t3", 2.6, 41.8], ["t4", 39, 46.2], ["t5", 76.6, 65.4]] as const).flatMap(([k, x, y]) => [
         { t: "txt" as const, k, b: [x, y, 22] as [number, number, number], s: 3.4, f: "i" as const, w: 800, i: 1 as const, c: "#FFFFFF", bg: "#111", pad: 0.22, n: 1 },
       ]),
-      { t: "box", b: [17, 76, 66, 12.6], c: "#FFFFFF", rad: 3 },
-      { t: "txt", k: "head", b: [17, 76, 66, 12.6], s: 5, f: "i", w: 800, c: "#111", a: "c", v: "m", lh: 1.08 },
+      { t: "txt", k: "head", b: [10, 76, 80, 12.6], s: 5, f: "i", w: 800, c: "#111", a: "c", v: "m", lh: 1.25, bg: "#FFFFFF", pad: 0.16 },
     ] },
   // "3 reasons" headline, numbered lines with rules, a photo band with a black button
   { id: "s074", size: "9:16", bg: "#F4F3F1", fit: ["clean", "problem", "features", "health", "beauty"],
     w: { n1: "3 reasons", sub: "you're still looking for another\n{product}.", num1: "1.", num2: "2.", num3: "3.", t1: "You've tried the viral ones, the cheap ones, all of it.", t2: "The problem didn't get the memo.", t3: "Maybe the problem isn't you.\nIt's what's been missing.", body: "{product} brings\neverything you need\nin one simple step,\nevery single day.", cta: "Learn more" },
     L: [
-      { t: "txt", k: "n1", b: [5, 26.2, 90], s: 11.6, f: "i", w: 600, c: "#111", a: "c", n: 1, ls: -0.02 },
-      { t: "txt", k: "sub", b: [5, 33.4, 90], s: 5.2, f: "i", w: 500, c: "#111", a: "c", lh: 1 },
-      ...([["1.", "t1", 41.4], ["2.", "t2", 46.4], ["3.", "t3", 50.4]] as const).flatMap(([, k, y], i) => [
+      { t: "txt", k: "n1", b: [5, 22.4, 90], s: 11.6, f: "i", w: 600, c: "#111", a: "c", n: 1, ls: -0.02 },
+      { t: "txt", k: "sub", b: [5, 29.4, 90], s: 5.2, f: "i", w: 500, c: "#111", a: "c", lh: 1 },
+      ...([["1.", "t1", 37.6], ["2.", "t2", 42.8], ["3.", "t3", 48.4]] as const).flatMap(([, k, y], i) => [
         { t: "txt" as const, k: "num" + (i + 1), b: [19, y - 0.4, 6] as [number, number, number], s: 5, f: "i" as const, w: 800, c: "#111", n: 1 },
         { t: "txt" as const, k, b: [27, y, 68] as [number, number, number], s: 2.7, f: "i" as const, w: 400, c: "#111", lh: 1.1 },
       ]),
-      { t: "line", b: [27, 44.6, 55], c: "#CFCFCF" }, { t: "line", b: [27, 48.8, 47], c: "#CFCFCF" },
+      { t: "line", b: [27, 40.6, 55], c: "#CFCFCF" }, { t: "line", b: [27, 45.8, 47], c: "#CFCFCF" },
       { t: "box", b: [0, 55, 100, 22.4], c: "linear-gradient(90deg,#DDE8F4 0%,#C9DAEE 60%,#B8CDE6 100%)" },
-      { t: "txt", k: "body", b: [3, 58.2, 42], s: 3.4, f: "i", w: 500, c: "#111", a: "c", lh: 1.08 },
-      { t: "box", b: [8, 69.4, 27, 3.2], c: "#111" },
-      { t: "txt", k: "cta", b: [8, 69.4, 27, 3.2], s: 2.6, f: "mo", w: 700, c: "#FFFFFF", a: "c", v: "m", u: 1, n: 1, ls: 0.08 },
+      { t: "txt", k: "body", b: [3, 59.6, 42], s: 3.4, f: "i", w: 500, c: "#111", a: "c", lh: 1.08 },
+      { t: "box", b: [8, 71.8, 27, 3.2], c: "#111" },
+      { t: "txt", k: "cta", b: [8, 71.8, 27, 3.2], s: 2.6, f: "mo", w: 700, c: "#FFFFFF", a: "c", v: "m", u: 1, n: 1, ls: 0.08 },
       { t: "pro", b: [48, 55.6, 48, 21.4], sh: 2 },
     ] },
 
@@ -493,8 +493,8 @@ export const sB: Spec[] = [
   { id: "s086", size: "1:1", bg: "#FFFFFF", fit: ["before-after", "playful", "witty", "home", "relatable"],
     w: { t1: "Old me", t2: "New me", left: "Struggled with it every\nsingle day, for years.", right: "Uses {product} and\nnever worries again.", site: "{site}" },
     L: [
-      { t: "txt", k: "t1", b: [6, 4, 44], s: 9.6, f: "c", w: 200, c: "#111", a: "c", u: 1, n: 1 },
-      { t: "txt", k: "t2", b: [50, 4, 46], s: 9.6, f: "d", c: "#111", a: "c", u: 1, n: 1 },
+      { t: "txt", k: "t1", b: [6, 4.6, 44], s: 11, f: "c", w: 200, c: "#111", a: "c", u: 1, n: 1 },
+      { t: "txt", k: "t2", b: [50, 4.6, 46], s: 11, f: "d", c: "#111", a: "c", u: 1, n: 1 },
       { t: "box", b: [5, 20, 44, 54], c: "linear-gradient(170deg,#D8D2CB,#A99F94)" },
       { t: "ico", b: [17, 38, 20, 18], n: "cross", c: "rgba(255,255,255,.75)" },
       { t: "box", b: [51, 20, 44, 54], c: "linear-gradient(170deg,#F7F5F2,#E6E2DC)" },
@@ -594,7 +594,7 @@ export const sB: Spec[] = [
     ] },
 
   // Receipt held up to camera over their photo, then a dark band: question, product line, body, green pill
-  { id: "s093", size: "9:16", bg: "photo", ps: [56, 10, 42, 44], fit: ["problem", "story", "offer", "routine", "witty"],
+  { id: "s093", size: "9:16", bg: "photo", ps: [60, 1.5, 38, 19], fit: ["problem", "story", "offer", "routine", "witty"],
     w: { title: "My routine - year to date", meta: "Date: 7/7/2026          10:32 AM\nTransaction ID: 9027405628\nPayment method: **** 0000", list: "Face wash (x3)\nSerum (x2)\nSilk pillowcase\nHair mask kit\nFancy oil", prices: "₹900\n₹1,600\n₹1,200\n₹800\n₹600", total: "SUBTOTAL: ₹5,100. And counting.", thanks: "Thank you for investing in you.\nYou (and future you) appreciate it.", head: "Missing from this receipt:", h2: "{product}", body: "Your routine needs a real foundation too.\n{brand} helps cover the gaps.", cta: "Get up to {off}% off + free gifts" },
     lab: { title: "Receipt title", meta: "Receipt details", list: "Receipt items", prices: "Receipt prices", total: "Receipt total", thanks: "Receipt thanks" },
     L: [
@@ -618,7 +618,7 @@ export const sB: Spec[] = [
   { id: "s094", size: "9:16", bg: "photo", ps: [18, 34, 64, 46], fit: ["proof", "beauty", "science", "bold", "minimal"],
     w: { head: "92% said\nskin looks\nbrighter" },
     L: [
-      { t: "txt", k: "head", b: [7, 3.4, 92], s: 15.6, f: "i", w: 500, c: "#F5E32A", lh: 0.98, ls: -0.03 },
+      { t: "txt", k: "head", b: [7, 3.4, 92], s: 15.6, f: "i", w: 500, c: "#F5E32A", lh: 0.98, ls: -0.03, sh: "0 3px 18px rgba(0,0,0,.45)" },
       { t: "logo", b: [8, 82.4, 84, 9], a: "c", c: "#F5E32A" },
     ] },
   // Big stat over a soft-coloured product photo: small mono line, three-line stat headline, fine print

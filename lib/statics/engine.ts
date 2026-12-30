@@ -4,6 +4,7 @@
 // No image model is used. Every spec lives in lib/statics/specs/*.ts.
 import type { AdData, Field, Size, Stage, Template } from "../templates/types";
 import { esc, isLight, mix, on, rupee, off } from "../templates/kit";
+import { PLATES } from "./plates";
 
 // Box in percent of the ad: [left, top, width, height]. Height 0 = as tall as the words need.
 export type B = [number, number, number, number?];
@@ -196,17 +197,31 @@ const cutOnly = (d: AdData) => !d.photo && !!d.product.cut && !!d.product.image;
 const noLife = (d: AdData) => !d.photo && !!d.product.image;
 function placed(d: AdData, b: B, W: number, H: number, z: number) {
   const [x, y, w, h = 50] = b;
+  if (d.product.gift && d.product.cut) { // the product plus its free gift, both cut out
+    const fs = Math.max(14, w * W / 100 * 0.07), sh = `filter:drop-shadow(0 ${W * 0.015}px ${W * 0.02}px rgba(0,0,0,.3))`;
+    return `<div style="position:absolute;left:${x * W / 100}px;top:${y * H / 100}px;width:${w * W / 100}px;height:${h * H / 100}px;z-index:${z}"><img src="${esc(d.product.image)}" alt="" style="position:absolute;left:0;top:0;width:80%;height:100%;object-fit:contain;object-position:center bottom;${sh}"><div style="position:absolute;right:-2%;bottom:0;width:40%;height:42%;display:flex;flex-direction:column;align-items:center;justify-content:flex-end"><span style="${FONT.i};font-weight:800;font-size:${fs}px;line-height:1;color:${on(d.brand.primary)};background:${d.brand.primary};padding:${fs * 0.3}px ${fs * 0.6}px;border-radius:99px;margin-bottom:${fs * 0.3}px;white-space:nowrap">+ FREE</span><img src="${esc(d.product.gift)}" alt="" style="width:100%;flex:1;min-height:0;object-fit:contain;${sh}"></div></div>`;
+  }
   return `<div style="position:absolute;left:${x * W / 100}px;top:${y * H / 100}px;width:${w * W / 100}px;height:${h * H / 100}px;z-index:${z}"><img src="${esc(d.product.image)}" alt="" style="width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 ${W * 0.02}px ${W * 0.025}px rgba(0,0,0,.3))"></div>`;
 }
 
+// Templates whose own picture is used as the background, with the other brand's words, logo, product
+// and people erased (made offline, free: public/statics/plate/<id>.webp). The words, logo, price and the
+// user's product are drawn on top in the same spots, so the ad keeps the template's real look.
+export const plateBase = { url: "/statics/plate/" };
+const inBox = (b: B, x: number, y: number) => x > b[0] && x < b[0] + b[2] && y > b[1] && y < b[1] + (b[3] || 0);
 export function renderSpec(sp: Spec, d: AdData, W: number, H: number): string {
+  const plate = PLATES.has(sp.id) && !(d as AdData & { noPlate?: boolean }).noPlate;
+  const wordLayers = sp.L.filter((l) => l.t === "txt" || l.t === "list" || l.t === "chat");
+  // in a plate, a box is drawn again only when it is a small label that holds words (the plate erased it)
+  const textBg = (L: Layer) => (L.b[2] * (L.b[3] || 0) < 400) && wordLayers.some((t) => inBox(L.b, t.b[0] + t.b[2] / 2, t.b[1] + 1.5));
   const px = (v: number, of: number) => (v * of) / 100;
   const words = (k: string) => slot(d.t[k] ?? sp.w[k] ?? "", d);
   const out: string[] = [];
   const hasPro = sp.L.some((l) => l.t === "pro" && l.b[2] * (l.b[3] || l.b[2]) > 600); // a real product spot, not small thumbnails
   sp.L.forEach((L, idx) => {
+    if (plate && (L.t === "svg" || L.t === "line" || L.t === "ico" || L.t === "stars" || (L.t === "box" && !textBg(L)))) return; // already in the picture
     const [x, y, w, h = 0] = L.b;
-    const pos = `position:absolute;left:${px(x, W)}px;top:${px(y, H)}px;width:${px(w, W)}px;${h ? `height:${px(h, H)}px;` : ""}${L.r ? `transform:rotate(${L.r}deg);` : ""}${L.o != null ? `opacity:${L.o};` : ""}z-index:${L.z ?? idx + 1};`;
+    const pos = `--l:${L.t};position:absolute;left:${px(x, W)}px;top:${px(y, H)}px;width:${px(w, W)}px;${h ? `height:${px(h, H)}px;` : ""}${L.r ? `transform:rotate(${L.r}deg);` : ""}${L.o != null ? `opacity:${L.o};` : ""}z-index:${L.z ?? idx + 1};`;
     switch (L.t) {
       case "txt": {
         const text = words(L.k); if (!text.trim()) return;
@@ -225,7 +240,15 @@ export function renderSpec(sp: Spec, d: AdData, W: number, H: number): string {
         out.push(`<div style="${pos}display:flex;flex-direction:column;justify-content:${just};${h ? "overflow:hidden;" : ""}"><div style="${FONT[f]};${fw ? `font-weight:${fw};` : ""}font-size:${size.toFixed(1)}px;line-height:${L.lh ?? (f === "c" || f === "d" ? 1.02 : f === "s" || f === "si" || f === "p" || f === "pi" ? 1.08 : f === "sc" ? 1.15 : 1.22)};color:${color};text-align:${align};${L.u ? "text-transform:uppercase;" : ""}${L.ls != null ? `letter-spacing:${L.ls}em;` : ""}${L.i ? "font-style:italic;" : ""}${L.sh ? `text-shadow:${L.sh};` : ""}${L.st ? `-webkit-text-stroke:${L.st};` : ""}overflow-wrap:break-word;${lines === 1 ? "white-space:nowrap;overflow:hidden;" : lines ? `display:-webkit-box;-webkit-line-clamp:${lines};-webkit-box-orient:vertical;overflow:hidden;` : ""}">${L.n && L.n > 1 ? `<span>${inner}</span>` : inner}</div></div>`);
         return;
       }
-      case "pro": out.push(`<div style="${pos}">${productImg(d, L, W)}</div>`); return;
+      case "pro": {
+        const big = w * (h || w) > 600 && sp.L.find((l) => l.t === "pro" && l.b[2] * (l.b[3] || l.b[2]) > 600) === L;
+        if (big && d.product.gift && d.product.cut) { // the product plus its free gift, both cut out
+          const fs = Math.max(14, px(w, W) * 0.07);
+          out.push(`<div style="${pos}"><div style="position:absolute;left:0;top:0;width:80%;height:100%">${productImg(d, L, W)}</div><div style="position:absolute;right:-2%;bottom:0;width:40%;height:42%;display:flex;flex-direction:column;align-items:center;justify-content:flex-end"><span style="${FONT.i};font-weight:800;font-size:${fs}px;line-height:1;color:${on(d.brand.primary)};background:${d.brand.primary};padding:${fs * 0.3}px ${fs * 0.6}px;border-radius:99px;margin-bottom:${fs * 0.3}px;white-space:nowrap">+ FREE</span><img src="${esc(d.product.gift)}" alt="" style="width:100%;flex:1;min-height:0;object-fit:contain;filter:drop-shadow(0 ${W * 0.01}px ${W * 0.015}px rgba(0,0,0,.3))"></div></div>`);
+          return;
+        }
+        out.push(`<div style="${pos}">${productImg(d, L, W)}</div>`); return;
+      }
       case "arc": {
         const text = words(L.k); if (!text.trim()) return;
         const bw = px(w, W), bh = px(h || 20, H), size = sized(px(L.s, W), designed(sp.w[L.k] ?? ""), text, bw * 1.15, L.f || "d", !!L.u, 0, 1), bend = ((L.bend ?? 60) / 100) * bh;
@@ -252,7 +275,7 @@ export function renderSpec(sp: Spec, d: AdData, W: number, H: number): string {
       case "logo": {
         const bh = px(h || 5, H), al = L.a === "c" ? "center" : L.a === "r" ? "flex-end" : "flex-start";
         const inner = d.brand.logo
-          ? `<img src="${esc(d.brand.logo)}" alt="" style="max-height:100%;max-width:100%;object-fit:contain">`
+          ? `<img src="${esc(d.brand.logo)}" alt="" style="height:100%;width:auto;max-width:100%;object-fit:contain;object-position:${al === "center" ? "center" : al === "flex-end" ? "right" : "left"}">`
           : `<span style="${FONT.d};font-size:${Math.min(bh * 0.7, px(w, W) / (Math.max(3, d.brand.name.length) * 0.62))}px;line-height:1;color:${col(L.c, d, d.brand.ink)};white-space:nowrap">${esc(d.brand.name)}</span>`;
         out.push(`<div style="${pos}height:${bh}px;display:flex;align-items:center;justify-content:${al}">${inner}</div>`);
         return;
@@ -300,7 +323,9 @@ export function renderSpec(sp: Spec, d: AdData, W: number, H: number): string {
     }
   });
   const isPhoto = sp.bg.startsWith("photo");
-  const bg = !isPhoto ? "" : noLife(d) && hasPro // the product already has its own spot: a soft backdrop, not the product again
+  const bg = plate
+    ? `<img src="${esc(plateBase.url + sp.id + ".webp")}" alt="" style="position:absolute;inset:0;z-index:0;width:100%;height:100%;object-fit:cover">${isPhoto && !hasPro && d.product.image ? placed(d, sp.ps || [18, 30, 64, 62], W, H, 0) : ""}`
+    : !isPhoto ? "" : noLife(d) && hasPro // the product already has its own spot: a soft backdrop, not the product again
     ? `<div style="position:absolute;inset:0;z-index:0;background:${backdrop(d, !!sp.dim)}"></div>`
     : cutOnly(d)
     ? `<div style="position:absolute;inset:0;z-index:0;background:${backdrop(d, !!sp.dim)}"></div>${placed(d, sp.ps || [18, 30, 64, 62], W, H, 0)}`
@@ -310,7 +335,7 @@ export function renderSpec(sp: Spec, d: AdData, W: number, H: number): string {
 
 // A library spec as a Make template: same editor, same copywriter, same download
 export function specTemplate(sp: Spec, meta: { name: string; stage: string; why: string }): Template {
-  const keys = Object.keys(sp.w);
+  const keys = Object.keys(sp.w).filter((k) => (sp.w[k] || "").trim()); // empty keys only hold a box in place: not words to write
   const fields: Field[] = keys.map((k) => {
     const ex = sp.w[k] || "";
     const isList = sp.L.some((l) => (l.t === "list" || l.t === "chat") && l.k === k);

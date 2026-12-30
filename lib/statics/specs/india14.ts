@@ -79,7 +79,7 @@ export const india14: Spec[] = [
       { t: "pro", b: [24, 32, 52, 62], sh: 2 },
       { t: "txt", k: "foot", b: [20, 93, 60], s: 3.8, f: "i", w: 700, c: "#fff", a: "c", i: 1, n: 1 },
     ] },
-  { id: "i088", size: "4:5", bg: "photo", ps: [10, 42, 80, 52], dim: 0.1, fit: ["festive", "offer", "food", "gift", "warm"],
+  { id: "i088", size: "4:5", bg: "linear-gradient(180deg,#4A2420 0%,#7E3530 34%,#B9605A 62%,#E7B3A6 100%)", fit: ["festive", "offer", "food", "gift", "warm"],
     w: { brand: "{brand}", head: "Share the love and the sweets!", n1: "1+1", tag: "On select\nproducts", foot: "#HappyBhaiDooj" },
     L: [
       { t: "box", b: [0, 0, 100, 38], c: "linear-gradient(180deg, rgba(110,40,40,.85), rgba(110,40,40,0))" },
@@ -89,5 +89,6 @@ export const india14: Spec[] = [
       { t: "txt", k: "n1", b: [29, 22.2, 18, 7.6], s: 7.4, f: "c", c: "#fff", a: "c", v: "m", n: 1 },
       { t: "txt", k: "tag", b: [47, 22.4, 25, 7.4], s: 3.3, f: "i", w: 800, c: "#fff", v: "m", u: 1, ls: 0.1, lh: 1.05 },
       { t: "txt", k: "foot", b: [20, 32.6, 60], s: 3.6, f: "i", w: 700, c: "#fff", a: "c", n: 1 },
+      { t: "pro", b: [12, 40, 76, 56], sh: 2 },
     ] },
 ];

@@ -14,7 +14,7 @@ export const india5: Spec[] = [
       { t: "logo", b: [8, 4.6, 14, 5.4] },
       { t: "txt", k: "head", b: [24, 2.6, 72], s: 4.4, f: "c", c: "#6E1E1E", u: 1, lh: 1.15, ls: 0.04 },
       { t: "box", b: [7, 15, 66, 82], c: "#F7F1E8", bd: "5px dashed #CBB9A4", sh: 1 },
-      { t: "pho", b: [11.5, 19.5, 57, 73], ps: [13, 22, 53, 68] },
+      { t: "pro", b: [13, 22, 53, 68], sh: 2 },
       { t: "txt", k: "side", b: [44, 51, 82, 11], s: 9.6, f: "d", c: "#7A1414", a: "c", u: 1, r: -90, v: "m", n: 1 },
     ] },
   { id: "i031", size: "1:1", bg: "#FFFFFF", fit: ["clean", "editorial", "fashion", "premium"],
@@ -46,7 +46,7 @@ export const india5: Spec[] = [
     w: { head: "100 days\nfree trial", kick: "Starting\nfrom", price: "{price}", foot: "The one benefit they buy it for" },
     L: [
       { t: "logo", b: [8, 4, 36, 5], c: "#F0697A" },
-      { t: "pro", b: [2, 16, 48, 62], sh: 2 },
+      { t: "pro", b: [2, 22, 48, 48], sh: 2 },
       { t: "box", b: [49, 21.5, 42, 19], c: "transparent", bd: "5px solid #fff" },
       { t: "box", b: [53, 19, 3, 4], c: "#fff" }, { t: "box", b: [84, 19, 3, 4], c: "#fff" },
       { t: "box", b: [49, 21.5, 42, 3], c: "#fff" },

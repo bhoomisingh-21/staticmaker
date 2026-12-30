@@ -38,7 +38,7 @@ export const india12: Spec[] = [
   { id: "i073", size: "9:16", bg: "#FFFFFF", fit: ["devotional", "festive", "gift", "warm", "devotional-ok"],
     w: { head: "Sweets as *lovely* as\nBappa's blessings", cta: "Get same day delivery" },
     L: [
-      { t: "pho", b: [1, 0, 98, 79], ps: [10, 4, 80, 72] },
+      { t: "pro", b: [12, 6, 76, 70], sh: 2 },
       { t: "box", b: [1, 0, 98, 79], c: "radial-gradient(ellipse at 50% 60%, rgba(255,255,255,0) 55%, rgba(255,255,255,.0))" },
       { t: "txt", k: "head", b: [2, 81, 62], s: 5.2, f: "r", w: 600, c: "#1B1B1B", lh: 1.4, hl: "#6A1B9A" },
       { t: "line", b: [2, 85.6, 60], c: "#1B1B1B" }, { t: "line", b: [2, 90.6, 54], c: "#1B1B1B" },

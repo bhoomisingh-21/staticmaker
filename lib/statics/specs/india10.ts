@@ -84,9 +84,9 @@ export const india10: Spec[] = [
       { t: "box", b: [62, 30.6, 36, 2.8], c: "#7A1220", shape: "ticket" },
       { t: "txt", k: "t1", b: [62, 30.6, 36, 2.8], s: 3.2, f: "i", w: 800, c: "#fff", a: "c", v: "m", u: 1, ls: 0.12, n: 1 },
       { t: "pro", b: [8, 37, 86, 37], sh: 2 },
-      { t: "txt", k: "note", b: [20, 46, 28], s: 2.3, f: "i", w: 600, c: "#222", u: 1, n: 2 },
+      { t: "txt", k: "note", b: [60, 70, 36], s: 2.3, f: "i", w: 600, c: "#222", a: "r", u: 1, n: 2, z: 30 },
       { t: "txt", k: "sub", b: [5, 74.6, 90], s: 3.8, f: "i", w: 600, c: "#222", a: "c", n: 1 },
-      { t: "box", b: [0, 78, 100, 4.8], c: "linear-gradient(90deg,#5A0A12,#8A1422,#5A0A12)" },
+      { t: "box", b: [0, 78, 51, 4.8], c: "linear-gradient(90deg,#5A0A12,#8A1422)" }, { t: "box", b: [49, 78, 51, 4.8], c: "linear-gradient(90deg,#8A1422,#5A0A12)" },
       { t: "txt", k: "offer", b: [2, 78, 96, 4.8], s: 4.4, f: "i", w: 800, c: "#fff", a: "c", v: "m", n: 1 },
     ] },
 ];

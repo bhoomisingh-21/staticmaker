@@ -22,7 +22,7 @@ export const india6: Spec[] = [
   { id: "i036", size: "4:5", bg: "radial-gradient(ellipse at 60% 30%, #E6CFB5 0%, #C9A988 100%)", fit: ["festive", "combo", "beauty", "herbal", "devotional-ok"],
     w: { head: "{brand}\nBest Combo", sub: "{product}\nfor the festive season", h2: "New Year\nSankranti offer", badge: "{off}%\noff", list: "Benefit one\nBenefit two\nBenefit three\nBenefit four", cta: "Order now", foot: "{site}" },
     L: [
-      { t: "pho", b: [44, 42, 56, 58], ps: [48, 46, 50, 50] },
+      { t: "pro", b: [48, 46, 50, 50], sh: 2 },
       { t: "box", b: [8, 6, 57, 47], c: "rgba(110,72,48,.92)", rad: 3 },
       { t: "txt", k: "head", b: [12, 9, 50], s: 7.4, f: "s", c: "#fff", lh: 1.02 },
       { t: "txt", k: "sub", b: [12, 30.6, 52], s: 3.8, f: "i", w: 400, c: "#fff", lh: 1.25 },
@@ -76,12 +76,12 @@ export const india6: Spec[] = [
       { t: "txt", k: "h2", b: [2, 43, 60], s: 11, f: "h", c: "#FFE44D", n: 1 },
       { t: "pro", b: [38, 34, 60, 64], sh: 2 },
     ] },
-  { id: "i040", size: "9:16", bg: "#000", fit: ["festive", "premium", "real-estate", "aspiration", "devotional-ok"],
+  { id: "i040", size: "9:16", bg: "linear-gradient(180deg,#3B4A6B 8%,#B9603A 30%,#F0A058 40%,#5A4A32 56%,#141210 68%,#000 80%)", fit: ["festive", "premium", "real-estate", "aspiration", "devotional-ok"],
     w: { kick: "This Sankranti,", head: "Rise", sub: "with {brand}", t1: "Pay just *10% now*", t2: "Nothing for 12 months", price: "{product} at {price}", tag: "{site}", foot: "T&C apply. Offer details on the website." },
     L: [
       { t: "box", b: [0, 0, 100, 8], c: "#fff" },
       { t: "logo", b: [3, 1, 40, 6] },
-      { t: "pho", b: [0, 8, 100, 54], ps: [22, 26, 56, 34] },
+      { t: "pro", b: [22, 26, 56, 34], sh: 2 },
       { t: "box", b: [0, 46, 100, 26], c: "linear-gradient(180deg, rgba(0,0,0,0), #000 60%)" },
       { t: "txt", k: "kick", b: [10, 9.4, 80], s: 3.4, f: "i", w: 600, c: "#fff", a: "c", u: 1, ls: 0.3 },
       { t: "box", b: [30, 13.5, 40, 9.5], c: "#FBF4E2", rad: 6, bd: "3px solid #C9A24A" },

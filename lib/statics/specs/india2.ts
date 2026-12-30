@@ -7,7 +7,7 @@ export const india2: Spec[] = [
     w: { brand: "{brand}\nsince always", quote: "“The centre of attraction”\nthe one every home asks for", name: "{product}" },
     L: [
       { t: "box", b: [2, 3, 96, 72], c: "#C9A84F", bd: "3px solid #5A3A1A" },
-      { t: "pho", b: [3.5, 4.5, 93, 69], ps: [30, 8, 40, 63] },
+      { t: "pro", b: [26, 7, 48, 64], sh: 2 },
       { t: "txt", k: "brand", b: [4, 78, 24], s: 4, f: "s", c: "#4A2E14", a: "c", u: 1, lh: 1.15 },
       { t: "txt", k: "quote", b: [27, 79, 46], s: 3, f: "s", c: "#3A2410", a: "c", lh: 1.3 },
       { t: "txt", k: "name", b: [73, 78, 25], s: 4.6, f: "s", c: "#4A2E14", a: "c", u: 1, lh: 1.15 },
@@ -26,7 +26,7 @@ export const india2: Spec[] = [
   { id: "i013", size: "1:1", bg: "#FFFFFF", fit: ["clean", "launch", "science", "premium"],
     w: { kick: "New launch", head: "{product}", n1: "2.5%", t1: "Hero\nactive", sub: "Does the one thing you need, well", cta: "Shop now" },
     L: [
-      { t: "pho", b: [56, 0, 44, 100], ps: [60, 20, 36, 60] },
+      { t: "pro", b: [58, 12, 40, 76], sh: 2 },
       { t: "box", b: [50, 0, 14, 100], c: "linear-gradient(90deg,#fff,rgba(255,255,255,0))" },
       { t: "txt", k: "kick", b: [6, 17.5, 30], s: 3.5, f: "i", w: 500, c: "#222" },
       { t: "line", b: [24, 20.6, 7], c: "#555" },
@@ -56,7 +56,7 @@ export const india2: Spec[] = [
       { t: "txt", k: "brand", b: [10, 9.5, 80], s: 7, f: "s", c: "#1B1B1B", a: "c", u: 1, ls: 0.06 },
       { t: "svg", b: [8, 17, 84, 19], vb: "0 0 100 50", d: ["#F8E2C8", "#F3D2AE", "#EBC193", "#E0AE7E", "#D59C6B", "#C88A5A", "#B87849", "#A5663D", "#8F5532", "#7A4428", "#663720", "#542B18", "#43210F", "#331808"].map((c, i, a) => { const t = Math.PI * (1 - i / (a.length - 1)); return `<circle cx="${50 + 44 * Math.cos(t)}" cy="${46 - 40 * Math.sin(t)}" r="3.6" fill="${c}"/>`; }).join("") },
       { t: "txt", k: "tag", b: [13, 29, 40], s: 2.6, f: "i", w: 600, c: "#C0405A", r: -35 },
-      { t: "pho", b: [0, 33, 100, 67], ps: [18, 40, 64, 32] },
+      { t: "pro", b: [16, 36, 68, 36], sh: 2 },
       { t: "box", b: [0, 33, 100, 67], c: "linear-gradient(180deg, rgba(251,227,234,.9) 0%, rgba(251,227,234,0) 18%, rgba(232,154,176,0) 60%, rgba(214,110,140,.75) 100%)" },
       { t: "txt", k: "head", b: [5, 72.5, 90], s: 12, f: "d", c: "#FFFFFF", a: "c", u: 1, sh: "0 3px 16px rgba(120,20,50,.45)" },
       { t: "txt", k: "sub", b: [10, 79.6, 80], s: 3.4, f: "i", w: 600, c: "#FFF3F6", a: "c" },

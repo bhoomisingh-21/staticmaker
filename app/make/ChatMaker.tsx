@@ -13,6 +13,7 @@ import { dropImage, getImage, putImage } from "@/lib/client/imageStore";
 import { cleanPlan, directorPrompt, type DirectorPlan } from "@/lib/templates/director";
 import { fileToData, proxied, saveAs, shrink } from "@/lib/client/images";
 import { cutout } from "@/lib/client/cutout";
+import { cleanLogo, cutProduct } from "@/lib/client/segment";
 import { applyTweak, lightTweak, cutFlatBg, cropTo, extendLooksReal, extendCompose, extendFrame, logoLikeness, logoPosFrom, logoPosName, refit, stampLogo, type LogoPos } from "@/lib/client/adCanvas";
 import TextFix, { type Swap } from "@/components/make/TextFix";
 import WaitBox from "@/components/make/WaitBox";
@@ -31,7 +32,7 @@ import { deleteStudio, getStudio, listStudio, studioPieces, type OldChat } from 
 type Words = Record<string, string>;
 type Msg =
   | { id: string; role: "user"; text: string; img?: string; imgs?: string[] }
-  | { id: string; role: "bot"; kind: "text"; text: string; tone?: "bad" | "good"; chips?: string[]; img?: string }
+  | { id: string; role: "bot"; kind: "text"; text: string; tone?: "bad" | "good"; chips?: string[]; img?: string; cuts?: boolean }
   | { id: string; role: "bot"; kind: "picks"; text: string; ids: string[] } // the library layouts that suit this product, drawn with it
   | { id: string; role: "bot"; kind: "thinking"; text: string }
   | { id: string; role: "bot"; kind: "product"; text: string }
@@ -55,6 +56,7 @@ type Session = {
   mode?: Mode; // product photos, AI draws the whole ad, or a code template does
   extras?: Record<string, Extras>; // product photo / logo added on top of a format, per format
   keepBg?: boolean; // they asked for the original photo, with its background
+  noGift?: boolean; // they don't want the free gift on the ad
   pics?: string[]; // more product photos for Product photo mode (other angles, or other products in the same shot)
   pinned?: boolean; // pinned to the top of the sidebar
   project?: string; // the project this chat belongs to
@@ -249,6 +251,8 @@ export default function ChatMaker() {
   const fitCache = useRef(new Map<string, Extras>()); // where the product photo fits, per size
   const [fix, setFix] = useState<{ swaps: Swap[]; id?: string } | null>(null); // free text change on an AI-drawn ad
   const [cuts, setCuts] = useState<Record<string, string>>({});
+  const [gifts, setGifts] = useState<Record<string, string>>({}); // a free gift cut out of the same photo
+  const [logos, setLogos] = useState<Record<string, string>>({}); // logos with their background taken off ("" = keep as is)
   const [cutAr, setCutAr] = useState<Record<string, number>>({}); // width ÷ height of each cut-out // product photo → the same photo with its plain background removed
 
   const up = useCallback((p: Partial<Session> | ((x: Session) => Partial<Session>)) => setS((x) => ({ ...x, ...(typeof p === "function" ? p(x) : p), at: Date.now() })), []);
@@ -348,15 +352,26 @@ export default function ChatMaker() {
   useEffect(() => {
     const src = s.product.image; if (!src || cuts[src]) return;
     let live = true;
-    cutout(proxied(src)).then((c) => { if (!c || !live) return; const im = new Image(); im.onload = () => setCutAr((x) => ({ ...x, [src]: im.naturalWidth / Math.max(1, im.naturalHeight) })); im.src = c; setCuts((x) => ({ ...x, [src]: c })); });
+    // Free in-browser cut-out (any background, listing banners too); the old plain-background method if the model can't load
+    cutProduct(proxied(src)).then(async (r) => r || (await cutout(proxied(src)).then((c) => (c ? { product: c, banner: false, gift: undefined as string | undefined } : null)))).then((r) => {
+      if (!r || !live) return;
+      const im = new Image(); im.onload = () => setCutAr((x) => ({ ...x, [src]: im.naturalWidth / Math.max(1, im.naturalHeight) })); im.src = r.product;
+      setCuts((x) => ({ ...x, [src]: r.product })); if (r.gift) setGifts((x) => ({ ...x, [src]: r.gift! }));
+    });
     return () => { live = false; };
   }, [s.product.image]); // eslint-disable-line react-hooks/exhaustive-deps
   const cutSrc = !s.keepBg ? cuts[s.product.image] : "";
+  const giftSrc = !s.keepBg && !s.noGift ? gifts[s.product.image] : "";
+  // Logos with a plain background (white box, coloured tile) get it taken off, free, so they sit on any ad
+  useEffect(() => {
+    const src = s.brand.logo; if (!src || logos[src] !== undefined) return;
+    cleanLogo(proxied(src)).then((c) => setLogos((x) => ({ ...x, [src]: c || "" }))).catch(() => setLogos((x) => ({ ...x, [src]: "" })));
+  }, [s.brand.logo]); // eslint-disable-line react-hooks/exhaustive-deps
   const base = useMemo(() => ({
-    brand: { ...s.brand, logo: s.showLogo && s.brand.logo ? proxied(s.brand.logo) : undefined },
-    product: cutSrc ? { ...withPrice(s.product, s.price), image: cutSrc, cut: true } : { ...withPrice(s.product, s.price), image: proxied(s.product.image) },
+    brand: { ...s.brand, logo: s.showLogo && s.brand.logo ? logos[s.brand.logo] || proxied(s.brand.logo) : undefined },
+    product: cutSrc ? { ...withPrice(s.product, s.price), image: cutSrc, cut: true, ...(giftSrc ? { gift: giftSrc } : {}) } : { ...withPrice(s.product, s.price), image: proxied(s.product.image) },
     photo: s.photo ? proxied(s.photo) : undefined,
-  }), [s.brand, s.showLogo, s.product, s.photo, cutSrc, s.price]); // eslint-disable-line react-hooks/exhaustive-deps
+  }), [s.brand, s.showLogo, s.product, s.photo, cutSrc, giftSrc, logos, s.price]); // eslint-disable-line react-hooks/exhaustive-deps
   const zoom = s.extras?.[tpl.id]?.scale;
   const data: AdData = { ...base, product: zoom ? { ...base.product, scale: zoom } : base.product, t, lang: s.lang };
   const ex = s.extras?.[tpl.id];
@@ -676,7 +691,7 @@ export default function ChatMaker() {
     if (tp && !s.msgs.some((m) => m.role === "bot" && m.kind === "ad")) { // their picked layout: nothing is made until they OK the photo and logo
       up({ tplId: tp.id, mode: "template", ...(tp.size ? { size: tp.size } : {}) });
       pendingMake.current = { tp, lang };
-      say({ role: "bot", kind: "text", text: `Before I make your **${qn(tp.name)}**: check the product photo above (tap a cleaner one if the first isn't right) and your logo. Then tap **${MAKE_IT.slice(2)}**.`, chips: [MAKE_IT, NEW_PHOTO] });
+      say({ role: "bot", kind: "text", cuts: true, text: `Before I make your **${qn(tp.name)}**: here's your product cut out of its photo, the free gift if your photo has one, and your logo with no background. If one isn't right, tap a cleaner photo above. Then tap **${MAKE_IT.slice(2)}**.`, chips: [MAKE_IT, NEW_PHOTO, NO_GIFT] });
       return;
     }
     if (mode !== "photo" && !s.msgs.some((m) => m.role === "bot" && (m.kind === "ad" || m.kind === "picks"))) { // no layout picked yet: the library layouts that suit this product, free
@@ -704,7 +719,7 @@ export default function ChatMaker() {
     }
   }
   // "Show the price in the ad?" once per chat, before the first ad, and only when there is a price
-  const MAKE_IT = "✅ Looks right, make it", NEW_PHOTO = "📎 Use another photo", MORE_FITS = "More layouts that suit it";
+  const MAKE_IT = "✅ Looks right, make it", NEW_PHOTO = "📎 Use another photo", MORE_FITS = "More layouts that suit it", NO_GIFT = "🎁 Leave out the free gift";
   // The next best library layouts for this product (skips the ones already shown)
   function morePicks(echo = true) {
     const seen = s.msgs.flatMap((m) => (m.role === "bot" && m.kind === "picks" ? m.ids : []));
@@ -1374,6 +1389,7 @@ export default function ChatMaker() {
     if (c === MAKE_IT) { const p = pendingMake.current || { tp: tpl }; pendingMake.current = null; say({ role: "user", text: MAKE_IT.slice(2) }); writeCopy("", p.lang || s.lang, { tpl: p.tp, first: true }); return; }
     if (c === NEW_PHOTO) { fileRef.current?.click(); return; }
     if (c === MORE_FITS) { morePicks(); return; }
+    if (c === NO_GIFT) { up({ noGift: !s.noGift }); say({ role: "bot", kind: "text", text: s.noGift ? "The free gift is back on the ad." : "Done, the free gift stays off the ad." }); return; }
     if (c === PRICE_SHOW || c === PRICE_OFF || c === PRICE_NONE) { say({ role: "user", text: c.replace(/^\S+\s/, "") }); setPrice(c === PRICE_NONE ? "none" : c === PRICE_SHOW ? "show" : "off"); return; }
     if (c === AS_LOGO) { useLogo(); return; }
     if (c === UP_LOGO) { logoRef.current?.click(); return; }
@@ -1395,7 +1411,7 @@ export default function ChatMaker() {
   }
 
   function restore(h: Session) {
-    setS(h); photos.current = []; setSide(false); setPanel(""); setDEdit(null); setView("chat");
+    forgetPick(); setS(h); photos.current = []; setSide(false); setPanel(""); setDEdit(null); setView("chat");
     if (!h.product.image) getImage("p:" + h.id).then((img) => { if (img) setS((x) => (x.id !== h.id ? x : { ...x, product: { ...x.product, image: img } })); });
     Promise.all([0, 1].map((i) => getImage(`p:${h.id}:${i}`))).then((ps) => { const got = ps.filter(Boolean) as string[]; if (got.length) setS((x) => (x.id !== h.id ? x : { ...x, pics: got })); });
     const ds = h.msgs.filter((m) => m.role === "bot" && (m.kind === "design" || m.kind === "shot") && !m.img).map((m) => m.id);
@@ -1421,7 +1437,9 @@ export default function ChatMaker() {
     const ns: Session = { ...newSession(), id: "studio-" + o.id, studio: o.id, title: o.title || product.name || "Studio ad", at: o.updated, brand: { ...brand, name: kit?.name || brand.name }, product, images: product.image ? [product.image] : [], msgs };
     restore(ns);
   }
-  function startNew(project?: string) { setS({ ...newSession(), ...(project ? { project } : {}) }); photos.current = []; setInput(""); setSide(false); setPanel(""); setView("chat"); setAtt([]); }
+  // A template picked from /templates belongs to the chat it started; a new or older chat starts clean
+  function forgetPick() { chosen.current = ""; pendingMake.current = null; if (typeof window !== "undefined" && window.location.search) window.history.replaceState(null, "", window.location.pathname); }
+  function startNew(project?: string) { forgetPick(); setS({ ...newSession(), ...(project ? { project } : {}) }); photos.current = []; setInput(""); setSide(false); setPanel(""); setView("chat"); setAtt([]); }
   // sidebar actions: pin, rename, move to a project
   function patchChat(id: string, p: Partial<Session>) {
     setHistory((h) => { const n = h.map((x) => (x.id === id ? { ...x, ...p } : x)); try { if (ukey) localStorage.setItem(ukey, JSON.stringify(n)); } catch { /* ignore */ } return n; });
@@ -1746,6 +1764,9 @@ export default function ChatMaker() {
                   {m.kind === "ideas" && <Ideas m={m} busy={!!busy} render={(x, hook) => { const w = wordsFor(x), k = (x.fields.find((f) => /^(headline|title|hook|hl|big|quote|line)$/i.test(f.key)) || x.fields.find((f) => /head|title/i.test(f.key)))?.key; return renderAd(x, { ...base, t: k && hook ? { ...w, [k]: hook } : w, lang: s.lang }, "4:5"); }} onPick={runIdea} />}
                   {m.kind === "picks" && <Picks m={m} current={s.tplId} busy={!!busy} onPick={(id) => { chosen.current = id; pickTemplate(id); }} render={(x) => renderAd(x, { ...base, t: wordsFor(x), lang: s.lang }, x.size || "4:5")} />}
                   {m.kind === "text" && m.img && <img className="cm-picked" src={m.img} alt="The static you picked" />}
+                  {m.kind === "text" && m.cuts && <div className="cm-cuts">
+                    {[["Your product", cuts[s.product.image]], ["Free gift", s.noGift ? "" : gifts[s.product.image]], ["Your logo", s.brand.logo ? logos[s.brand.logo] || proxied(s.brand.logo) : ""]].filter(([l, v], i) => v || i === 0).map(([l, v]) => <figure key={l}>{v ? <img src={v} alt={l} /> : <span className="cm-spin" />}<figcaption>{v ? l : "Cutting out your product…"}</figcaption></figure>)}
+                  </div>}
                   {m.kind === "picker" && <Picker m={m} current={s.tplId} onPick={pickTemplate} render={(x) => renderAd(x, { ...base, t: wordsFor(x), lang: s.lang }, "4:5")} />}
                   {m.kind === "ad" && adCard(m, m.id === lastAdId)}
                   {m.kind === "design" && designCard(m, m.id === lastDesign?.id)}

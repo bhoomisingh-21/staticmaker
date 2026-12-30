@@ -66,7 +66,7 @@ export const wA: Spec[] = [
       { t: "txt", k: "q", b: [0.5, 0, 88, 6.4], s: 5.2, f: "i", w: 500, c: "#1A1A1A", v: "m", n: 1, ls: -0.02 },
       { t: "svg", b: [90.5, 1.2, 6, 4.4], vb: "0 0 24 24", keep: 1, d: `<circle cx="13" cy="10" r="6" stroke="#222" stroke-width="2.4" fill="none"/><path d="M9 14l-5 6" stroke="#222" stroke-width="2.6" stroke-linecap="round"/>` },
       ...pill([14, 12.4, 70, 6.6], "#C8EEC2", "head", 5.6, "#1A1A1A", { rad: 0, w: 500 }),
-      { t: "pro", b: [36, 26, 30, 66], sh: 1 },
+      { t: "pro", b: [32, 26, 38, 66], sh: 1 },
       { t: "txt", k: "t1", b: [6, 33.4, 28], s: 4.6, f: "i", w: 500, c: "#222", lh: 1.05 },
       { t: "line", b: [13, 42, 0.1, 4.5], c: "#666" }, { t: "line", b: [13, 46.5, 30], c: "#666" },
       { t: "txt", k: "t2", b: [69, 30.4, 31], s: 4.6, f: "i", w: 500, c: "#222", lh: 1.05 },
@@ -104,7 +104,7 @@ export const wA: Spec[] = [
       { t: "txt", k: "head", b: [4, 21.4, 52], s: 9.4, f: "i", w: 800, c: "#111", a: "r", n: 1, ls: -0.03 },
       { t: "txt", k: "brand", b: [57, 21.4, 41], s: 9.4, f: "i", w: 800, c: "#FFFFFF", bg: "#111111", pad: 0.06, n: 1, ls: -0.03 },
       { t: "txt", k: "sub", b: [10, 29.6, 80], s: 4.4, f: "i", w: 600, c: "#222", a: "c", n: 1 },
-      { t: "pro", b: [15, 34.5, 70, 34], sh: 2 },
+      { t: "pro", b: [11, 33, 78, 44], sh: 2 },
       { t: "txt", k: "t1", b: [4, 80.6, 24], s: 3.3, f: "i", w: 600, c: "#2A2A2A", a: "c", lh: 1.15 },
       { t: "line", b: [29.5, 80, 0.1, 5.4], c: "#444" },
       { t: "txt", k: "t2", b: [31, 80.6, 35], s: 3.3, f: "i", w: 600, c: "#2A2A2A", a: "c", lh: 1.15 },
@@ -199,7 +199,7 @@ export const wA: Spec[] = [
     lab: { h2: "Boxed line", p1: "Point 1", p2: "Point 2", p3: "Point 3", p4: "Point 4" },
     L: [
       { t: "box", b: [-20, 0, 80, 70], c: "radial-gradient(ellipse at 40% 40%, rgba(255,255,255,.55), rgba(255,255,255,0) 65%)" },
-      { t: "pro", b: [-10, 26, 46, 70], r: 10, sh: 2 },
+      { t: "pro", b: [0, 54, 44, 44], sh: 2 },
       { t: "txt", k: "head", b: [35, 20.6, 62], s: 10.6, f: "i", w: 800, c: "#111", lh: 1.0, ls: -0.03 },
       { t: "txt", k: "h2", b: [35, 34.6, 62], s: 10.6, f: "i", w: 800, c: "#FFFFFF", bg: "#111111", pad: 0.06, n: 1, ls: -0.03 },
       { t: "txt", k: "sub", b: [35, 44.6, 63], s: 3.9, f: "i", w: 500, c: "#222", hl: "#111", n: 1, ls: -0.02 },
@@ -232,16 +232,19 @@ export const wA: Spec[] = [
       { t: "logo", b: [35, 73.4, 30, 3], a: "c", c: "#2A2826" },
     ] },
   // w14 one quiet line on photo
-  { id: "w14", size: "9:16", bg: "photo", dim: 0.25, ps: [22, 4, 56, 32], fit: ["premium", "minimal", "fashion", "elegant", "editorial"],
+  { id: "w14", size: "9:16", bg: "photo", dim: 0.25, ps: [14, 4, 72, 34], fit: ["premium", "minimal", "fashion", "elegant", "editorial"],
     w: { head: "The {product}\nyou'll love for years" },
     L: [
       { t: "box", b: [0, 34, 100, 22], c: "linear-gradient(180deg, rgba(0,0,0,0), rgba(0,0,0,.25) 50%, rgba(0,0,0,0))" },
       { t: "txt", k: "head", b: [10, 40.4, 80], s: 6.6, f: "s", c: "#F2F0EC", a: "c", lh: 1.12 },
     ] },
   // w15 product, no words
-  { id: "w15", size: "4:5", bg: "photo", ps: [14, 5, 72, 90], fit: ["minimal", "premium", "fashion", "clean"],
+  { id: "w15", size: "4:5", bg: "radial-gradient(ellipse at 50% 38%, #F3F3F1 0%, #E6E6E4 70%, #DCDCDA 100%)", fit: ["minimal", "premium", "fashion", "clean"],
     w: {},
-    L: [] },
+    L: [
+      { t: "box", b: [10, 88, 80, 8], c: "radial-gradient(ellipse, rgba(0,0,0,.16), rgba(0,0,0,0) 70%)" },
+      { t: "pro", b: [12, 6, 76, 86], sh: 1 },
+    ] },
   // w16 customer quote as headline + range
   { id: "w16", size: "4:5", bg: "#FFFFFF", fit: ["proof", "range", "trust", "story"],
     w: { quote: "\"Never buying\nanywhere else.\"", by: "— Priya, 2025", t1: "Original", t2: "Mini", t3: "Gold", t4: "Gift Edition", try: "TRY", try2: "Every Style", t5: "Matte\nBlack", t6: "Antique\nFinish", t7: "Limited\nEdition", t8: "Classic", foot: "Results and experiences vary from person to person. Pictures are for illustration; actual colour and finish may vary slightly." },
@@ -567,7 +570,7 @@ export const wA: Spec[] = [
       { t: "txt", k: "v2", b: [60, 52, 40], s: 3.6, f: "i", w: 600, c: "#FFFFFF", a: "c", n: 1 },
       { t: "box", b: [-14, 68, 104, 40], c: "linear-gradient(180deg,#FFFFFF,#E4DFD8)", shape: "circle" },
       { t: "pro", b: [0, 34, 74, 46], sh: 2 },
-      { t: "txt", k: "foot", b: [12, 84.6, 76], s: 1.2, f: "i", w: 400, c: "#8A8178", a: "c", n: 1 },
+      { t: "txt", k: "foot", b: [12, 86.6, 76], s: 1.2, f: "i", w: 400, c: "#8A8178", a: "c", n: 1 },
     ] },
   // w35 risk-free trial
   { id: "w35", size: "9:16", bg: "#1E5545", fit: ["trust", "premium", "minimal", "health"],
@@ -713,7 +716,7 @@ export const wA: Spec[] = [
       { t: "txt", k: "head", b: [5, 24, 90], s: 13.4, f: "i", w: 700, c: "#FFFFFF", a: "c", n: 1, ls: -0.03 },
       { t: "txt", k: "sub", b: [3, 33.6, 94], s: 8.4, f: "i", w: 300, c: "#FFFFFF", a: "c", n: 1, ls: -0.02 },
       { t: "svg", b: [0, 43, 36, 23], vb: "0 0 36 23", d: `<path d="M2 4c4-4 9 1 6 8s-7 3-3-3 9-5 9 2-5 7-1 7 6-4 10-2 7 4 11 6" stroke="#F28C38" stroke-width="1.4" fill="none" stroke-linecap="round"/><path d="M29 17l5 3.6-5 1.6" stroke="#F28C38" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>` },
-      { t: "pro", b: [32, 44, 36, 33], sh: 2 },
+      { t: "pro", b: [27, 41, 46, 37], sh: 2 },
       { t: "txt", k: "cta", b: [20, 79.6, 60], s: 3.8, f: "i", w: 600, c: "#FFFFFF", a: "c", n: 1, ls: 0.1 },
     ] },
   // w46 tiered spend offer, words only
@@ -792,7 +795,7 @@ export const wA: Spec[] = [
     L: [
       { t: "box", b: [11, 10.4, 21, 7.4], c: "#5E6B5C", rad: 1, r: -14 },
       { t: "txt", k: "tag", b: [11, 10.4, 21, 7.4], s: 5.4, f: "i", w: 600, c: "#FFFFFF", a: "c", v: "m", n: 1, r: -14 },
-      ...pill([26, 15.6, 64, 9.4], "#F47D55", "head", 5.8, "#FFFFFF", { rad: 0.6, w: 500 }),
+      { t: "txt", k: "head", b: [26, 15.6, 64, 9.4], s: 5.8, f: "i", w: 500, c: "#FFFFFF", bg: "#F47D55", pad: 0.28, a: "r", v: "m", n: 1 },
       ...pill([41, 25, 49, 6.6], "#FFFFFF", "code", 4.4, "#F47D55", { rad: 0.4, w: 500 }),
       ...pill([67, 32.4, 23, 2.8], "#F47D55", "min", 1.6, "#FFFFFF", { rad: 0.4, w: 500 }),
     ] },
@@ -830,7 +833,8 @@ export const wA: Spec[] = [
       { t: "txt", k: "k1", b: [27, 35.6, 48], s: 8, f: "d", c: "#F0427A", a: "c", n: 1, u: 1, r: -3, st: "1px #ffffff" },
       { t: "txt", k: "k2", b: [27, 43.6, 48], s: 12, f: "d", c: "#FFFFFF", a: "c", n: 1, u: 1, r: -3 },
       { t: "box", b: [23, 61, 54, 21], c: "#F23A3A", rad: 1.4, r: -3 },
-      { t: "box", b: [27, 71, 46, 9], c: "#FFFFFF", rad: 0.8, r: -3 },
+      { t: "box", b: [26, 61.6, 48, 7.6], c: "#F23A3A", rad: 0.6, r: -3 },
+      { t: "box", b: [27.5, 71, 45, 8.8], c: "#FFFFFF", rad: 0.8, r: -3 },
       { t: "txt", k: "was", b: [27, 62.4, 46], s: 5, f: "d", c: "#FFFFFF", a: "c", n: 1, u: 1, r: -3 },
       { t: "txt", k: "price", b: [27, 70.6, 46, 9.6], s: 9, f: "d", c: "#F23A3A", a: "c", v: "m", n: 1, r: -3 },
       { t: "svg", b: [0, 86, 100, 14], vb: "0 0 100 14", d: `<path d="M0 6 L22 3 L30 14 L0 14Z" fill="#0B0F18"/><path d="M38 6 L66 4 L70 14 L34 14Z" fill="#101622"/><path d="M76 3 L100 5 L100 14 L72 14Z" fill="#0B0F18"/>` },

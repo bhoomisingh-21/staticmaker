@@ -30,7 +30,7 @@ export const india7: Spec[] = [
     L: [
       { t: "logo", b: [70, 1.5, 28, 5.5], a: "r" },
       { t: "box", b: [36, 1, 28, 27], c: "radial-gradient(circle, #F9C934 0%, #E8731C 80%)", shape: "circle", bd: "4px solid #2E8B2E" },
-      { t: "txt", k: "head", b: [36, 4.5, 28], s: 4.2, f: "si", w: 700, c: "#fff", a: "c", lh: 1, sh: "1px 1px 0 #7A2A0A" },
+      { t: "txt", k: "head", b: [30, 3, 40], s: 6.4, f: "si", w: 700, c: "#7A3A1E", a: "c", lh: 1, sh: "1px 1px 0 rgba(255,255,255,.6)" },
       { t: "box", b: [32, 32, 36, 7], c: "#7A3A1E", rad: 0.8 },
       { t: "txt", k: "t1", b: [32, 32, 36, 7], s: 2.4, f: "s", w: 700, c: "#fff", a: "c", v: "m", lh: 1.1 },
       { t: "txt", k: "sub", b: [16, 41, 68], s: 1.9, f: "s", w: 700, c: "#333", a: "c", lh: 1.25 },
@@ -42,7 +42,7 @@ export const india7: Spec[] = [
     L: [
       { t: "logo", b: [3, 2.6, 14, 5], c: "#fff" },
       { t: "svg", b: [18, 12, 64, 64], d: KOLAM },
-      { t: "pro", b: [38, 30, 24, 28], sh: 2 },
+      { t: "pro", b: [22, 12, 56, 62], sh: 2 },
       { t: "txt", k: "head", b: [5, 80, 90], s: 7.4, f: "r", w: 500, c: "#fff", a: "c", n: 1 },
     ] },
   { id: "i045", size: "1:1", bg: "#F2B71E", fit: ["festive", "greeting", "regional", "bold"],
@@ -52,8 +52,8 @@ export const india7: Spec[] = [
       { t: "svg", b: [3, 3, 94, 94], d: LINEART },
       { t: "logo", b: [42, 4, 16, 6], a: "c" },
       { t: "pro", b: [30, 18, 40, 46], sh: 2 },
-      { t: "txt", k: "head", b: [5, 66, 90], s: 10.5, f: "c", c: "#1E3F8F", a: "c", u: 1, i: 1, n: 1 },
-      { t: "txt", k: "sub", b: [10, 80, 80], s: 2.3, f: "c", c: "#1E3F8F", a: "c", u: 1, n: 1 },
+      { t: "txt", k: "head", b: [5, 71, 90], s: 10.5, f: "c", c: "#1E3F8F", a: "c", u: 1, i: 1, n: 1 },
+      { t: "txt", k: "sub", b: [10, 85, 80], s: 2.3, f: "c", c: "#1E3F8F", a: "c", u: 1, n: 1 },
     ] },
   { id: "i046", size: "9:16", bg: "linear-gradient(180deg,#F7B9B0 0%,#FFF4F0 20%,#F2F2F2 38%,#5A5A5A 60%,#111 80%)", fit: ["festive", "patriotic", "offer", "premium"],
     w: { kick: "Salute to the", head: "Braves", sub: "Additional *Republic Day* benefit\nfor the people who serve", t1: "Benefits up to", price: "{price}*", cta: "Book now", foot: "*T&C apply. On select models." },

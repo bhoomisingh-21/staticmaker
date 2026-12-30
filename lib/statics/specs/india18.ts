@@ -1,6 +1,7 @@
 import type { Layer, Spec } from "../engine";
 
-const tiles = (): Layer[] => [0, 1, 2].flatMap((r) => [0, 1, 2].flatMap((c): Layer[] => [{ t: "box", b: [20 + c * 21, 36 + r * 6.2, 17, 4.6], c: "#fff", rad: 0.6, sh: 1 }, { t: "pro", b: [21 + c * 21, 36.4 + r * 6.2, 15, 3.8] }]));
+// the empty txt in each tile keeps its white box drawn over a plate (the plate erased the other brands' tiles)
+const tiles = (): Layer[] => [0, 1, 2].flatMap((r) => [0, 1, 2].flatMap((c): Layer[] => [{ t: "box", b: [20 + c * 21, 36 + r * 6.2, 17, 4.6], c: "#fff", rad: 0.6, sh: 1 }, { t: "txt", k: "tile", b: [20 + c * 21, 36 + r * 6.2, 17, 1], s: 1, c: "#fff" }, { t: "pro", b: [21 + c * 21, 36.4 + r * 6.2, 15, 3.8] }]));
 
 export const india18: Spec[] = [
   { id: "i107", size: "9:16", bg: "linear-gradient(180deg,#F2F2F2 0%,#DADADA 100%)", fit: ["tech", "features", "bold", "clean"],
@@ -67,19 +68,20 @@ export const india18: Spec[] = [
       { t: "pro", b: [40.5, 68, 19, 20] },
     ] },
   { id: "i112", size: "9:16", bg: "radial-gradient(ellipse at 50% 30%, #5A2ED0 0%, #2A1288 55%, #150A4A 100%)", fit: ["finance", "offer", "cashback", "bold"],
-    w: { kick: "Life time free", head: "{brand} {product}", sub: "Earn 5% cashback*", t1: "on your favourite brands", cta: "Apply now", foot: "*T&C apply" },
+    w: { kick: "Life time free", head: "{brand} {product}", sub: "Earn 5% cashback*", t1: "on your favourite brands", cta: "Apply now", foot: "*T&C apply", tile: "" },
     L: [
-      { t: "box", b: [72, 1.4, 28, 6], c: "#fff" },
+      { t: "box", b: [72, 0.8, 28, 7.4], c: "#fff" },
+      { t: "txt", k: "tile", b: [72, 0.8, 28, 1], s: 1, c: "#fff" },
       { t: "logo", b: [74, 2, 24, 4.8], a: "c" },
       { t: "txt", k: "kick", b: [6, 10, 88], s: 6.4, f: "i", w: 400, c: "#fff", a: "c", n: 1 },
       { t: "txt", k: "head", b: [6, 14.6, 88], s: 6.4, f: "i", w: 700, c: "#fff", a: "c", n: 1 },
       { t: "txt", k: "sub", b: [6, 19.4, 88], s: 6, f: "i", w: 700, c: "#fff", a: "c", n: 1 },
       { t: "txt", k: "t1", b: [6, 23.4, 88], s: 4.8, f: "i", w: 400, c: "#ddd", a: "c", n: 1 },
-      { t: "box", b: [36, 28.6, 28, 4.2], c: "#E0263A", rad: 1 },
-      { t: "txt", k: "cta", b: [36, 28.6, 28, 4.2], s: 4, f: "i", w: 600, c: "#fff", a: "c", v: "m", u: 1 },
+      { t: "box", b: [35.6, 28.4, 28.8, 5], c: "#E0263A", rad: 1 },
+      { t: "txt", k: "cta", b: [35.6, 28.4, 28.8, 5], s: 4, f: "i", w: 600, c: "#fff", a: "c", v: "m", u: 1 },
       ...tiles(),
       { t: "box", b: [31, 58, 38, 36], c: "linear-gradient(160deg,#D86AC8,#6A5AE0 50%,#3AC8E8)", rad: 2, sh: 1 },
-      { t: "pro", b: [34, 62, 32, 28] },
+      { t: "pro", b: [24, 56, 52, 38] },
       { t: "txt", k: "foot", b: [70, 96, 28], s: 2, f: "i", w: 400, c: "#fff", a: "r" },
     ] },
 ];

@@ -33,7 +33,7 @@ export const sC: Spec[] = [
       { t: "ico", b: [83, 47, 6, 6], n: "curlL", c: "#222", r: 40 },
       { t: "logo", b: [35, 92, 30, 5], a: "c", c: "#222" },
     ] },
-  { id: "s103", size: "9:16", bg: "photo", ps: [30, 30, 66, 44], fit: ["compare", "story", "proof", "food", "fitness"],
+  { id: "s103", size: "9:16", bg: "photo", ps: [56, 27, 42, 44], fit: ["compare", "story", "proof", "food", "fitness"],
     w: { kick: "Let's talk about {product}.", q: "How is this different from the\nother options out there?", b1: "Most options waste\nyour money on fillers.\nNot {brand}.", b2: "With more of what\nmatters and less of\nwhat doesn't, you get\nzero empty extras,\nzero fluff.", b3: "Just great quality,\nthoughtfully made\nin every single piece.", cta: "Learn More" },
     L: [
       { t: "box", b: [6, 17.4, 67, 3.6], c: "#111", rad: 0.6 },
@@ -147,7 +147,8 @@ export const sC: Spec[] = [
       { t: "txt", k: "t2", b: [59, 50.6, 35], s: 3.6, f: "i", w: 500, c: "#1E1E1E", a: "c", lh: 1.05 },
       { t: "txt", k: "t3", b: [6, 69.6, 35], s: 3.6, f: "i", w: 500, c: "#1E1E1E", a: "c", lh: 1.05 },
       { t: "txt", k: "t4", b: [59, 69.6, 35], s: 3.6, f: "i", w: 500, c: "#1E1E1E", a: "c", lh: 1.05 },
-      { t: "box", b: [6, 89.4, 88, 6.4], c: "#6A1A3A", rad: 0.6, r: -0.6 },
+      { t: "box", b: [6, 89.4, 45, 6.4], c: "#6A1A3A", rad: 0.6, r: -0.6 },
+      { t: "box", b: [49, 89.4, 45, 6.4], c: "#6A1A3A", rad: 0.6, r: -0.6 }, // two halves: small word boxes are redrawn on the plate
       { t: "txt", k: "cta", b: [6, 89.4, 88, 6.4], s: 3.9, f: "i", w: 500, c: "#fff", a: "c", v: "m", n: 1, r: -0.6 },
     ] },
   { id: "s112", size: "9:16", bg: "linear-gradient(180deg,#2E2E2E 0%,#4A4A4A 50%,#353535 100%)", fit: ["story", "premium", "problem", "witty", "beauty"],
@@ -163,7 +164,7 @@ export const sC: Spec[] = [
     w: { t1: "A {product} that", head: "doesn't fade away", t2: "like the usual stuff", sub: "{brand} is made to last, so *it keeps working*" },
     lab: { t1: "Headline line 1", t2: "Headline line 3" },
     L: [
-      { t: "pho", b: [0, 6, 100, 54], ps: [22, 14, 56, 44] },
+      { t: "pro", b: [22, 14, 56, 44], sh: 2 }, // the product sits on the template's own scene
       { t: "box", b: [0, 4, 100, 10], c: "linear-gradient(180deg,#EAE1D6,rgba(234,225,214,0))" },
       { t: "box", b: [0, 50, 100, 11], c: "linear-gradient(180deg,rgba(234,225,214,0),#EAE1D6)" },
       { t: "txt", k: "t1", b: [6, 59.6, 88], s: 6, f: "i", w: 500, c: "#6E2632", a: "c", n: 1 },
@@ -294,8 +295,10 @@ export const sC: Spec[] = [
     w: { t1: "The Hype", t2: "Real Deal", t3: "Usual\noption", n1: "2", t4: "expert\nchecks" },
     lab: { t1: "Left title", t2: "Right title", t3: "Other bottle label", n1: "Badge number", t4: "Badge words" },
     L: [
-      { t: "box", b: [5, 5, 40, 18], c: "#fff", rad: 2.4 },
-      { t: "box", b: [55, 5, 40, 18], c: "#fff", rad: 2.4 },
+      { t: "box", b: [5, 5, 21, 18], c: "#fff", rad: 2.4 },
+      { t: "box", b: [24, 5, 21, 18], c: "#fff", rad: 2.4 }, // two halves: small word boxes are redrawn on the plate
+      { t: "box", b: [55, 5, 21, 18], c: "#fff", rad: 2.4 },
+      { t: "box", b: [74, 5, 21, 18], c: "#fff", rad: 2.4 }, // two halves: small word boxes are redrawn on the plate
       { t: "txt", k: "t1", b: [5, 5, 40, 18], s: 5.6, f: "i", w: 500, c: "#111", a: "c", v: "m", n: 1 },
       { t: "txt", k: "t2", b: [55, 5, 40, 18], s: 5.6, f: "i", w: 500, c: "#111", a: "c", v: "m", n: 1 },
       { t: "svg", b: [14, 31, 22, 66], vb: "0 0 100 300", d: `<rect x="34" y="0" width="32" height="44" rx="10" fill="#1A1A1A"/><rect x="28" y="40" width="44" height="22" rx="4" fill="#111"/><path d="M14 92q0-28 30-30h12q30 2 30 30v190q0 14-14 14H28q-14 0-14-14z" fill="#8A4A1A"/><path d="M14 92q0-28 30-30h12q30 2 30 30v190q0 14-14 14H28q-14 0-14-14z" fill="url(#sCb121)"/><defs><linearGradient id="sCb121" x1="0" x2="1"><stop offset="0" stop-color="#5A2A08" stop-opacity=".6"/><stop offset=".35" stop-color="#B36A2A" stop-opacity=".2"/><stop offset="1" stop-color="#3A1A04" stop-opacity=".6"/></linearGradient></defs><rect x="14" y="160" width="72" height="56" fill="#F3EFE8"/>` },

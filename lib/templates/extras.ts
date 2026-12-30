@@ -50,9 +50,9 @@ export function addExtras(html: string, d: AdData, size: Size, ex?: Extras | nul
   }
   if (ex.logo) {
     const inner = d.brand.logo
-      ? `<img src="${esc(d.brand.logo)}" alt="" style="height:58px;max-width:300px;object-fit:contain;display:block">`
+      ? `<img src="${esc(d.brand.logo)}" alt="" style="height:72px;max-width:340px;object-fit:contain;display:block;filter:drop-shadow(0 1px 3px rgba(0,0,0,.25))">`
       : `<span style="font:800 40px/1 var(--f-inter,Inter),Inter,sans-serif;color:${isLight(d.brand.primary) ? "#141414" : d.brand.primary}">${esc(d.brand.name)}</span>`;
-    over += `<div style="position:absolute;${at(ex.logo.corner, w, h, 40)};background:rgba(255,255,255,.94);border-radius:999px;padding:16px 28px;box-shadow:0 10px 26px -12px rgba(0,0,0,.35);z-index:51">${inner}</div>`;
+    over += `<div style="position:absolute;${at(ex.logo.corner, w, h, 44)};z-index:51">${inner}</div>`; // the logo itself, no box behind it
   }
   return `<div style="position:relative;width:${w}px;height:${h}px;overflow:hidden">${html}${over}</div>`;
 }
