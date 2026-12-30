@@ -457,3 +457,10 @@
 .rs::after { left: 0; right: 0; top: 6px; }
 .m-same { display: inline-block; margin: 14px 0 0; padding: 4px 12px; border: 1.5px solid var(--ink); border-radius: 99px; background: #fff; font: 700 13px var(--body); }
 .m-same + .lede { margin-top: 12px; }
+/* a quiet link from the home page ads to the templates */
+.see-tpl { display: inline-flex; align-items: center; gap: 6px; margin-top: 14px; padding: 9px 16px; border: 1.5px solid var(--ink); border-radius: 99px; background: #fff; color: var(--ink); font: 700 14px var(--body); text-decoration: none; box-shadow: 3px 3px 0 var(--ink); transition: transform .2s, box-shadow .2s; }
+.see-tpl:hover { transform: translate(-2px, -2px); box-shadow: 5px 5px 0 var(--ink); }
+.ig-av { font-size: 11px; }
+.ig-made { top: auto; bottom: 152px; }
+.la-img { aspect-ratio: 4 / 5; }
+#spy-ui .ml-av { background: #F08A2E; font-size: 8px; }

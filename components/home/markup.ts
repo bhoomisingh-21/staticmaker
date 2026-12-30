@@ -7,6 +7,8 @@ import { BUNNY_SVG } from "@/lib/content/bunny";
 
 const img = (id: string, alt: string, extra = "") => `<img src="/images/home/${id}.jpg" alt="${alt}" loading="lazy" width="480" height="600"${extra}>`;
 // a real winning static from the Burrow templates (public/statics/full), shown for its layout
+// a static made for the home page with the made-up brand Crunchling (720 x 900)
+const ha = (id: string, alt: string) => `<img src="/home-ads/${id}.webp" alt="${alt}" loading="lazy" width="720" height="900">`;
 const st = (id: string, alt = "", extra = "") => `<img src="/statics/full/${id}.webp" alt="${alt}" loading="lazy" width="480" height="600"${extra}>`;
 const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;");
 
@@ -54,7 +56,7 @@ const spyCard = ([id, days, brand]: [string, number, string], i: number) => `<di
 const TEST_ROWS: [string, string, number, number][] = [["stat-hero", "Stat hero · TOFU", 18400, 4.1], ["whatsapp-chat", "WhatsApp chat · MOFU", 9200, 2.6], ["receipt", "Receipt · BOFU", 12750, 1.3], ["sticky-note", "Sticky note · TOFU", 6300, 3.2]];
 const testRow = ([id, name, spend, roas]: [string, string, number, number], i: number) => `<div class="tr" style="--i:${i}" data-roas="${roas}"><span class="tr-tg"><i></i></span><span class="tr-ad">${img(id, "")}<b>${name}</b></span><span class="tr-dl"><i></i>Active</span><span class="tr-n">₹${spend.toLocaleString("en-IN")}</span><span class="tr-n tr-roas">${roas.toFixed(1)}×</span><span class="tr-score"><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15"/><circle class="arc" cx="18" cy="18" r="15"/></svg><i>0</i></span><span class="tr-v"><b class="vstamp">…</b></span></div>`;
 const TORTOISE = `<svg class="tort-svg" viewBox="0 0 120 70" aria-hidden="true"><ellipse cx="58" cy="40" rx="38" ry="24" fill="#9BCB7C" stroke="#17110D" stroke-width="3"/><path d="M30 38 Q58 6 86 38" fill="none" stroke="#17110D" stroke-width="2.5"/><path d="M46 22 L52 46 M70 22 L64 46 M40 40 H78" stroke="#17110D" stroke-width="2.5" fill="none"/><ellipse cx="104" cy="44" rx="13" ry="10" fill="#C9E6B0" stroke="#17110D" stroke-width="3"/><circle cx="108" cy="41" r="2.4" fill="#17110D"/><rect x="28" y="56" width="12" height="11" rx="5" fill="#C9E6B0" stroke="#17110D" stroke-width="3"/><rect x="72" y="56" width="12" height="11" rx="5" fill="#C9E6B0" stroke="#17110D" stroke-width="3"/><path d="M20 44 L10 48" stroke="#17110D" stroke-width="3" stroke-linecap="round"/></svg>`;
-const LIB_ADS: [string, string, number, string][] = [["battery", "10 Nov 2026", 48, "Your energy at 4pm: 8% without, 92% with Cherry Pop"], ["billboard", "27 Nov 2026", 31, "Soda that's actually good for you."], ["ig-comments", "19 Dec 2026", 9, "4,924 likes. Bought one 6-pack, now it's 3 a month 😭"]];
+const LIB_ADS: [string, string, number, string][] = [["m1", "10 Nov 2026", 48, "Same 4pm. Better bar. 20g protein, ₹99 🥜"], ["t1", "27 Nov 2026", 31, "If your protein bar tastes like chalk, we need to talk."], ["b2", "19 Dec 2026", 9, "Buy 2 boxes, get 1 free. Code CRUNCH3, ends Sunday."]];
 const EARLY = (tool: string, label: string) => `<form class="early" data-tool="${tool}" autocomplete="off"><label class="sr" for="ea-${tool}">Your email</label><input id="ea-${tool}" type="email" name="email" placeholder="you@brand.com" required><button class="btn" type="submit">${label} <span aria-hidden="true">→</span></button><p class="early-msg" role="status"></p></form>`;
 
 const FAQ: [string, string][] = [
@@ -112,28 +114,28 @@ ${INTRO}
         <!-- 1. Spy: Meta's Ad Library on the phone; Burrow slides in with its read -->
         <div class="scr s-spy s-real">
           <div class="sb"><b>9:41</b><span><svg viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5" width="3" height="7" rx="1"/><rect x="10" y="2" width="3" height="10" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg><svg viewBox="0 0 26 12"><rect x=".5" y=".5" width="22" height="11" rx="3" fill="none" stroke="currentColor"/><rect x="2" y="2" width="16" height="8" rx="1.5"/><rect x="23.5" y="4" width="2" height="4" rx="1"/></svg></span></div>
-          <div class="rs"><img class="rs-img" src="/suite/spy-brand.webp" alt="Burrow's real spy report on a competitor, next to Meta's Ad Library. Names and numbers are hidden." width="755" height="1600"><span class="rs-tap" aria-hidden="true" style="--x:30%;--y:31%"></span></div>
-          <span class="rs-tag"><i></i>Real Burrow screen</span>
+          <div class="rs"><img class="rs-img" src="/home-ads/burrow-spy.webp" alt="Burrow's spy report on Crunchling, a made-up snack brand: 48 ads, 19 winners, 4 fresh tests and 25 quiet ads." width="506" height="894"><span class="rs-tap" aria-hidden="true" style="--x:78%;--y:47%"></span></div>
+          <span class="rs-tag"><i></i>Burrow · demo brand</span>
         </div>
         <!-- 2. Make: your ad, live in the feed, the likes rolling in -->
         <div class="scr s-make">
           <div class="sb"><b>9:41</b><span><svg viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5" width="3" height="7" rx="1"/><rect x="10" y="2" width="3" height="10" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg><svg viewBox="0 0 26 12"><rect x=".5" y=".5" width="22" height="11" rx="3" fill="none" stroke="currentColor"/><rect x="2" y="2" width="16" height="8" rx="1.5"/><rect x="23.5" y="4" width="2" height="4" rx="1"/></svg></span></div>
           <div class="ig-top"><b>Home</b><span><i><svg viewBox="0 0 24 24"><path d="M12 21s-7.5-4.6-9.6-9.2C.8 8.3 3 4.5 6.6 4.5c2.1 0 3.6 1.2 4.4 2.5h2c.8-1.3 2.3-2.5 4.4-2.5 3.6 0 5.8 3.8 4.2 7.3C19.5 16.4 12 21 12 21z"/></svg></i><i>✈</i></span></div>
-          <div class="ig-h"><span class="ig-av">y</span><p><b>yourbrand</b><small>Sponsored</small></p><i>⋯</i></div>
-          <div class="ig-img">${st("w14", "")}<span class="ig-burst"><svg viewBox="0 0 24 24"><path d="M12 21s-7.5-4.6-9.6-9.2C.8 8.3 3 4.5 6.6 4.5c2.1 0 3.6 1.2 4.4 2.5h2c.8-1.3 2.3-2.5 4.4-2.5 3.6 0 5.8 3.8 4.2 7.3C19.5 16.4 12 21 12 21z"/></svg></span></div>
+          <div class="ig-h"><span class="ig-av">cr</span><p><b>crunchling</b><small>Sponsored</small></p><i>⋯</i></div>
+          <div class="ig-img">${ha("h1", "A boarding-pass ad for a protein bar: from the 4pm slump to full till dinner")}<span class="ig-burst"><svg viewBox="0 0 24 24"><path d="M12 21s-7.5-4.6-9.6-9.2C.8 8.3 3 4.5 6.6 4.5c2.1 0 3.6 1.2 4.4 2.5h2c.8-1.3 2.3-2.5 4.4-2.5 3.6 0 5.8 3.8 4.2 7.3C19.5 16.4 12 21 12 21z"/></svg></span></div>
           <div class="ig-cta">Shop now <b>›</b></div>
           <div class="ig-act"><i class="ig-like"><svg viewBox="0 0 24 24"><path d="M12 21s-7.5-4.6-9.6-9.2C.8 8.3 3 4.5 6.6 4.5c2.1 0 3.6 1.2 4.4 2.5h2c.8-1.3 2.3-2.5 4.4-2.5 3.6 0 5.8 3.8 4.2 7.3C19.5 16.4 12 21 12 21z"/></svg></i><i>💬</i><i>✈</i><i class="ig-save">🔖</i></div>
           <p class="ig-likes"><b id="ig-n">2,341</b> likes</p>
-          <p class="ig-cap"><b>yourbrand</b> One quiet line, your product, nothing else. The layout that keeps winning.</p>
+          <p class="ig-cap"><b>crunchling</b> Now boarding: the 4pm slump to full till dinner. 20g protein, ₹99.</p>
           <p class="ig-com">View all 184 comments</p>
           <div class="ig-float" aria-hidden="true"><i><svg viewBox="0 0 24 24"><path d="M12 21s-7.5-4.6-9.6-9.2C.8 8.3 3 4.5 6.6 4.5c2.1 0 3.6 1.2 4.4 2.5h2c.8-1.3 2.3-2.5 4.4-2.5 3.6 0 5.8 3.8 4.2 7.3C19.5 16.4 12 21 12 21z"/></svg></i><i><svg viewBox="0 0 24 24"><path d="M12 21s-7.5-4.6-9.6-9.2C.8 8.3 3 4.5 6.6 4.5c2.1 0 3.6 1.2 4.4 2.5h2c.8-1.3 2.3-2.5 4.4-2.5 3.6 0 5.8 3.8 4.2 7.3C19.5 16.4 12 21 12 21z"/></svg></i><i><svg viewBox="0 0 24 24"><path d="M12 21s-7.5-4.6-9.6-9.2C.8 8.3 3 4.5 6.6 4.5c2.1 0 3.6 1.2 4.4 2.5h2c.8-1.3 2.3-2.5 4.4-2.5 3.6 0 5.8 3.8 4.2 7.3C19.5 16.4 12 21 12 21z"/></svg></i></div>
-          <span class="ig-made"><img src="/burrow-mark.svg" alt="" width="14" height="14">A winning layout, ready for your product</span>
+          <span class="ig-made"><img src="/burrow-mark.svg" alt="" width="14" height="14">Made by Burrow from one product link</span>
         </div>
         <!-- 3. Analyze: Meta Ads Manager; Burrow tags every ad -->
         <div class="scr s-ana s-real">
           <div class="sb"><b>9:41</b><span><svg viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5" width="3" height="7" rx="1"/><rect x="10" y="2" width="3" height="10" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg><svg viewBox="0 0 26 12"><rect x=".5" y=".5" width="22" height="11" rx="3" fill="none" stroke="currentColor"/><rect x="2" y="2" width="16" height="8" rx="1.5"/><rect x="23.5" y="4" width="2" height="4" rx="1"/></svg></span></div>
-          <div class="rs"><img class="rs-img" src="/suite/an-overview.webp" alt="Burrow's real account overview inside Meta Ads Manager. Names and numbers are hidden." width="799" height="1600"><span class="rs-tap" aria-hidden="true" style="--x:28%;--y:24%"></span></div>
-          <span class="rs-tag"><i></i>Real Burrow screen</span>
+          <div class="rs"><img class="rs-img" src="/home-ads/burrow-analyze.webp" alt="Burrow's account read inside Meta Ads Manager for a made-up brand: ROAS 3.42, spend ₹1,84,300, every ad tagged, and the next ad to remake." width="880" height="1908"><span class="rs-tap" aria-hidden="true" style="--x:26%;--y:17%"></span></div>
+          <span class="rs-tag"><i></i>Burrow · demo brand</span>
         </div>
       </div>
       <ol class="steps3">
@@ -183,21 +185,21 @@ ${INTRO}
       <p class="lede">Open any brand in Meta's Ad Library. Burrow flags their winning ads,<br class="br-d"> pulls out the hook and offer, and turns them into your next ad.</p><a class="see-how" href="/suite/spy">See how Spy works →</a>
     </div>
     <div class="lib r" id="spy-ui" aria-label="Meta Ad Library showing a competitor's ads, with Burrow's winner flags on each ad and the Burrow spy report docked on the right">
-      <div class="lib-top"><i></i><i></i><i></i><span>facebook.com/ads/library/?country=IN&amp;q=<b>fizzi</b></span></div>
+      <div class="lib-top"><i></i><i></i><i></i><span>facebook.com/ads/library/?country=IN&amp;q=<b>crunchling</b></span></div>
       <div class="lib-body">
         <div class="lib-main">
           <div class="fb-bar"><span class="fb-logo"><b>Ad Library</b></span><span class="fb-links">Ad Library Report · Ad Library API · Branded content</span></div>
-          <div class="fb-search"><span class="fb-sel">India ▾</span><span class="fb-sel">All ads ▾</span><span class="fb-q">🔍 fizzi</span></div>
+          <div class="fb-search"><span class="fb-sel">India ▾</span><span class="fb-sel">All ads ▾</span><span class="fb-q">🔍 crunchling</span></div>
           <div class="fb-meta"><b>~6 results</b><span>These results include ads that match your keyword search.</span><span class="fb-f">Filters</span><span class="fb-f">Sort by ▾</span></div>
           <div class="lib-grid">${LIB_ADS.map(([id, d, days, t], i) => `<article class="la${days >= 30 ? " win" : ""}" style="--i:${i}">
             ${days >= 30 ? `<span class="la-flag"><img src="/burrow-mark.svg" alt="" width="14" height="14">🔥 Winner · ${days} days live</span>` : `<span class="la-flag new"><img src="/burrow-mark.svg" alt="" width="14" height="14">Testing · ${days} days</span>`}
             <div class="la-head"><p class="ml-st"><i></i>Active</p><p class="la-d">Library ID: ${881204 + i * 3917}${i}</p><p class="la-d">Started running on ${d}</p><p class="la-d la-pl">Platforms <s></s><s></s><s></s><s></s></p><span class="ml-btn">See ad details</span></div>
-            <div class="la-ad"><div class="ml-pg"><span class="ml-av">f</span><b>fizzi</b><em>Sponsored</em></div><p class="la-t">${t}</p><div class="la-img">${img(id, "")}</div><div class="la-link"><span><small>FIZZI.IN</small><b>Cherry Pop Soda</b></span><em>Shop now</em></div></div>
+            <div class="la-ad"><div class="ml-pg"><span class="ml-av">cr</span><b>crunchling</b><em>Sponsored</em></div><p class="la-t">${t}</p><div class="la-img"><img src="/home-ads/${id}.webp" alt="" loading="lazy" width="720" height="900"></div><div class="la-link"><span><small>CRUNCHLING.IN</small><b>PB Crunch Protein Bar</b></span><em>Shop now</em></div></div>
           </article>`).join("")}</div>
         </div>
         <aside class="lib-side lib-real">
-          <img src="/suite/spy-brand.webp" alt="Burrow's real spy report, docked beside Meta's Ad Library. Names and numbers are hidden." width="755" height="1600" loading="lazy">
-          <span class="rs-tag"><i></i>Real Burrow screen</span>
+          <img src="/home-ads/burrow-spy.webp" alt="Burrow's spy report docked beside Meta's Ad Library, for a made-up brand: 48 ads, 19 winners, 4 fresh tests, 25 quiet." width="506" height="894" loading="lazy">
+          <span class="rs-tag"><i></i>Burrow · demo brand</span>
         </aside>
       </div>
     </div>
@@ -251,11 +253,11 @@ ${INTRO}
 <!-- FUNNEL: sticky stack of stages -->
 <section class="sec" id="funnel" data-bg="#FFFFFF" data-fg="#17110D">
   <div class="wrap">
-    <div class="head r"><p class="eyebrow">one product, whole funnel</p><h2>One product. <em>Three moods.</em></h2><p class="lede">Strangers, comparers and almost-buyers need three different ads. Here is one product, a meal shake, with a real winning static at every stage. Burrow makes all three for yours.</p></div>
+    <div class="head r"><p class="eyebrow">one product, whole funnel</p><h2>One product. <em>Three moods.</em></h2><p class="lede">Strangers, comparers and almost-buyers need three different ads. Here is one product, a peanut butter protein bar, at every stage. Every ad is built on a winning layout from the templates, and Burrow makes all three for yours.</p><a class="see-tpl" href="/templates">Browse 400+ winning layouts <span aria-hidden="true">→</span></a></div>
     <div class="stack">
-      <article class="sc" style="--i:0;--c:#FFC2E2;--heat:20%"><div class="sc-copy"><div class="sc-top"><span class="sc-big">TOFU</span><span class="sc-who">🥶 never heard of you</span></div><h3>Make strangers stop.</h3><p>For people who've never heard of you. An ad that feels like a post from a friend, not a brand.</p><div class="sc-hooks"><b>hooks in these ads</b><span>“Skipping breakfast isn’t cool”</span><span>“My breakfast costs less than your coffee”</span></div><div class="sc-meter"><span>buying intent</span><i><b></b></i></div></div><div class="sc-ads">${st("w12", "TOFU static for a meal shake")}${st("w04", "TOFU static for the same meal shake")}</div></article>
-      <article class="sc" style="--i:1;--c:#FFE07A;--heat:58%"><div class="sc-copy"><div class="sc-top"><span class="sc-big">MOFU</span><span class="sc-who">🤔 comparing options</span></div><h3>Make them believe.</h3><p>For people comparing you with three other tabs. Proof, side-by-sides and real reviews.</p><div class="sc-hooks"><b>hooks in these ads</b><span>“Old me vs new me”</span><span>“Day 1 to day 30”</span></div><div class="sc-meter"><span>buying intent</span><i><b></b></i></div></div><div class="sc-ads">${st("w19", "MOFU static for the same meal shake")}${st("w22", "MOFU static for the same meal shake")}</div></article>
-      <article class="sc" style="--i:2;--c:#E6FF8A;--heat:92%"><div class="sc-copy"><div class="sc-top"><span class="sc-big">BOFU</span><span class="sc-who">🔥 one tap away</span></div><h3>Make them buy.</h3><p>For people with you in their cart. COD, free delivery and a reason to order today.</p><div class="sc-hooks"><b>hooks in these ads</b><span>“A week of breakfast for under $20”</span><span>“Free welcome kit”</span></div><div class="sc-meter"><span>buying intent</span><i><b></b></i></div></div><div class="sc-ads">${st("w33", "BOFU static for the same meal shake")}${st("w34", "BOFU static for the same meal shake")}</div></article>
+      <article class="sc" style="--i:0;--c:#FFC2E2;--heat:20%"><div class="sc-copy"><div class="sc-top"><span class="sc-big">TOFU</span><span class="sc-who">🥶 never heard of you</span></div><h3>Make strangers stop.</h3><p>For people who've never heard of you. An ad that feels like a post from a friend, not a brand.</p><div class="sc-hooks"><b>hooks in these ads</b><span>“If your protein bar tastes like chalk, we need to talk”</span><span>“protein bar that doesn’t taste like…”</span></div><div class="sc-meter"><span>buying intent</span><i><b></b></i></div></div><div class="sc-ads">${ha("t1", "TOFU: a sticky note saying if your protein bar tastes like chalk, we need to talk")}${ha("t2", "TOFU: a search bar typing protein bar that doesn’t taste like, with the bar as the answer")}</div></article>
+      <article class="sc" style="--i:1;--c:#FFE07A;--heat:58%"><div class="sc-copy"><div class="sc-top"><span class="sc-big">MOFU</span><span class="sc-who">🤔 comparing options</span></div><h3>Make them believe.</h3><p>For people comparing you with three other tabs. Proof, side-by-sides and real reviews.</p><div class="sc-hooks"><b>hooks in these ads</b><span>“Same 4pm. Better bar.”</span><span>“wait which bar did you give me 😭”</span></div><div class="sc-meter"><span>buying intent</span><i><b></b></i></div></div><div class="sc-ads">${ha("m1", "MOFU: the same bar against a regular protein bar on taste, protein, sugar and price")}${ha("m2", "MOFU: a friend’s chat asking which bar tastes like a peanut butter cup")}</div></article>
+      <article class="sc" style="--i:2;--c:#E6FF8A;--heat:92%"><div class="sc-copy"><div class="sc-top"><span class="sc-big">BOFU</span><span class="sc-who">🔥 one tap away</span></div><h3>Make them buy.</h3><p>For people with you in their cart. COD, free delivery and a reason to order today.</p><div class="sc-hooks"><b>hooks in these ads</b><span>“12 bars. ₹899. That’s ₹75 a bar.”</span><span>“Buy 2. Get 1 free.”</span></div><div class="sc-meter"><span>buying intent</span><i><b></b></i></div></div><div class="sc-ads">${ha("b1", "BOFU: a receipt for a box of 12 bars at ₹899 with free delivery and cash on delivery")}${ha("b2", "BOFU: buy 2 boxes, get 1 free, with a code that ends Sunday")}</div></article>
     </div>
   </div>
 </section>
@@ -281,18 +283,19 @@ ${INTRO}
     <div class="r">
       <p class="eyebrow">your call</p>
       <h2>How spicy should <em>your ads be?</em></h2>
-      <p class="m-same">Same product, a meal shake, at three heat levels.</p>
-      <p class="lede" id="masala-text">Clear facts about the product: what is in it and what it costs. Clean, calm, trusted.</p>
+      <p class="m-same">Same protein bar, three heat levels.</p>
+      <p class="lede" id="masala-text">Clear facts: what is in the bar, what it costs, and why it beats the usual. Clean, calm, trusted.</p>
       <div class="dial">
         <div class="dial-flames" id="heat">${FLAMES(5)}</div>
         <input type="range" id="spice" min="0" max="100" value="10" aria-label="How spicy: safe to full masala">
         <div class="dial-labels"><span>🌶 Safe</span><span>🌶🌶 Spicy</span><span>🌶🌶🌶 Full masala</span></div>
       </div>
+      <a class="see-tpl" href="/templates">See every layout, from safe to full masala <span aria-hidden="true">→</span></a>
     </div>
     <div class="masala-ads r" id="masala-ads">
-      <div class="m-set on" data-m="safe">${st("w03", "Safe: the meal shake with clear facts")}${st("w20", "Safe: the meal shake side by side with eggs and yogurt")}</div>
-      <div class="m-set" data-m="spicy">${st("w01", "Spicy: the same shake as a chat screenshot")}${st("w09", "Spicy: the same shake as a life-hack card")}</div>
-      <div class="m-set" data-m="full">${st("w29", "Full masala: the same shake with a cheeky gift line")}${st("w05", "Full masala: the same shake telling you not to buy it")}</div>
+      <div class="m-set on" data-m="safe">${ha("s1", "Safe: the protein bar with 20g protein, 0 guilt and the price")}${ha("s2", "Safe: what is inside the bar, with four clear callouts")}</div>
+      <div class="m-set" data-m="spicy">${ha("p1", "Spicy: a notes-app list of what 2027 me stopped doing, ending with the bar at 4pm")}${ha("p2", "Spicy: a WhatsApp chat with mum about whether the bar is healthy")}</div>
+      <div class="m-set" data-m="full">${ha("f1", "Full masala: a breaking-news screen about a man eating dessert at 4pm and still hitting his protein goal")}${ha("f2", "Full masala: a breakup letter to chips")}</div>
       <span class="m-badge" id="m-badge">SAFE</span>
     </div>
   </div>
@@ -312,8 +315,8 @@ ${INTRO}
           ${TEST_ROWS.map(testRow).join("")}
         </div>
         <aside class="amx-side lib-real">
-          <img src="/suite/an-overview.webp" alt="Burrow's real account read, docked inside Meta Ads Manager. Names and numbers are hidden." width="799" height="1600" loading="lazy">
-          <span class="rs-tag"><i></i>Real Burrow screen</span>
+          <img src="/home-ads/burrow-analyze.webp" alt="Burrow's account read docked inside Meta Ads Manager, for a made-up brand: ROAS, spend, orders, CPM, every ad tagged, and the next ad to remake." width="880" height="1908" loading="lazy">
+          <span class="rs-tag"><i></i>Burrow · demo brand</span>
         </aside>
       </div>
     </div>
@@ -372,7 +375,7 @@ ${reviewsHtml()}
     </div>
     <div class="word" id="word" aria-hidden="true">${"burrow".split("").map((c, i) => `<b style="--i:${i}">${c}</b>`).join("")}<b class="dot" style="--i:6">.</b></div>
     <div class="ground" aria-hidden="true"><div class="hopper"><div class="hop">${HOPPER}</div></div></div>
-    <div class="ft-bottom"><span>© 2026 Burrow Private Limited. All rights reserved.</span><span>fizzi and the brands in the drawn screens are made up. Template examples are real ads from other brands, shown for their layout.</span></div>
+    <div class="ft-bottom"><span>© 2026 Burrow Private Limited. All rights reserved.</span><span>Crunchling, fizzi and the other brands in the drawn screens and home page ads are made up. Template examples are real ads from other brands, shown for their layout.</span></div>
   </div>
 </footer>
 </div>`;
