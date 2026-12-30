@@ -75,7 +75,7 @@ const GALLERY_B = ["w12", "s061", "c19", "w29", "w31", "c13", "w51", "c25", "c14
 const row = (ids: string[]) => [...ids, ...ids].map((id, i) => `<figure${i >= ids.length ? ' aria-hidden="true"' : ""}>${st(id, i >= ids.length ? "" : "A winning static from the Burrow templates")}</figure>`).join("");
 
 // The hero headline. Three short lines: the scribble underlines one word, the lime marker another.
-const HEADLINE = `<span class="hl on"><span class="ln"><span class="w">The</span> <span class="w scrib">catalyst<svg viewBox="0 0 300 24" preserveAspectRatio="none" aria-hidden="true"><path d="M4 16 C60 6 120 22 180 12 S270 8 296 14"/></svg></span></span> <span class="ln"><span class="w">your</span> <span class="w">D2C</span> <span class="w">brand</span></span> <span class="ln"><span class="w">was</span> <span class="w mark">missing.</span></span></span>`;
+const HEADLINE = `<span class="hl on"><span class="ln"><span class="w">The</span> <span class="w scrib kw">catalyst<svg viewBox="0 0 300 24" preserveAspectRatio="none" aria-hidden="true"><path d="M4 16 C60 6 120 22 180 12 S270 8 296 14"/></svg></span></span> <span class="ln"><span class="w">your</span> <span class="w">D2C</span> <span class="w">brand</span></span> <span class="ln"><span class="w">was</span> <span class="w mark">missing.</span></span></span>`;
 
 export const markup = `
 <div class="bw" id="top">

@@ -1,0 +1,93 @@
+import type { Layer, Spec } from "../engine";
+
+const ARCHFRAME = `<path d="M0 100 V30 Q0 20 10 18 Q20 2 50 0 Q80 2 90 18 Q100 20 100 30 V100Z" fill="#7A1220"/><path d="M4 100 V32 Q4 24 12 22 Q22 7 50 5 Q78 7 88 22 Q96 24 96 32 V100" fill="none" stroke="#E8B84A" stroke-width="1.2"/>`;
+const tier = (i: number): Layer[] => {
+  const x = 6 + i * 30.5;
+  return [
+    { t: "box", b: [x, 38, 27, 44], c: "linear-gradient(180deg,#FFF6DA,#F3D88A)", rad: 2, bd: "3px solid #C9971E" },
+    { t: "pro", b: [x + 2, 39.5, 23, 18] },
+    { t: "box", b: [x, 58, 27, 4], c: "#7A1220" },
+    { t: "txt", k: "t" + (i + 1), b: [x, 58, 27, 4], s: 2.2, f: "p", w: 700, c: "#fff", a: "c", v: "m", u: 1, n: 1 },
+    { t: "txt", k: "q" + (i + 1), b: [x + 1, 63, 25], s: 2.4, f: "p", w: 700, c: "#3A1A00", a: "c", lh: 1.1 },
+    { t: "box", b: [x + 2, 73.5, 23, 6], c: "#7A1220", rad: 0.6 },
+    { t: "txt", k: "g" + (i + 1), b: [x + 2, 73.5, 23, 6], s: 2.6, f: "p", w: 700, c: "#fff", a: "c", v: "m", lh: 1 },
+  ];
+};
+
+export const india14: Spec[] = [
+  { id: "i083", size: "1:1", bg: "radial-gradient(ellipse at 50% 40%, #A3172A 0%, #6E0C1A 70%)", fit: ["festive", "offer", "jewellery", "premium", "tiers", "devotional-ok"],
+    w: { brand: "{brand}", head: "Dhanteras", tag: "Festive offer 2026", sub: "Celebrate prosperity with something precious", t1: "Option one", t2: "Option two", t3: "Option three", q1: "On purchase of\nthe first pick, get", q2: "On purchase of\nthe second pick, get", q3: "On each\n{price}, get", g1: "A free gift", g2: "2x free gifts", g3: "1 gold coin", date: "Offer on Nov 5, 6 & 7", foot: "Terms & conditions apply" },
+    lab: { t1: "Tier 1 name", t2: "Tier 2 name", t3: "Tier 3 name", q1: "Tier 1 rule", q2: "Tier 2 rule", q3: "Tier 3 rule", g1: "Tier 1 gift", g2: "Tier 2 gift", g3: "Tier 3 gift" },
+    L: [
+      { t: "svg", b: [0, 0, 100, 100], d: `<g fill="#F2A71B">${Array.from({ length: 18 }, (_, i) => `<circle cx="${i * 6 + 2}" cy="${3 + (i % 2) * 2}" r="2.4"/>`).join("")}</g>` },
+      { t: "logo", b: [3, 7, 16, 6], c: "#F7D774" },
+      { t: "txt", k: "brand", b: [10, 9.8, 80], s: 6.2, f: "p", w: 800, c: "#F7E7B4", a: "c", u: 1, n: 1 },
+      { t: "txt", k: "head", b: [10, 17.5, 80], s: 10, f: "p", w: 900, c: "#F2C14E", a: "c", u: 1, n: 1, sh: "0 3px 0 #6A3A00" },
+      { t: "box", b: [30, 29.5, 40, 4.2], c: "#7A1220", rad: 2, bd: "2px solid #F2C14E" },
+      { t: "txt", k: "tag", b: [30, 29.5, 40, 4.2], s: 3, f: "p", w: 700, c: "#F7E7B4", a: "c", v: "m", u: 1, n: 1 },
+      { t: "txt", k: "sub", b: [10, 34.4, 80], s: 2.8, f: "pi", c: "#F7E7B4", a: "c", n: 1 },
+      ...tier(0), ...tier(1), ...tier(2),
+      { t: "box", b: [20, 85, 60, 9], c: "#7A1220", rad: 5, bd: "3px solid #F2C14E" },
+      { t: "txt", k: "date", b: [20, 85, 60, 9], s: 3.6, f: "p", w: 700, c: "#F7E7B4", a: "c", v: "m", n: 1 },
+      { t: "txt", k: "foot", b: [30, 95.6, 40], s: 1.8, f: "p", w: 700, c: "#F7E7B4", a: "c" },
+    ] },
+  { id: "i084", size: "1:1", bg: "linear-gradient(180deg,#A3172A 0%,#8A1222 80%,#FFFFFF 80%)", fit: ["festive", "premium", "jewellery", "offer", "devotional-ok"],
+    w: { head: "Aao manaye\n{brand} wali Diwali", offer: "Up to {off}% off*", sub: "On making charges of the whole range", note: "Collection now in stores • Range starts at {price} onwards.", foot: "*Conditions apply. Offer valid on select products, see {site} for full details and store addresses." },
+    L: [
+      { t: "svg", b: [8, 2, 84, 76], d: ARCHFRAME },
+      { t: "txt", k: "head", b: [18, 13, 64], s: 5.4, f: "p", w: 500, c: "#F2C14E", a: "c", lh: 1.15 },
+      { t: "logo", b: [22, 35, 24, 12], a: "c", c: "#fff" },
+      { t: "txt", k: "offer", b: [14, 49, 40], s: 4.6, f: "i", w: 500, c: "#fff", a: "c", u: 1, n: 1 },
+      { t: "txt", k: "sub", b: [14, 56, 40], s: 1.8, f: "i", w: 500, c: "#fff", a: "c", u: 1 },
+      { t: "pro", b: [54, 30, 34, 36], sh: 2 },
+      { t: "txt", k: "note", b: [14, 70, 72], s: 2, f: "i", w: 500, c: "#fff", a: "c", n: 1 },
+      { t: "txt", k: "foot", b: [4, 82, 92], s: 1.5, f: "i", w: 400, c: "#333", a: "c", lh: 1.4 },
+    ] },
+  { id: "i085", size: "1:1", bg: "linear-gradient(180deg,#F9A825 0%,#F59E0B 90%,#7CB342 90%)", fit: ["festive", "gift", "hamper", "food", "devotional-ok"],
+    w: { head: "Diwali gift hampers", sub: "to add a spark to this festive season" },
+    L: [
+      { t: "txt", k: "head", b: [4, 6, 92], s: 9.6, f: "c", c: "#1B1B1B", a: "c", u: 1, n: 1 },
+      { t: "txt", k: "sub", b: [4, 18.4, 92], s: 5.4, f: "sc", c: "#1B1B1B", a: "c", n: 1 },
+      { t: "pro", b: [6, 28, 88, 56], sh: 2 },
+      { t: "logo", b: [34, 84, 32, 6], a: "c", c: "#fff" },
+    ] },
+  { id: "i086", size: "4:5", bg: "linear-gradient(180deg,#F7F1E8 0%,#EFE5D6 100%)", fit: ["festive", "gift", "elegant", "family", "devotional-ok"],
+    w: { kick: "This Bhai Dooj", head: "Gift him\nsomething to\nlove", note: "Because the *best gifts turn\ninto memories.*", body: "Give your brother a\n*{product}* and\nlet him choose his next favourite.", cta: "Gift now", foot: "Click the link in bio to buy." },
+    L: [
+      { t: "logo", b: [52, 8, 36, 7], a: "c", c: "#1F4E9E" },
+      { t: "txt", k: "kick", b: [4, 18.6, 60], s: 2.8, f: "i", w: 500, c: "#333", u: 1, ls: 0.3 },
+      { t: "txt", k: "head", b: [4, 22, 64], s: 7.6, f: "s", c: "#1F2A4A", u: 1, lh: 1.08 },
+      { t: "box", b: [4, 52, 9, 7.4], c: "#fff", shape: "circle", bd: "1.5px solid #8A8A8A" },
+      { t: "ico", b: [6.2, 53.8, 4.6], n: "gift", c: "#555" },
+      { t: "txt", k: "note", b: [15, 52.6, 44], s: 2.7, f: "i", w: 500, c: "#222", hl: "#1F4E9E", lh: 1.15 },
+      { t: "txt", k: "body", b: [4, 62.6, 48], s: 2.7, f: "i", w: 500, c: "#222", hl: "#1F4E9E", lh: 1.3 },
+      { t: "box", b: [4, 76.6, 26, 5], c: "#1F3A6A", rad: 0.6 },
+      { t: "txt", k: "cta", b: [4, 76.6, 26, 5], s: 2.6, f: "i", w: 700, c: "#fff", a: "c", v: "m", u: 1 },
+      { t: "line", b: [4, 87, 8], c: "#333" },
+      { t: "txt", k: "foot", b: [4, 91.6, 60], s: 2.4, f: "i", w: 700, c: "#1F3A6A", u: 1, n: 1 },
+      { t: "pro", b: [52, 40, 46, 56], sh: 2, r: -8 },
+    ] },
+  { id: "i087", size: "4:5", bg: "radial-gradient(ellipse at 50% 55%, #6A2A2A 0%, #3A1414 60%, #1E0A0A 100%)", fit: ["gift", "festive", "last-minute", "warm"],
+    w: { head: "Last minute gifting sorted", kick: "with", tag: "{brand} now!", foot: "Bhai Dooj edition" },
+    L: [
+      { t: "txt", k: "head", b: [5, 2, 90], s: 6, f: "s", c: "#fff", a: "c", n: 1 },
+      { t: "line", b: [26, 10.2, 18], c: "#bbb" }, { t: "line", b: [56, 10.2, 18], c: "#bbb" },
+      { t: "txt", k: "kick", b: [40, 8.4, 20], s: 3.6, f: "i", w: 400, c: "#eee", a: "c" },
+      { t: "box", b: [26, 13, 48, 7.6], c: "linear-gradient(90deg,#BFD7FF,#E8EEFF 45%,#F15A8A 55%,#E8346C)", rad: 4 },
+      { t: "txt", k: "tag", b: [26, 13, 48, 7.6], s: 5.8, f: "d", c: "#1B1B1B", a: "c", v: "m", u: 1, i: 1, n: 1 },
+      { t: "svg", b: [20, 26, 60, 74], d: `<path d="M50 0 A 30 30 0 0 1 72 50 L 90 100 L 10 100 L 28 50 A 30 30 0 0 1 50 0 Z" fill="#E7C9A2"/>` },
+      { t: "pro", b: [24, 32, 52, 62], sh: 2 },
+      { t: "txt", k: "foot", b: [20, 93, 60], s: 3.8, f: "i", w: 700, c: "#fff", a: "c", i: 1, n: 1 },
+    ] },
+  { id: "i088", size: "4:5", bg: "photo", ps: [10, 42, 80, 52], dim: 0.1, fit: ["festive", "offer", "food", "gift", "warm"],
+    w: { brand: "{brand}", head: "Share the love and the sweets!", n1: "1+1", tag: "On select\nproducts", foot: "#HappyBhaiDooj" },
+    L: [
+      { t: "box", b: [0, 0, 100, 38], c: "linear-gradient(180deg, rgba(110,40,40,.85), rgba(110,40,40,0))" },
+      { t: "logo", b: [4, 3, 30, 4.4], c: "#F6D9D0" },
+      { t: "txt", k: "head", b: [5, 13.2, 90], s: 6, f: "si", c: "#fff", a: "c", n: 1 },
+      { t: "box", b: [28, 22.2, 44, 7.6], c: "transparent", bd: "2px solid #fff" },
+      { t: "txt", k: "n1", b: [29, 22.2, 18, 7.6], s: 7.4, f: "c", c: "#fff", a: "c", v: "m", n: 1 },
+      { t: "txt", k: "tag", b: [47, 22.4, 25, 7.4], s: 3.3, f: "i", w: 800, c: "#fff", v: "m", u: 1, ls: 0.1, lh: 1.05 },
+      { t: "txt", k: "foot", b: [20, 32.6, 60], s: 3.6, f: "i", w: 700, c: "#fff", a: "c", n: 1 },
+    ] },
+];

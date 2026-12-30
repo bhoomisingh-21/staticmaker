@@ -64,4 +64,11 @@ export type Template = {
   // Sample words. {product} {brand} {price} {was} {off} {site} are filled in from the user's product.
   sample: { en: Record<string, string>; hl: Record<string, string> };
   render: (d: AdData, w: number, h: number) => string;
+  // Library statics drawn in code (lib/statics): their own shape, tone tags and the picture they copy
+  size?: Size;
+  fit?: string[];
+  fam?: string[];
+  cat?: string;
+  libStage?: string;
+  thumb?: string;
 };

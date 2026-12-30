@@ -422,3 +422,10 @@ html:has(.cm[data-theme=dark]),body:has(.cm[data-theme=dark]){background:#262624
 .cm-src summary{cursor:pointer}
 .cm-src ul{margin:6px 0 0;padding-left:16px}
 .cm-src a{color:inherit}
+/* The library static they picked, shown small in the greeting */
+.cm-picked{display:block;width:180px;max-width:60%;border-radius:12px;margin-top:10px;box-shadow:0 0 0 1px var(--line),0 6px 18px rgba(0,0,0,.08)}
+/* Layouts that suit their product, already made with it */
+.cm-picks .cm-rail{align-items:flex-start}
+.cm-picks .cm-tpl{width:182px}
+.cm-picks .cm-tpl span{min-height:30px}
+.cm-picks .cm-st-in{position:static;align-self:center;border:1px solid var(--line);margin-top:-2px}

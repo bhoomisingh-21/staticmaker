@@ -464,3 +464,6 @@
 .ig-made { top: auto; bottom: 152px; }
 .la-img { aspect-ratio: 4 / 5; }
 #spy-ui .ml-av { background: #F08A2E; font-size: 8px; }
+
+/* hero headline: the scribbled word sits one size up from the rest of the line */
+.hero h1 .scrib.kw { font-size: 1.2em; }

@@ -1,7 +1,7 @@
 "use client";
 // The template library: real statics (images) sorted by funnel stage, top winners, festive and category, with a
 // search that finds a static by what it looks like ("before after", "chat screenshot"), not by its exact name.
-// Clicking a static opens a big preview; "Make my version" opens /make with it as the layout to copy.
+// Clicking a static opens a big preview; "Make my version" opens /make with that layout, coded in lib/statics.
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { SiteFooter, SiteNav } from "@/components/site/SiteChrome";
@@ -82,7 +82,7 @@ export default function Gallery() {
       <section className="tl-hero">
         <div className="tl-wrap tl-hero-in">
           <p className="tl-hand">the swipe file · real winning ads</p>
-          <h1>{statics.length} winning statics. <em>Pick one. Make it yours.</em></h1>
+          <h1>400+ static ideas. <em>Pick one. Make it yours.</em></h1>
           <p className="tl-sub">Search by what the ad looks like. Burrow finds it even when you don't know what it's called.</p>
           <form className="tl-search" role="search" onSubmit={(e) => { e.preventDefault(); jump(); }}>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
@@ -161,7 +161,7 @@ export default function Gallery() {
 
       <section className="tl-end">
         <div className="tl-wrap tl-end-in">
-          <div><h2>Found one you like?</h2><p>Open it and tap “Make my version”. Burrow copies the layout with your product, price and brand colours.</p></div>
+          <div><h2>Found one you like?</h2><p>Open it and tap “Make my version”. Burrow builds that same layout with your product, price and brand colours, free.</p></div>
           <Link className="tl-btn sm" href="/make">Make my first ad →</Link>
         </div>
         <small className="tl-wrap">Examples are real ads from other brands, shown for their layout. Your ad uses your own product, words and brand.</small>
@@ -246,7 +246,7 @@ function Preview({ id, list, onClose, onGo, onLay, onCat }: { id: string; list: 
             {it.fam.map((f) => <button key={f} className="tl-chip" onClick={() => onLay(f)}>{famLabel(f)}</button>)}
             {it.cat && <button className="tl-chip" onClick={() => onCat(it.cat)}>{it.cat}</button>}
           </div>
-          <Link className="tl-btn" href={`/make?ref=${it.id}`}>Make my version →</Link>
+          <Link className="tl-btn" href={`/make?t=lib-${it.id}`}>Make my version →</Link>
           <p className="tl-fine">Opens the maker with this layout. Your product, words and brand go in; theirs stay out.</p>
           {!!like.length && <><h3>More like this</h3><div className="tl-like">{like.map((x) => <button key={x.id} onClick={() => onGo(x.id)} aria-label={x.name}><img src={thumbSrc(x.id)} alt="" /></button>)}</div></>}
           {prev && next && list.length > 1 && <div className="tl-nav2"><button onClick={() => onGo(prev.id)}>← {prev.name}</button><button onClick={() => onGo(next.id)}>{next.name} →</button></div>}

@@ -23,7 +23,11 @@ export const templates: Template[] = [
   ...mofu, ...boardMofu, ...extra(moreMofu), ...newMofu, ...extraMofu,
   ...bofu, ...boardBofu, ...extra(moreBofu), ...newBofu, ...extraBofu,
 ];
-export const templateById = (id?: string | null) => templates.find((t) => t.id === id) || null;
+import { codedTemplates } from "../statics/coded";
+import { adName } from "../statics/engine";
+export { codedTemplates };
+// Formats, and every library static coded to match its picture (ids "lib-s001"…)
+export const templateById = (id?: string | null) => (id ? templates.find((t) => t.id === id) || codedTemplates.find((t) => t.id === id) || null : null);
 
 export const STAGES: { id: Stage; name: string; job: string; tip: string }[] = [
   { id: "tofu", name: "TOFU · new people", job: "Stop the scroll. Name the problem or the audience.", tip: "Name the audience or the pain in the first line, and keep the product small." },
@@ -55,7 +59,7 @@ export const demoPhoto = "/images/hero-studio.jpg";
 // Sample words with {product} {brand} {price} {was} {off} {site} filled in
 export function fillWords(tpl: Template, lang: Lang, p: Product, b: Brand): Record<string, string> {
   const base = (lang === "en" ? tpl.sample.en : tpl.sample.hl) || tpl.sample.en;
-  return fillSlots(base, p, b);
+  return fillSlots(base, tpl.id.startsWith("lib-") ? { ...p, name: adName(p.name) } : p, b); // library layouts were designed for 2–3 word names
 }
 // {product} {brand} {price} {was} {off} {site} → the real values (also used on AI-written words)
 export function fillSlots(words: Record<string, string>, p: Product, b: Brand): Record<string, string> {

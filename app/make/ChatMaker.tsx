@@ -24,13 +24,15 @@ import { SCENE_GROUPS, scenesFor, type Scene } from "@/lib/photo/scenes";
 import type { BrandKit, Product as KitProduct } from "@/lib/maker/brandParse";
 import type { PageProduct } from "@/lib/maker/productParse";
 import { quickIdeas, type Idea, type IdeaResearch } from "@/lib/maker/ideas";
+import { bestFits, KIND_LABEL, readProduct } from "@/lib/statics/fit";
 import { deleteStudio, getStudio, listStudio, studioPieces, type OldChat } from "@/lib/client/studioHistory";
 
 // ── types ──
 type Words = Record<string, string>;
 type Msg =
   | { id: string; role: "user"; text: string; img?: string; imgs?: string[] }
-  | { id: string; role: "bot"; kind: "text"; text: string; tone?: "bad" | "good"; chips?: string[] }
+  | { id: string; role: "bot"; kind: "text"; text: string; tone?: "bad" | "good"; chips?: string[]; img?: string }
+  | { id: string; role: "bot"; kind: "picks"; text: string; ids: string[] } // the library layouts that suit this product, drawn with it
   | { id: string; role: "bot"; kind: "thinking"; text: string }
   | { id: string; role: "bot"; kind: "product"; text: string }
   | { id: string; role: "bot"; kind: "kit"; text: string; items: KitProduct[] }
@@ -121,12 +123,15 @@ const rupee = (n?: number | null) => (n ? "₹" + Math.round(n).toLocaleString("
 const ago = (t: number) => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? "just now" : m < 60 ? m + "m ago" : m < 1440 ? Math.round(m / 60) + "h ago" : Math.round(m / 1440) + "d ago"; };
 const day = (t: number) => { const d = new Date(t), n = new Date(); const diff = Math.floor((new Date(n.toDateString()).getTime() - new Date(d.toDateString()).getTime()) / 864e5); return diff <= 0 ? "Today" : diff === 1 ? "Yesterday" : diff < 7 ? "This week" : "Earlier"; };
 
+// "Make my version" in /templates: ?t=lib-s001 (or the older ?ref=s001)
+const pickedId = (q: URLSearchParams) => q.get("t") || (/^[a-z]\d{2,3}$/.test(q.get("ref") || "") ? "lib-" + q.get("ref") : "");
 function newSession(tplId?: string | null): Session {
+  const picked = templateById(tplId);
   return {
     id: uid(), title: "New ad", at: Date.now(), brand: START_BRAND, tone: { tone: [], voiceLine: "" }, showLogo: true,
     product: { name: "", image: "", price: null, was: null }, about: "", images: [],
-    tplId: templateById(tplId)?.id || "search-autocomplete", words: {}, edited: {}, lang: "en", size: "4:5", photo: "", msgs: [],
-    ...(templateById(tplId) ? { mode: "template" as Mode } : {}), // came from "Use this format": stay in that format
+    tplId: picked?.id || "search-autocomplete", words: {}, edited: {}, lang: "en", size: picked?.size || "4:5", photo: "", msgs: [],
+    mode: "template" as Mode, // free layouts drawn in code first; AI ad and product photos are one tap away
   };
 }
 // History keeps everything except big uploaded images (browser storage is small)
@@ -150,7 +155,7 @@ export default function ChatMaker() {
   const named = useRef<Record<string, boolean>>({}); // chats we've already asked a name for
   const threadRef = useRef<HTMLDivElement>(null);
 
-  const [s, setS] = useState<Session>(() => newSession(q.get("t")));
+  const [s, setS] = useState<Session>(() => newSession(pickedId(q)));
   const [history, setHistory] = useState<Session[]>([]);
   const [old, setOld] = useState<Old[]>([]); // chats from the old Studio
   const [info, setInfo] = useState<Info | null>(null);
@@ -234,7 +239,8 @@ export default function ChatMaker() {
   const [tw, setTw] = useState(640); // chat column width, for sizing the live ad
   const [scene, setScene] = useState(SCENES[0]);
   const photos = useRef<string[]>([]);
-  const chosen = useRef(templateById(q.get("t"))?.id || ""); // the format they picked in the gallery
+  const chosen = useRef(templateById(pickedId(q))?.id || ""); // the format or library static they picked in the gallery
+  const pendingMake = useRef<{ tp: Template; lang?: Lang } | null>(null); // the picked layout waits for their OK on the photo and logo
   const needName = useRef(false); // uploaded a photo for a chosen format: ask its name before writing
   const mixing = useRef(false);   // the next format they pick is mixed into the current one
   const facts = useRef<Record<string, Facts>>({}); // what each product photo shows (free vision read), so it's read once
@@ -298,34 +304,13 @@ export default function ChatMaker() {
   const refAd = useRef(""); // a static picked in /templates ("Make my version"): its layout is copied once the product is in
   useEffect(() => {
     if (auto.current) return; auto.current = true;
-    const ref = q.get("ref") || "";
-    if (/^[a-z]\d{2,3}$/.test(ref)) {
-      refAd.current = `/statics/full/${ref}.webp`;
-      say({ role: "bot", kind: "text", text: "You picked a static from the templates. Paste your product link, or tap 📎 to upload a product photo. I'll copy that layout for your product." });
-    }
     const site = q.get("site") || q.get("url");
     if (site) send(site);
-    else if (chosen.current && !refAd.current) say({ role: "bot", kind: "text", text: `You picked **${qn(templateById(chosen.current)?.name)}**. Paste your product link, or tap 📎 to upload a product photo. I\'ll put your product into this exact format and rewrite every line for it.` });
+    else if (chosen.current) { const tp = templateById(chosen.current); say({ role: "bot", kind: "text", img: tp?.thumb, text: `You picked **${qn(tp?.name)}**. I'll make your ad in this exact layout, free, with your product, logo and price. Paste your product link, or tap 📎 to upload a product photo.` }); }
     // From the free hook generator: keep their hook ready in the box
     const hook = (q.get("hook") || "").slice(0, 200);
     if (hook) { setInput(`Use this hook: “${hook}”`); say({ role: "bot", kind: "text", text: `Nice hook. Paste your product link first, then send the hook and I'll build ads around it.` }); }
   }); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // "Make my version" from /templates: once the product photo is in, copy the picked static's layout (once)
-  useEffect(() => {
-    const src = refAd.current; if (!src || !s.product.image || busy) return;
-    refAd.current = "";
-    (async () => {
-      try {
-        const r = await fetch(src); if (!r.ok) throw new Error();
-        const b = await r.blob();
-        const d = await new Promise<string>((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result)); fr.onerror = no; fr.readAsDataURL(b); });
-        if (mode !== "design") up({ mode: "design" });
-        say({ role: "user", text: "Make my version of this static", img: d });
-        direct("Copy the layout and format of the attached reference ad for my product. Keep my product, brand and prices.", { refImage: d });
-      } catch { say({ role: "bot", kind: "text", tone: "bad", text: "Couldn't load the static you picked. Go back to Templates and tap it again." }); }
-    })();
-  }, [s.product.image, busy]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── autosave the session into history (only once it has something in it) ──
   useEffect(() => {
@@ -472,6 +457,8 @@ export default function ChatMaker() {
   }
   function pickTemplate(id: string, echo = true) {
     const x = templateById(id); if (!x) return;
+    if (x.size && x.size !== s.size) up({ size: x.size }); // a library static keeps its own shape
+    if (mode !== "template") up({ mode: "template" });
     if (mixing.current && x.id !== tpl.id) { // keep this layout, borrow the other format's angle
       mixing.current = false;
       say({ role: "user", text: `Mix in ${qn(x.name)}` });
@@ -685,9 +672,17 @@ export default function ChatMaker() {
   const firstLine = (tp: Template) => chosen.current === tp.id ? `Here's your product in the ${qn(tp.name)} format, every line written for it.` : `Here's a first ad, as a ${qn(tp.name)}. Tell me what to change, or tap “Another format” to try a different look.`;
   // A product just arrived: if they came from a format, make that format right away; otherwise ask what the ad is for
   function afterProduct(pr: Product, br: Brand, about = "", lang?: Lang) {
-    if (refAd.current) return; // a static from /templates is waiting: the effect above makes that first
     const tp = templateById(chosen.current);
-    if (tp && !s.msgs.some((m) => m.role === "bot" && m.kind === "ad")) { up({ tplId: tp.id, mode: "template" }); writeCopy("", lang || s.lang, { tpl: tp, product: pr, brand: br, about, first: true }); return; }
+    if (tp && !s.msgs.some((m) => m.role === "bot" && m.kind === "ad")) { // their picked layout: nothing is made until they OK the photo and logo
+      up({ tplId: tp.id, mode: "template", ...(tp.size ? { size: tp.size } : {}) });
+      pendingMake.current = { tp, lang };
+      say({ role: "bot", kind: "text", text: `Before I make your **${qn(tp.name)}**: check the product photo above (tap a cleaner one if the first isn't right) and your logo. Then tap **${MAKE_IT.slice(2)}**.`, chips: [MAKE_IT, NEW_PHOTO] });
+      return;
+    }
+    if (mode !== "photo" && !s.msgs.some((m) => m.role === "bot" && (m.kind === "ad" || m.kind === "picks"))) { // no layout picked yet: the library layouts that suit this product, free
+      const fit = bestFits(pr.name, about);
+      if (fit.ids.length && mode === "template") { say({ role: "bot", kind: "picks", ids: fit.ids, text: `This looks like ${KIND_LABEL[fit.kind]}, so here are the layouts from the 400+ templates that suit it best, already made with your product. Tap one to make it yours:` }); return; }
+    }
     if (mode === "photo") { // listing photos: no ad goals, just the look
       if (pendingShot.current) { const ask = pendingShot.current; pendingShot.current = ""; shoot(ask, { fresh: true, imgs: pr.image ? [pr.image] : undefined }); return; }
       say({ role: "bot", kind: "text", text: "Got your product. Say the look, like **“beige background, minimal props”**, pick a ready-made scene, or tap one:", chips: [PICK_SCENE, ...SHOT_PRESETS.slice(0, 5).map((p) => p.label)] });
@@ -709,6 +704,15 @@ export default function ChatMaker() {
     }
   }
   // "Show the price in the ad?" once per chat, before the first ad, and only when there is a price
+  const MAKE_IT = "✅ Looks right, make it", NEW_PHOTO = "📎 Use another photo", MORE_FITS = "More layouts that suit it";
+  // The next best library layouts for this product (skips the ones already shown)
+  function morePicks(echo = true) {
+    const seen = s.msgs.flatMap((m) => (m.role === "bot" && m.kind === "picks" ? m.ids : []));
+    const fit = bestFits(s.product.name, s.about, 6, [...seen, s.tplId]);
+    if (echo) say({ role: "user", text: MORE_FITS });
+    if (!fit.ids.length) { say({ role: "bot", kind: "text", text: "That's every layout that suits this product. Browse all 400+ in Templates." }); return; }
+    say({ role: "bot", kind: "picks", ids: fit.ids, text: `More layouts that suit ${KIND_LABEL[fit.kind]}, made with your product. Tap one:` });
+  }
   const PRICE_SHOW = "💰 Show the price", PRICE_OFF = "🏷️ Show the offer (MRP → price)", PRICE_NONE = "🙅 No price";
   function needPrice() { return !s.price && !!s.product.price && !s.msgs.some((m) => m.role === "bot" && (m.kind === "ad" || m.kind === "design")); }
   function askPrice(then: Idea | string) {
@@ -1367,6 +1371,9 @@ export default function ChatMaker() {
     say({ role: "bot", kind: "text", text: "What should this ad do? Say it in your own words, like **“Christmas sale, quirky headline, square”**. Or tap one:", chips: GOALS });
   }
   function chip(c: string) {
+    if (c === MAKE_IT) { const p = pendingMake.current || { tp: tpl }; pendingMake.current = null; say({ role: "user", text: MAKE_IT.slice(2) }); writeCopy("", p.lang || s.lang, { tpl: p.tp, first: true }); return; }
+    if (c === NEW_PHOTO) { fileRef.current?.click(); return; }
+    if (c === MORE_FITS) { morePicks(); return; }
     if (c === PRICE_SHOW || c === PRICE_OFF || c === PRICE_NONE) { say({ role: "user", text: c.replace(/^\S+\s/, "") }); setPrice(c === PRICE_NONE ? "none" : c === PRICE_SHOW ? "show" : "off"); return; }
     if (c === AS_LOGO) { useLogo(); return; }
     if (c === UP_LOGO) { logoRef.current?.click(); return; }
@@ -1563,7 +1570,7 @@ export default function ChatMaker() {
           <button onClick={async () => { try { copyImg(await exportSize(s.size)); } catch { flash("Couldn't copy here. Use Download instead."); } }}><Ico n="copy" />Copy</button>
           <button className={panel === "words" ? "on" : ""} onClick={() => setPanel(panel === "words" ? "" : "words")} aria-expanded={panel === "words"}><Ico n="type" />Edit words</button>
           <button onClick={() => { say({ role: "user", text: "Rewrite it for my product" }); writeCopy(); }} disabled={busy === "copy"}><Ico n="wand" />Rewrite</button>
-          <button onClick={() => { say({ role: "user", text: "Show me another format" }); say({ role: "bot", kind: "picker", stage: tpl.stage, text: `Other ${tpl.stage.toUpperCase()} formats:` }); }}><Ico n="grid" />Another format</button>
+          <button onClick={() => { if (tpl.id.startsWith("lib-")) { say({ role: "user", text: "Show me another layout" }); morePicks(false); return; } say({ role: "user", text: "Show me another format" }); say({ role: "bot", kind: "picker", stage: tpl.stage, text: `Other ${tpl.stage.toUpperCase()} formats:` }); }}><Ico n="grid" />Another format</button>
           <button className={panel === "photo" ? "on" : ""} onClick={() => setPanel(panel === "photo" ? "" : "photo")} aria-expanded={panel === "photo"}><Ico n="img" />Photo</button>
           <button onClick={() => download(true)} disabled={busy === "export"}><Ico n="down" />All 3 sizes</button>
         </div>
@@ -1611,7 +1618,8 @@ export default function ChatMaker() {
     : mode === "photo" ? (lastShot ? [PICK_SCENE, "Warmer light", "Add a marble surface", "Make the product bigger", "Pure white background", "Story size", "Download", ...SHOT_PRESETS.map((p) => p.label)] : [PICK_SCENE, ...SHOT_PRESETS.map((p) => p.label)])
     : !anyAd ? []
     : mode === "design" ? ["Make the product bigger", "Center everything", "Show % OFF instead of price", "Make the headline funnier", "More contrast", "Story size", "Download"]
-    : ["Make it Christmassy with quirky headlines", "Rewrite for working moms", "Another format", "Story size", "In Hinglish", "Photoshoot on a marble counter", "Download"];
+    : readProduct(s.product.name, s.about) === "devotional" ? ["Make it for Diwali", "Gift angle: for a new home", MORE_FITS, "Story size", "In Hinglish", "Download"]
+    : ["Make it festive", "Rewrite with a sharper hook", MORE_FITS, "Story size", "In Hinglish", "Photoshoot on a marble counter", "Download"];
 
   // sidebar rows: pinned first, then recents; projects and Studio chats included
   type Row = { id: string; title: string; at: number; pinned: boolean; project?: string; open: () => void; studio: boolean };
@@ -1736,6 +1744,8 @@ export default function ChatMaker() {
                   </div>}
                   {m.kind === "kit" && <div className="cm-card cm-kit">{m.items.map((p2) => <button key={p2.handle} onClick={() => pickKit(p2)}><img src={proxied(p2.image)} alt="" loading="lazy" /><span>{shortName(p2.title)}</span>{p2.price != null && <small>{rupee(p2.price)}</small>}</button>)}</div>}
                   {m.kind === "ideas" && <Ideas m={m} busy={!!busy} render={(x, hook) => { const w = wordsFor(x), k = (x.fields.find((f) => /^(headline|title|hook|hl|big|quote|line)$/i.test(f.key)) || x.fields.find((f) => /head|title/i.test(f.key)))?.key; return renderAd(x, { ...base, t: k && hook ? { ...w, [k]: hook } : w, lang: s.lang }, "4:5"); }} onPick={runIdea} />}
+                  {m.kind === "picks" && <Picks m={m} current={s.tplId} busy={!!busy} onPick={(id) => { chosen.current = id; pickTemplate(id); }} render={(x) => renderAd(x, { ...base, t: wordsFor(x), lang: s.lang }, x.size || "4:5")} />}
+                  {m.kind === "text" && m.img && <img className="cm-picked" src={m.img} alt="The static you picked" />}
                   {m.kind === "picker" && <Picker m={m} current={s.tplId} onPick={pickTemplate} render={(x) => renderAd(x, { ...base, t: wordsFor(x), lang: s.lang }, "4:5")} />}
                   {m.kind === "ad" && adCard(m, m.id === lastAdId)}
                   {m.kind === "design" && designCard(m, m.id === lastDesign?.id)}
@@ -1791,10 +1801,7 @@ export default function ChatMaker() {
               </div>
               <span className="cm-grow" />
               {mode === "photo" && <button type="button" className="cm-pk-b" onClick={() => setScenesOpen(true)} disabled={!!busy} title="Ready-made scenes"><Ico n="img" />Scenes</button>}
-              {engList.length > 0 && <div className="cm-pk" data-pop>
-                <button type="button" className="cm-pk-b quiet" onClick={() => setPop(pop === "model" ? "" : "model")}>{engName(curEng)}<Ico n="chev" /></button>
-                {pop === "model" && <div className="cm-menu up wide right">{engList.map((en) => <button key={en} className="cm-opt" onClick={() => pickEng(en)}><span><b>{engName(en)}</b>{engDesc(en) && <small>{engDesc(en)}</small>}</span>{curEng === en && <Ico n="check" />}</button>)}</div>}
-              </div>}
+              {/* The model is chosen internally (free first, then the best available): no picker to fiddle with */}
               {voiceOk && <button type="button" className={"cm-ib" + (listening ? " rec" : "")} onClick={toggleVoice} aria-label={listening ? "Stop recording" : "Speak"} title={listening ? "Stop" : "Speak (English or Hinglish)"}><Ico n={listening ? "stop" : "mic"} /></button>}
               <button className="cm-send" disabled={(!input.trim() && !att.length) || !!busy} aria-label="Send">{busy ? <span className="cm-spin" /> : <Ico n="up" />}</button>
             </div>
@@ -1895,6 +1902,25 @@ function Picker({ m, current, onPick, render }: { m: Extract<Msg, { kind: "picke
           <AdFrame html={render(x)} w={1080} h={1350} width={132} />
           <span>{x.name}</span><i className={"cm-st " + x.stage}>{x.stage.toUpperCase()}</i>
         </button>))}</div>
+    </div>
+  );
+}
+
+// The library layouts that suit their product, drawn with it (free, in code), two per funnel stage
+function Picks({ m, current, busy, onPick, render }: { m: Extract<Msg, { kind: "picks" }>; current: string; busy: boolean; onPick: (id: string) => void; render: (x: Template) => string }) {
+  return (
+    <div className="cm-card cm-pick cm-picks">
+      <div className="cm-rail" onWheel={sideways}>{m.ids.map((id) => {
+        const x = templateById(id); if (!x) return null;
+        const [w, h] = DIMS[x.size || "4:5"];
+        const st = x.libStage || x.stage;
+        return (
+          <button key={id} className={"cm-tpl" + (id === current ? " on" : "")} onClick={() => onPick(id)} disabled={busy}>
+            <AdFrame html={render(x)} w={w} h={h} width={168} />
+            <span>{x.name}</span><i className={"cm-st cm-st-in " + (st === "festive" ? "bofu" : st)}>{st === "festive" ? "FESTIVE" : st.toUpperCase()}</i>
+          </button>
+        );
+      })}</div>
     </div>
   );
 }
