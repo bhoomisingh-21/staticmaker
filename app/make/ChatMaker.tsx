@@ -8,7 +8,7 @@ import { getFontEmbedCSS, toPng } from "html-to-image";
 import AdFrame from "@/components/ad/AdFrame";
 import { DIMS, STAGES, fillSlots, fillWords, renderAd as renderAdRaw, templateById, templates, type AdData, type Brand, type Lang, type Product, type Size, type Stage, type Template } from "@/lib/templates";
 import { addExtras, readAsk, shows, CORNERS, type Corner, type Extras } from "@/lib/templates/extras";
-import { designCopyPrompt, designPrompt, fillPrompt, photoPrompt, planPrompt, type DesignCopy, type Plan } from "@/lib/templates/prompts";
+import { designCopyPrompt, designPrompt, fillPrompt, keepReviewsReal, photoPrompt, planPrompt, type DesignCopy, type Plan } from "@/lib/templates/prompts";
 import { dropImage, getImage, putImage } from "@/lib/client/imageStore";
 import { cleanPlan, directorPrompt, type DirectorPlan } from "@/lib/templates/director";
 import { fileToData, proxied, saveAs, shrink } from "@/lib/client/images";
@@ -19,13 +19,14 @@ import { clearOfProduct } from "@/lib/client/clearSpace";
 import { fixContrast } from "@/lib/client/contrast";
 import { remixAd, RemixQuota, sameProduct } from "@/lib/client/remixJob";
 import { productRef } from "@/lib/client/productRef";
+import { sameImage } from "@/lib/client/sameImage";
 import { canRemix, remixKind } from "@/lib/statics/remix";
 import type { Spec } from "@/lib/statics/engine";
 import { applyTweak, lightTweak, cutFlatBg, cropTo, extendLooksReal, extendCompose, extendFrame, logoLikeness, logoPosFrom, logoPosName, refit, stampLogo, type LogoPos } from "@/lib/client/adCanvas";
 import TextFix, { type Swap } from "@/components/make/TextFix";
 import WaitBox from "@/components/make/WaitBox";
 import { puterJson, puterPhoto, puterReady } from "@/lib/client/puter";
-import { SHOT_PRESETS, cleanShotPlan, isPhotoAsk, localShotPlan, shotImagePrompt, shotPlanPrompt, type ShotPlan } from "@/lib/photo/shots";
+import { ALL_PRESETS, presetsFor, cleanShotPlan, isPhotoAsk, localShotPlan, shotImagePrompt, shotPlanPrompt, type ShotPlan } from "@/lib/photo/shots";
 import { matchRecipe, type Facts } from "@/lib/photo/recipes";
 import { track } from "@/lib/client/track";
 import { SCENE_GROUPS, backdropPrompt, mixAsk, sceneAsk, scenesFor, type Scene } from "@/lib/photo/scenes";
@@ -134,6 +135,7 @@ type Session = {
   logoAt?: LogoPos; // product photos: they asked for their logo here, so every photo in this chat gets it there
   product: Product; about: string; images: string[];
   tplId: string; words: Record<string, Words>; edited: Record<string, boolean>; lang: Lang; size: Size;
+  pick?: string; // the template they came in with from the gallery: made as soon as the product is in, no suggestions
   photo: string; msgs: Msg[];
   studio?: string; // set when this chat came from the old Studio (its id there)
   mode?: Mode; // product photos, AI draws the whole ad, or a code template does
@@ -213,6 +215,8 @@ const ago = (t: number) => { const m = Math.round((Date.now() - t) / 60000); ret
 const day = (t: number) => { const d = new Date(t), n = new Date(); const diff = Math.floor((new Date(n.toDateString()).getTime() - new Date(d.toDateString()).getTime()) / 864e5); return diff <= 0 ? "Today" : diff === 1 ? "Yesterday" : diff < 7 ? "This week" : "Earlier"; };
 
 // "Make my version" in /templates: ?t=lib-s001 (or the older ?ref=s001)
+// What the copywriter may say about the product: the page's own description, rating and real review quotes, nothing else
+const pageFacts = (p: PageProduct) => [p.description || "", p.rating && p.reviews ? `Rated ${p.rating}/5 by ${p.reviews.toLocaleString("en-IN")} customers on its own page.` : "", p.quotes?.length ? `REAL REVIEWS from its page: ${p.quotes.map((q) => `"${q.text}" (${q.name || "verified buyer"})`).join(" ")}` : ""].filter(Boolean).join(" ").slice(0, 1200);
 const pickedId = (q: URLSearchParams) => q.get("t") || (/^[a-z]\d{2,3}$/.test(q.get("ref") || "") ? "lib-" + q.get("ref") : "");
 function newSession(tplId?: string | null): Session {
   const picked = templateById(tplId);
@@ -220,7 +224,7 @@ function newSession(tplId?: string | null): Session {
     id: uid(), title: "New ad", at: Date.now(), brand: START_BRAND, tone: { tone: [], voiceLine: "" }, showLogo: true,
     product: { name: "", image: "", price: null, was: null }, about: "", images: [],
     tplId: picked?.id || "search-autocomplete", words: {}, edited: {}, lang: "en", size: picked?.size || "4:5", photo: "", msgs: [],
-    ...(picked ? { mode: "template" as Mode } : {}), // came from a template: stay in that free layout; otherwise the usual Make flow
+    ...(picked ? { mode: "template" as Mode, pick: picked.id } : {}), // came from a template: stay in that free layout; otherwise the usual Make flow
   };
 }
 // History keeps everything except big uploaded images (browser storage is small)
@@ -237,7 +241,7 @@ export default function ChatMaker() {
   const [remixes, setRemixes] = useState<Record<string, Rx>>({});
   const rxStarted = useRef(new Set<string>());
   const [premium, setPremium] = useState(true); // the premium look (FLUX remix) where the layout suits it
-  useEffect(() => { try { if (localStorage.getItem("ms-premium") === "0") setPremium(false); } catch { /* storage off */ } }, []);
+  // FLUX is the only look: no pasted cut-outs (the old "ms-premium" switch is ignored)
   const endRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const logoRef = useRef<HTMLInputElement>(null); // "upload the right logo"
@@ -256,6 +260,7 @@ export default function ChatMaker() {
   const [history, setHistory] = useState<Session[]>([]);
   const [old, setOld] = useState<Old[]>([]); // chats from the old Studio
   const [info, setInfo] = useState<Info | null>(null);
+  const fluxOn = (info?.photo || []).includes("cloudflare"); // FLUX is set up: every photo and scene goes through it, nothing is pasted
   const [engine, setEngine] = useState("");
   const [dEngine, setDEngine] = useState(""); // engine for whole AI ads
   const [pEngine, setPEngine] = useState(""); // engine for product photos
@@ -443,7 +448,7 @@ export default function ChatMaker() {
 
   // ── what gets drawn ──
   const tpl = templateById(s.tplId) || templates[0];
-  const wordsFor = (x: Template, ss = s) => ss.words[x.id] || fillWords(x, ss.lang, ss.product, ss.brand);
+  const wordsFor = (x: Template, ss = s) => ss.words[x.id] || keepReviewsReal(x, fillWords(x, ss.lang, ss.product, ss.brand), ss.about); // example comments never read as real ones
   const t = wordsFor(tpl);
   // Product photos on a plain studio background are cut out in the browser (no AI), so they sit right on the ad
   useEffect(() => {
@@ -511,10 +516,11 @@ export default function ChatMaker() {
       const p = prod.j as PageProduct;
       const nb = p.brand && brand.name === START_BRAND.name ? { ...brand, name: p.brand } : brand;
       const np = { name: shortName(p.title), image: p.images[0] || "", price: p.price, was: p.was };
-      setProduct(np, { images: p.images, about: p.description || "", brand: nb });
+      const facts = pageFacts(p);
+      setProduct(np, { images: p.images, about: facts, brand: nb });
       say({ role: "bot", kind: "product", text: `Got it: **${shortName(p.title)}**${p.price ? ` at ${rupee(p.price)}` : ""}${p.was ? ` (MRP ${rupee(p.was)})` : ""}.${kit ? " I picked up your logo and brand colours too." : ""} Pick the cleanest photo if the first one isn't right.` });
       if (kit && !saved) askLogo(kit);
-      afterProduct(np, nb, p.description || "", kit?.hinglish ? "hl" : undefined);
+      afterProduct(np, nb, facts, kit?.hinglish ? "hl" : undefined);
     } else if (kit?.products?.length) {
       if (!saved) askLogo(kit);
       say({ role: "bot", kind: "kit", items: kit.products.slice(0, 12), text: `${isPage && prod ? (prod.j?.error || "I couldn't read that page.") + " " : ""}Here's what I found on ${kit.name || u.hostname}. Which one is this ad for?` });
@@ -644,7 +650,7 @@ export default function ChatMaker() {
         if (o.first) { say({ role: "bot", kind: "ad", tplId: tp.id, t: cur, lang, text: firstLine(tp) }); setBusy(""); return; }
         throw new Error("Couldn't write this time. Try again.");
       }
-      const nt = fillSlots(Object.fromEntries(tp.fields.map((f) => [f.key, String(out![f.key] ?? cur[f.key] ?? "")])), pr, br);
+      const nt = keepReviewsReal(tp, fillSlots(Object.fromEntries(tp.fields.map((f) => [f.key, String(out![f.key] ?? cur[f.key] ?? "")])), pr, br), ab);
       up((x) => ({ tplId: tp.id, words: { ...x.words, [tp.id]: nt }, edited: { ...x.edited, [tp.id]: true } }));
       const brackets = /\[/.test(Object.values(nt).join(" "));
       say({ role: "bot", kind: "ad", tplId: tp.id, t: nt, lang, photo: s.photo || undefined, text: o.first ? firstLine(tp) + (brackets ? " Fill anything in [brackets] with your real details." : "") : brackets ? "Written for your product. Replace anything in [brackets] with your real details with ✏️ Edit words." : "Written for your product. Edit any line with ✏️ Edit words, or just tell me what to change." });
@@ -822,7 +828,7 @@ export default function ChatMaker() {
   const firstLine = (tp: Template) => chosen.current === tp.id ? `Here's your product in the ${qn(tp.name)} format, every line written for it.` : `Here's a first ad, as a ${qn(tp.name)}. Tell me what to change, or tap “Another format” to try a different look.`;
   // A product just arrived: if they came from a format, make that format right away; otherwise ask what the ad is for
   function afterProduct(pr: Product, br: Brand, about = "", lang?: Lang) {
-    const tp = templateById(chosen.current);
+    const tp = templateById(chosen.current || s.pick);
     if (tp && !s.msgs.some((m) => m.role === "bot" && m.kind === "ad")) { // their picked layout: nothing is made until they OK the photo and logo
       up({ tplId: tp.id, mode: "template", ...(tp.size ? { size: tp.size } : {}) });
       pendingMake.current = { tp, lang };
@@ -839,7 +845,7 @@ export default function ChatMaker() {
     }
     if (mode === "photo") { // listing photos: no ad goals, just the look
       if (pendingShot.current) { const ask = pendingShot.current; pendingShot.current = ""; shoot(ask, { fresh: true, imgs: pr.image ? [pr.image] : undefined }); return; }
-      say({ role: "bot", kind: "text", text: "Got your product. Say the look, like **“beige background, minimal props”**, pick a ready-made scene, or tap one:", chips: [PICK_SCENE, ...SHOT_PRESETS.slice(0, 5).map((p) => p.label)] });
+      say({ role: "bot", kind: "text", text: "Got your product. Say the look, like **“beige background, minimal props”**, pick a ready-made scene, or tap one:", chips: [PICK_SCENE, ...presetsFor(`${pr.name} ${about}`).slice(0, 5).map((p) => p.label)] });
       return;
     }
     suggest(pr, br, about);
@@ -852,9 +858,26 @@ export default function ChatMaker() {
       const j = (await r.json()) as IdeaResearch;
       if (!r.ok || !j.ideas?.length) throw new Error();
       const { ideas, ...found } = j;
+      prefillIdeas(ideas, pr, br, about);
       say({ id, role: "bot", kind: "ideas", ideas, found, text: found.offline ? "Ideas for your product. Pick one, or tell me your own:" : `I looked at what's working${found.rivals.length ? ` for ${found.rivals.slice(0, 3).join(", ")}` : " in your category"} and across D2C. Pick one, or tell me your own:` });
     } catch {
       say({ id, role: "bot", kind: "ideas", ideas: quickIdeas(pr), text: "Here are some ideas for your product. Pick one, or tell me your own:" });
+    }
+  }
+  // The idea cards show each layout with words written for THIS product (free copywriter), not the layout's example
+  // words about another product (a serum's "your skin looks unreal" on a necklace), a few at a time in the background
+  async function prefillIdeas(ideas: Idea[], pr: Product, br: Brand, about: string) {
+    if (!info?.copy) return;
+    for (const x of ideas.slice(0, 4)) {
+      const tp = templateById(x.tplId); if (!tp) continue;
+      try {
+        const cur = fillWords(tp, s.lang, pr, br);
+        const r = await fetch("/api/fill", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ template: tp.id, product: { name: pr.name, price: pr.price, was: pr.was, about }, brand: { name: br.name, site: br.site, ...s.tone }, lang: s.lang, current: cur, idea: x.hook }) });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok || !j.t) continue;
+        const nt = keepReviewsReal(tp, fillSlots(Object.fromEntries(tp.fields.map((f) => [f.key, String(j.t[f.key] ?? cur[f.key] ?? "")])), pr, br), about);
+        up((y) => (y.words[tp.id] ? {} : { words: { ...y.words, [tp.id]: nt } }));
+      } catch { /* the card keeps its example words */ }
     }
   }
   // "Show the price in the ad?" once per chat, before the first ad, and only when there is a price
@@ -989,7 +1012,7 @@ export default function ChatMaker() {
       up({ product: { ...s.product, image: ds[0], name: s.product.name || "" }, pics: ds.slice(1), images: [...ds, ...s.images] });
       const ask = text || pendingShot.current; pendingShot.current = "";
       if (ask && !looksLikeLink(ask)) { shoot(ask, { fresh: true, imgs: ds, logo }); return; }
-      say({ role: "bot", kind: "text", text: `Got ${ds.length > 1 ? `your ${ds.length} photos. I'll use them all together` : "it"}. Now say the look, like **“beige background, minimal props”**, pick a ready-made scene, or tap one:`, chips: [PICK_SCENE, ...SHOT_PRESETS.slice(0, 5).map((p) => p.label)] });
+      say({ role: "bot", kind: "text", text: `Got ${ds.length > 1 ? `your ${ds.length} photos. I'll use them all together` : "it"}. Now say the look, like **“beige background, minimal props”**, pick a ready-made scene, or tap one:`, chips: [PICK_SCENE, ...presetsFor(`${s.product.name} ${s.about}`).slice(0, 5).map((p) => p.label)] });
       return;
     }
     if (text) setInput(text); // other modes: the photo first, their words stay in the box for the next step
@@ -998,6 +1021,20 @@ export default function ChatMaker() {
       upload.current = d;
       say({ role: "user", text: "Here's an image", img: d });
       say({ role: "bot", kind: "text", text: "What should I do with this image?", chips: wantLogo.current ? [AS_LOGO, AS_PRODUCT, AS_BG] : [AS_PRODUCT, AS_LOGO, AS_BG, COPY_REF] });
+      return;
+    }
+    // The template they picked (a screenshot of it, or the same picture) is never taken as their product photo
+    const pickTp = templateById(chosen.current || s.pick);
+    if (pickTp?.thumb && (await sameImage(d, pickTp.thumb))) {
+      say({ role: "user", text: "Here's the template", img: d });
+      say({ role: "bot", kind: "text", text: s.product.image ? `That's the **${qn(pickTp.name)}** template you picked. I'll keep using your product's own photo from your link.` : `That's the **${qn(pickTp.name)}** template you picked, so it isn't your product. Paste your product link, or tap 📎 to upload a photo of the product itself.` });
+      return;
+    }
+    // Their product already came from a link: a new picture could be anything, so ask what it is
+    if (hasProduct && s.product.image) {
+      upload.current = d;
+      say({ role: "user", text: "Here's an image", img: d });
+      say({ role: "bot", kind: "text", text: "I already have your product's photo from your link. What should I do with this image?", chips: [AS_PRODUCT, AS_LOGO, AS_BG, COPY_REF] });
       return;
     }
     say({ role: "user", text: "Here's my product photo", img: d });
@@ -1239,12 +1276,14 @@ export default function ChatMaker() {
   async function runScenes(list: Scene[]) {
     setScenesOpen(false); setScenePick([]);
     if (!list.length) return;
-    const ai = list.filter((x) => !isFree(x.id)), free = list.filter((x) => isFree(x.id));
+    const flux = (info?.photo || []).includes("cloudflare");
+    // With FLUX on, the free prop and listing looks are shot by FLUX too: nothing is a cut-out pasted on a backdrop
+    const ai = flux ? list : list.filter((x) => !isFree(x.id)), free = flux ? [] : list.filter((x) => isFree(x.id));
     track("scene_pick", { scenes: list.map((x) => x.id).join(","), count: list.length, way: ai.length ? sceneWay : "listing", mix: sceneMix && ai.length === 2 });
     if (mode !== "photo") up({ mode: "photo" });
     const asks = sceneMix && ai.length === 2
       ? [{ name: `${ai[0].name} + ${ai[1].name}`, ask: mixAsk(ai[0], ai[1], sceneCol[ai[0].id], sceneCol[ai[1].id]) }]
-      : ai.map((sc) => ({ name: sc.name + (sceneCol[sc.id] ? ` (${sceneCol[sc.id]})` : ""), ask: sceneAsk(sc, sceneCol[sc.id]) }));
+      : ai.map((sc) => ({ name: sc.name + (sceneCol[sc.id] ? ` (${sceneCol[sc.id]})` : ""), ask: isFree(sc.id) ? `Scene: ${sc.name}${sceneCol[sc.id] ? `, ${sceneCol[sc.id].replace(/^colour /, "")} colour` : ""}. A premium listing photo of the product in this setting, styled like a top Indian D2C brand's product page.` : sceneAsk(sc, sceneCol[sc.id]) }));
     if (att.length && asks.length) { send(asks[0].ask); return; } // photos waiting in the box: they go with the first scene
     if (!s.product.image) { say({ role: "bot", kind: "text", text: "Upload your product photo first (📎), then pick a scene." }); return; }
     for (const f of free) {
@@ -1253,7 +1292,7 @@ export default function ChatMaker() {
     }
     for (const a of asks) {
       say({ role: "user", text: `Scene: ${a.name}` });
-      if (sceneWay === "place") await placeShot(a.ask, a.name); else await shoot(a.ask, { fresh: true });
+      if (sceneWay === "place" && !flux) await placeShot(a.ask, a.name); else await shoot(a.ask, { fresh: true });
     }
   }
   // A free prop scene: the backdrop painted here in their colour, the props drawn once in code (behind and in front),
@@ -1651,7 +1690,7 @@ export default function ChatMaker() {
     if (c === UP_LOGO) { logoRef.current?.click(); return; }
     if (c === PICK_SCENE) { setScenesOpen(true); return; }
     if (c === "📸 Product photos (no words)") { say({ role: "user", text: "Product photos" }); setMode("photo"); return; }
-    const pre = SHOT_PRESETS.find((p) => p.label === c);
+    const pre = ALL_PRESETS.find((p) => p.label === c);
     if (pre && att.length) { if (mode !== "photo") up({ mode: "photo" }); send(pre.ask); return; } // photos waiting: send them with this look
     if (pre) { say({ role: "user", text: pre.ask }); if (mode !== "photo") up({ mode: "photo" }); shoot(pre.ask, { fresh: true }); return; }
     if (c === "✨ Surprise me") { say({ role: "user", text: "Surprise me" }); if (mode === "design") direct("Pick the strongest angle for this product and make a scroll-stopping ad.", { fresh: true }); else firstAd(s.product, s.brand, s.about); return; }
@@ -1667,7 +1706,7 @@ export default function ChatMaker() {
   }
 
   function restore(h: Session) {
-    forgetPick(); setS(h); photos.current = []; setSide(false); setPanel(""); setDEdit(null); setView("chat");
+    forgetPick(); if (h.pick) chosen.current = h.pick; setS(h); photos.current = []; setSide(false); setPanel(""); setDEdit(null); setView("chat");
     if (!h.product.image) getImage("p:" + h.id).then((img) => { if (img) setS((x) => (x.id !== h.id ? x : { ...x, product: { ...x.product, image: img } })); });
     Promise.all([0, 1].map((i) => getImage(`p:${h.id}:${i}`))).then((ps) => { const got = ps.filter(Boolean) as string[]; if (got.length) setS((x) => (x.id !== h.id ? x : { ...x, pics: got })); });
     const ds = h.msgs.filter((m) => m.role === "bot" && (m.kind === "design" || m.kind === "shot") && !m.img).map((m) => m.id);
@@ -1938,13 +1977,13 @@ export default function ChatMaker() {
           <button onClick={() => { if (tpl.id.startsWith("lib-")) { say({ role: "user", text: "Show me another layout" }); morePicks(false); return; } say({ role: "user", text: "Show me another format" }); say({ role: "bot", kind: "picker", stage: tpl.stage, text: `Other ${tpl.stage.toUpperCase()} formats:` }); }}><Ico n="grid" />Another format</button>
           <button className={panel === "photo" ? "on" : ""} onClick={() => setPanel(panel === "photo" ? "" : "photo")} aria-expanded={panel === "photo"}><Ico n="img" />Photo</button>
           <button onClick={() => download(true)} disabled={busy === "export"}><Ico n="down" />All 3 sizes</button>
-          {remixable && <button className={premium ? "on" : ""} onClick={() => { const v = !premium; setPremium(v); try { localStorage.setItem("ms-premium", v ? "1" : "0"); } catch { /* ignore */ } }} aria-pressed={premium}><Ico n="wand" />{premium ? "Premium look" : "Free look"}</button>}
+          {false && remixable && <button className={premium ? "on" : ""} onClick={() => { const v = !premium; setPremium(v); try { localStorage.setItem("ms-premium", v ? "1" : "0"); } catch { /* ignore */ } }} aria-pressed={premium}><Ico n="wand" />{premium ? "Premium look" : "Free look"}</button>}
         </div>
         {remixable && premium && (() => {
           const rx = remixes[rxKey(tpl.id, s.size)];
           if (!rx) return null;
           if (rx.busy) return <p className="cm-fine left cm-rx">✨ {rx.note || "Making the premium version…"} The free version shows until it's ready.</p>;
-          if (rx.quota) return <p className="cm-fine left cm-rx">{rx.err} <button className="cm-link" onClick={() => { setPremium(false); }}>Use the free look</button></p>;
+          if (rx.quota) return <p className="cm-fine left cm-rx">{rx.err} </p>;
           if (rx.err) return <p className="cm-fine left cm-rx">Couldn't make the premium version: {rx.err} <button className="cm-link" onClick={() => startRemix(tpl, s.size, true)}>Try again</button></p>;
           return <p className="cm-fine left cm-rx">✨ Premium look: {rx.bg ? "this layout restyled to suit your product" : "your real product redrawn into this layout"}{rx.inr != null ? ` for ₹${rx.inr.toFixed(2)}` : ""}{rx.tries && rx.tries > 1 ? ` (${rx.tries} tries)` : ""}{rx.score != null ? `, checked against your photo (${rx.score}/10)` : ""}. <button className="cm-link" onClick={() => startRemix(tpl, s.size, true)}>Make another</button></p>;
         })()}
@@ -1986,10 +2025,10 @@ export default function ChatMaker() {
 
   addFilesRef.current = addFiles;
   const anyAd = s.msgs.some((m) => m.role === "bot" && (m.kind === "ad" || m.kind === "design"));
-  const suggestions = !hasProduct && mode === "photo" ? (att.length ? [PICK_SCENE, ...SHOT_PRESETS.map((p) => p.label)] : ["📎 Upload a photo", PICK_SCENE])
+  const suggestions = !hasProduct && mode === "photo" ? (att.length ? [PICK_SCENE, ...presetsFor(`${s.product.name} ${s.about}`).map((p) => p.label)] : ["📎 Upload a photo", PICK_SCENE])
     : !hasProduct
     ? ["Try an example: glowe.in/products/barrier-serum", "📎 Upload a photo", "🗂️ Browse formats"]
-    : mode === "photo" ? (lastShot ? [PICK_SCENE, "Warmer light", "Add a marble surface", "Make the product bigger", "Pure white background", "Story size", "Download", ...SHOT_PRESETS.map((p) => p.label)] : [PICK_SCENE, ...SHOT_PRESETS.map((p) => p.label)])
+    : mode === "photo" ? (lastShot ? [PICK_SCENE, "Warmer light", "Add a marble surface", "Make the product bigger", "Pure white background", "Story size", "Download", ...presetsFor(`${s.product.name} ${s.about}`).map((p) => p.label)] : [PICK_SCENE, ...presetsFor(`${s.product.name} ${s.about}`).map((p) => p.label)])
     : !anyAd ? []
     : mode === "design" ? ["Make the product bigger", "Center everything", "Show % OFF instead of price", "Make the headline funnier", "More contrast", "Story size", "Download"]
     : readProduct(s.product.name, s.about) === "devotional" ? ["Make it for Diwali", "Gift angle: for a new home", MORE_FITS, "Story size", "In Hinglish", "Download"]
@@ -2118,7 +2157,7 @@ export default function ChatMaker() {
                   </div>}
                   {m.kind === "kit" && <div className="cm-card cm-kit">{m.items.map((p2) => <button key={p2.handle} onClick={() => pickKit(p2)}><img src={proxied(p2.image)} alt="" loading="lazy" /><span>{shortName(p2.title)}</span>{p2.price != null && <small>{rupee(p2.price)}</small>}</button>)}</div>}
                   {m.kind === "ideas" && <Ideas m={m} busy={!!busy} render={(x, hook) => { const w = wordsFor(x), k = (x.fields.find((f) => /^(headline|title|hook|hl|big|quote|line)$/i.test(f.key)) || x.fields.find((f) => /head|title/i.test(f.key)))?.key; return renderAd(x, { ...base, t: k && hook ? { ...w, [k]: hook } : w, lang: s.lang }, "4:5"); }} onPick={runIdea} />}
-                  {m.kind === "picks" && <Picks real={premium && !!info?.remix} m={m} current={s.tplId} busy={!!busy} onPick={(id) => { chosen.current = id; pickTemplate(id); }} render={(x) => renderAd(x, { ...base, t: wordsFor(x), lang: s.lang }, x.size || "4:5")} />}
+                  {m.kind === "picks" && <Picks real={premium && !!info?.remix} m={m} current={s.tplId} busy={!!busy} onPick={(id) => { chosen.current = id; up({ pick: id }); pickTemplate(id); }} render={(x) => renderAd(x, { ...base, t: wordsFor(x), lang: s.lang }, x.size || "4:5")} />}
                   {m.kind === "text" && m.img && <img className="cm-picked" src={m.img} alt="The static you picked" />}
                   {m.kind === "text" && m.cuts && <div className="cm-cuts">
                     {[["Your product", premium && info?.remix ? proxied(s.product.image) : cuts[s.product.image]], ["Free gift", s.gift && !(premium && info?.remix) ? gifts[s.product.image] : ""], ["Your logo", s.brand.logo ? logos[s.brand.logo] || proxied(s.brand.logo) : ""]].filter(([l, v], i) => v || i === 0).map(([l, v]) => <figure key={l}>{v ? <img src={v} alt={l} /> : <span className="cm-spin" />}<figcaption>{v ? l : "Cutting out your product…"}</figcaption></figure>)}
@@ -2162,17 +2201,17 @@ export default function ChatMaker() {
                   <div className="cm-scn-tabs">{groups.map((x) => <button type="button" key={x} className={x === g ? "on" : ""} onClick={() => setSceneGroup(x)}>{x}</button>)}</div>
                   <div className="cm-scn-grid">{list.map((x) => <button type="button" key={x.id} className={"cm-scn-c" + (scenePick.includes(x.id) ? " on" : "")} onClick={() => toggle(x.id)} style={{ background: x.tint }}>
                     <img src={x.id.startsWith("ls-") ? `/statics/listing/${x.id.slice(3)}-thumb.webp` : x.id.startsWith("pp-") ? `/statics/props/${x.id.slice(3)}-thumb.webp` : `/api/scenes/${x.id}`} alt="" loading="lazy" onError={(e) => { (e.target as HTMLImageElement).style.visibility = "hidden"; }} />
-                    <span>{x.name}</span>{isFree(x.id) && <em className="cm-scn-free">₹0</em>}{scenePick.includes(x.id) && <i>{scenePick.indexOf(x.id) + 1}</i>}
+                    <span>{x.name}</span>{isFree(x.id) && !fluxOn && <em className="cm-scn-free">₹0</em>}{scenePick.includes(x.id) && <i>{scenePick.indexOf(x.id) + 1}</i>}
                   </button>)}</div>
                   {picked.some((x) => x.colors?.length) && <div className="cm-scn-cols">{picked.filter((x) => x.colors?.length).map((x) => <div key={x.id}><b>{x.name}</b><span>{[...x.colors!, "brand colour"].map((c) => { const v = c === "brand colour" ? s.brand.primary : x.id.startsWith("pp-") ? propById(x.id.slice(3))?.colors.find((k) => k[0] === c)?.[1] || colorOf(c) : colorOf(c); const on = (sceneCol[x.id] || x.colors![0]) === (c === "brand colour" ? brandWord(s.brand.primary) : c); return <button type="button" key={c} className={on ? "on" : ""} title={c} aria-label={c} onClick={() => setSceneCol((m) => ({ ...m, [x.id]: c === "brand colour" ? brandWord(s.brand.primary) : c }))} style={{ background: v }} />; })}</span><small>{sceneCol[x.id] || x.colors![0]}</small></div>)}</div>}
                   <div className="cm-scn-opts">
                     {picked.length === 2 && !picked.some((x) => isFree(x.id)) && <label><input type="checkbox" checked={sceneMix} onChange={(e) => setSceneMix(e.target.checked)} /> Mix both scenes into one photo</label>}
-                    {picked.length > 0 && picked.every((x) => isFree(x.id)) ? <p className="cm-scn-note">Free: your real product, cut out and placed big and sharp in the scene. Made in your browser, ₹0 a photo.</p> : <>
-                    <div className="cm-scn-way" role="radiogroup" aria-label="How to shoot">
+                    {fluxOn ? <p className="cm-scn-note">FLUX shoots your real product in each scene, checked against your photo. About ₹0.17 a photo.</p> : picked.length > 0 && picked.every((x) => isFree(x.id)) ? <p className="cm-scn-note">Free: your real product, cut out and placed big and sharp in the scene. Made in your browser, ₹0 a photo.</p> : <>
+                    {!fluxOn && <div className="cm-scn-way" role="radiogroup" aria-label="How to shoot">
                       <button type="button" role="radio" aria-checked={sceneWay === "full"} className={sceneWay === "full" ? "on" : ""} onClick={() => { setSceneWay("full"); try { localStorage.setItem("ms-scene-way2", "full"); } catch { /* ignore */ } }}><b>Real photo shoot</b><small>{pEngine === "cloudflare" ? "FLUX re-shoots your real product in the scene, checked against your photo. About ₹0.17 a photo (GPT Image is about ₹4)" : "Your photo model re-shoots your product in the scene. About ₹4 a photo on GPT Image"}</small></button>
                       <button type="button" role="radio" aria-checked={sceneWay === "place"} className={sceneWay === "place" ? "on" : ""} onClick={() => { setSceneWay("place"); try { localStorage.setItem("ms-scene-way2", "place"); } catch { /* ignore */ } }}><b>Quick paste</b><small>AI draws only the empty scene once (about ₹1) and your real cut-out stands in it. Reused for free after</small></button>
-                    </div>
-                    {sceneWay === "place" && <label><input type="checkbox" checked={sceneSoft} onChange={(e) => { setSceneSoft(e.target.checked); try { localStorage.setItem("ms-scene-soft2", e.target.checked ? "1" : "0"); } catch { /* ignore */ } }} /> Soft blurred background (listing look)</label>}
+                    </div>}
+                    {sceneWay === "place" && !fluxOn && <label><input type="checkbox" checked={sceneSoft} onChange={(e) => { setSceneSoft(e.target.checked); try { localStorage.setItem("ms-scene-soft2", e.target.checked ? "1" : "0"); } catch { /* ignore */ } }} /> Soft blurred background (listing look)</label>}
                     </>}
                   </div>
                   <div className="cm-scn-f"><small>{picked.length ? picked.map((x) => x.name).join(sceneMix && picked.length === 2 ? " + " : " · ") : "Tap a scene"}</small><button type="button" disabled={!picked.length || !!busy} onClick={() => runScenes(picked)}>{sceneMix && picked.length === 2 ? "Shoot the mix" : picked.length > 1 ? `Shoot ${picked.length} photos` : "Shoot this scene"}</button></div>

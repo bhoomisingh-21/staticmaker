@@ -3,7 +3,7 @@
 import { NextResponse } from "next/server";
 import { copyJsonStrict, hasCopywriter } from "@/lib/ai/text";
 import { templateById } from "@/lib/templates";
-import { fillPrompt } from "@/lib/templates/prompts";
+import { fillPrompt, keepReviewsReal } from "@/lib/templates/prompts";
 import { guard } from "@/lib/maker/serverInputs";
 
 export const runtime = "nodejs";
@@ -18,7 +18,7 @@ export async function POST(req: Request) {
   const s = { type: "STRING" };
   const schema = { type: "OBJECT", properties: Object.fromEntries(tpl.fields.map((f) => [f.key, s])), required: tpl.fields.map((f) => f.key) };
   const prompt = fillPrompt(tpl, {
-    product: { name: String(b.product?.name || "the product").slice(0, 120), price: Number(b.product?.price) || null, was: Number(b.product?.was) || null, about: String(b.product?.about || "").slice(0, 400) },
+    product: { name: String(b.product?.name || "the product").slice(0, 120), price: Number(b.product?.price) || null, was: Number(b.product?.was) || null, about: String(b.product?.about || "").slice(0, 1200) },
     brand: { name: String(b.brand?.name || "").slice(0, 60), site: String(b.brand?.site || "").slice(0, 80), tone: (b.brand?.tone || []).slice(0, 4), voiceLine: String(b.brand?.voiceLine || "").slice(0, 200) },
     lang: ["en", "hl", "hi"].includes(b.lang) ? b.lang : "en",
     current: Object.fromEntries(tpl.fields.map((f) => [f.key, String(b.current?.[f.key] ?? "").slice(0, 600)])),
@@ -27,6 +27,6 @@ export async function POST(req: Request) {
   let out: Record<string, string>;
   try { out = await copyJsonStrict<Record<string, string>>(prompt, schema); }
   catch (e) { return NextResponse.json({ error: (e as Error).message }, { status: 502 }); }
-  const t = Object.fromEntries(tpl.fields.map((f) => [f.key, String(out[f.key] ?? "").slice(0, 600)]));
+  const t = keepReviewsReal(tpl, Object.fromEntries(tpl.fields.map((f) => [f.key, String(out[f.key] ?? "").slice(0, 600)])), String(b.product?.about || ""));
   return NextResponse.json({ t });
 }

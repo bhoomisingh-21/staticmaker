@@ -8,6 +8,7 @@ export type PageProduct = {
   title: string; brand: string; price: number | null; was: number | null; currency: string;
   images: string[]; description: string; rating: number | null; reviews: number | null;
   url: string; site: string; source: "shopify" | "jsonld" | "og" | "page";
+  quotes?: { name: string; text: string }[]; // real reviews printed in the page's own product data, word for word
 };
 
 const clean = (s: unknown) => String(s ?? "").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&#39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/\s+/g, " ").trim();
@@ -80,8 +81,13 @@ export function fromHtml(html: string, u: URL): PageProduct | null {
     const rating = (p.aggregateRating || {}) as Obj;
     const brand = typeof p.brand === "string" ? p.brand : (p.brand as Obj | undefined)?.name;
     const images = uniq([...imgList(p.image), ...imgList(variant?.image), ...ogImgs].map((s) => absolute(https(s), base)));
+    // real reviews in the page's product data (schema.org Review), quoted as written, with the reviewer's name
+    const quotes = (Array.isArray(p.review) ? p.review : p.review ? [p.review] : []).map((x) => {
+      const o = x as Obj, a = o.author as Obj | string | undefined;
+      return { name: clean(typeof a === "string" ? a : a?.name).slice(0, 40), text: clean(o.reviewBody ?? o.description).slice(0, 220) };
+    }).filter((q) => q.text.length > 8).slice(0, 6);
     if (clean(p.name) && images.length) {
-      return { title: clean(p.name), brand: clean(brand), price, was: listPrice && price && listPrice > price ? listPrice : null, currency: String(offers?.priceCurrency || "INR"), images: images.slice(0, 12), description: clean(p.description).slice(0, 400), rating: num(rating.ratingValue), reviews: num(rating.reviewCount ?? rating.ratingCount), url: base, site, source: "jsonld" };
+      return { quotes, title: clean(p.name), brand: clean(brand), price, was: listPrice && price && listPrice > price ? listPrice : null, currency: String(offers?.priceCurrency || "INR"), images: images.slice(0, 12), description: clean(p.description).slice(0, 400), rating: num(rating.ratingValue), reviews: num(rating.reviewCount ?? rating.ratingCount), url: base, site, source: "jsonld" };
     }
   }
   const title = meta(html, "og:title") || clean((html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1]);

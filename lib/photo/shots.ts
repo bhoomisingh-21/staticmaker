@@ -29,6 +29,63 @@ export const SHOT_PRESETS: { label: string; ask: string }[] = [
   { label: "🛕 Puja room", ask: "Calm puja room setting: warm brass diya, a few marigolds, soft temple light, respectful and uncluttered" },
 ];
 
+// Scene sets per kind of product, from how the brands that sell them shoot their listing images:
+// jewellery like GIVA (draped over a blush plinth in warm sunlight, a light-grey packshot, satin, the gift box, worn at the
+// collarbone), beauty like Hyphen and Marucha (the pack colour as a pastel backdrop on a round podium, its own texture
+// swatched beside it, sheer iridescent fabric, its ingredients), clothes (worn by a model in daylight, a neutral flat
+// lay, on a wooden hanger), gadgets like Minico (a warm desk, a colour-gradient studio, a bedside at night, water),
+// and festive and spiritual items like Astrotalk and Tyohar (leaning on a smooth stone on white cloth with a lit brass
+// diya, a blurred brass idol and marigolds, Diwali glow, temple wood). FLUX places the real product in each.
+export type SceneKind = "jewellery" | "beauty" | "clothes" | "electronics" | "festive";
+export const CATEGORY_SCENES: Record<SceneKind, { label: string; ask: string }[]> = {
+  jewellery: [
+    { label: "🌸 Blush plinth, sunlight", ask: "Jewellery listing image: the piece draped naturally over a smooth blush-nude round plinth on a matching blush surface, warm directional sunlight casting soft crisp shadows, minimal and elegant" },
+    { label: "🤍 Light grey packshot", ask: "Clean jewellery packshot on a very light grey seamless background, soft even light, the whole piece visible and sharp" },
+    { label: "🎀 Ivory satin", ask: "The piece laid on softly folded ivory satin, gentle window light, small natural sparkles on the stones" },
+    { label: "🎁 In its gift box", ask: "The piece resting in an open premium jewellery gift box on a light surface, soft light, gifting mood" },
+    { label: "👩 Worn at the collarbone", ask: "Worn by an Indian woman, close crop of the neck and collarbone, soft daylight, natural skin, the piece in sharp focus" },
+  ],
+  beauty: [
+    { label: "🎨 Pastel podium", ask: "Beauty listing image: the product on a white round podium against a pastel backdrop in the product's own pack colour, bright clean light, soft shadow" },
+    { label: "💧 With its texture", ask: "The product beside a swatch of its own texture (cream, gel or colour) on a matching colour surface, top light, clean and premium" },
+    { label: "✨ Sheer & sparkle", ask: "The product on a glossy surface with sheer iridescent fabric behind it and soft sparkles of light, dreamy and premium" },
+    { label: "🍃 With its ingredients", ask: "The product with a few of its real key ingredients arranged around it, fresh and natural, soft daylight" },
+    { label: "🪞 On a vanity", ask: "The product on a tidy vanity in a bright Indian home, a mirror and a small plant softly blurred behind, morning light" },
+  ],
+  clothes: [
+    { label: "🧍 On a model, daylight", ask: "Fashion listing image: worn by an Indian model in natural daylight against a plain warm off-white wall, full outfit visible, relaxed pose" },
+    { label: "📐 Neutral flat lay", ask: "Neatly folded flat lay on a light linen or wooden surface with two simple matching accessories, top-down, soft daylight" },
+    { label: "🪝 On a wooden hanger", ask: "Hanging on a wooden hanger against a warm off-white wall, soft side light and a gentle shadow, the fabric texture visible" },
+    { label: "🌇 Street style", ask: "Worn by an Indian model walking on a calm city street at golden hour, softly blurred background" },
+  ],
+  electronics: [
+    { label: "💡 Warm desk setup", ask: "Gadget listing image: the product on a modern wooden desk with a warm lamp glow and softly blurred plants behind, its lights or screen on" },
+    { label: "🌈 Colour gradient studio", ask: "The product on a glossy reflective surface against a smooth colour-gradient backdrop that matches its colours, rim light, premium tech look" },
+    { label: "🌙 Bedside at night", ask: "The product on a bedside table in a cosy bedroom at night, its own lights glowing, warm ambient light" },
+    { label: "🌊 Water & waves", ask: "The product among dramatic splashing water and waves, high-speed studio shot, crisp and cool" },
+    { label: "✋ In use", ask: "The product being used by a person, hands only, close up, natural light, in a real home" },
+  ],
+  festive: [
+    { label: "🪔 Puja shelf, brass diya", ask: "Spiritual listing image: the product resting on white textured cloth, leaning on a smooth pale stone, a lit brass diya on one side, a softly blurred brass idol behind, a few marigold petals, warm brown backdrop, warm glow" },
+    { label: "✨ Diwali glow", ask: "The product on a festive table with lit diyas, soft fairy-light bokeh, marigolds and the edge of a rangoli, warm Diwali glow" },
+    { label: "🛕 Temple wood", ask: "The product on a carved dark wooden surface with brass temple bells and a thin curl of incense smoke, soft warm light, calm and respectful" },
+    { label: "🎁 Festive gifting", ask: "The product with an elegant festive gift box and ribbon, warm light, celebratory gifting mood" },
+    { label: "🤍 White marble & brass", ask: "The product on white marble with a single brass diya and a few rose petals, clean bright light, minimal and serene" },
+  ],
+};
+const KIND_OF: Record<string, SceneKind> = { jewellery: "jewellery", watches: "jewellery", skincare: "beauty", haircare: "beauty", makeup: "beauty", fragrance: "beauty", apparel: "clothes", footwear: "clothes", bags: "clothes", electronics: "electronics", lighting: "electronics", devotional: "festive", candles: "festive" };
+export function sceneKind(text: string): SceneKind | null {
+  if (/(rudraksha|karungali|pyrite|yantra|idol|murti|puja|pooja|diya|spiritual|evil eye|tulsi|crystal|zodiac|vastu)/i.test(text)) return "festive";
+  const r = matchRecipe(text);
+  return r ? KIND_OF[r.id] || null : null;
+}
+// The scene chips for this product: its own kind's scenes first, then the two that suit anything
+export function presetsFor(text: string): { label: string; ask: string }[] {
+  const k = sceneKind(text);
+  return k ? [...CATEGORY_SCENES[k], SHOT_PRESETS[0], SHOT_PRESETS[2]] : SHOT_PRESETS;
+}
+export const ALL_PRESETS = [...SHOT_PRESETS, ...Object.values(CATEGORY_SCENES).flat()];
+
 // Messages that are asking for a product PHOTO (no ad words), so any mode can hand them to the photo shoot
 export const isPhotoAsk = (t: string) =>
   /\b(listing|catalog(ue)?|e-?com(merce)?|amazon|flipkart|myntra|meesho|nykaa|white (bg|background)|product (photo|shot|image|pic)s?|photo ?shoot|studio (shot|light|lighting|photo)|packshot|pack shot|flat ?lay|lifestyle (photo|shot|image)|hero (shot|image)|no text|without text|mockup)\b/i.test(t);

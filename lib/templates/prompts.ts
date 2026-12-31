@@ -29,7 +29,7 @@ TEMPLATE: "${tpl.name}" (${tpl.stage.toUpperCase()}). Why it works: ${tpl.why}
 Keep the format's device intact (e.g. a search autocomplete must read like real searches; a chat must read like real friends texting; a letter must sound like a person).
 REPLICATE the example: same idea, same structure, same rhythm and joke, line for line. Only change what it is about, so it fits THIS product and the problem it solves for its buyer. Never leave words about the example's product (a different product) in your answer.
 BRAND: ${i.brand.name}${i.brand.site ? ` (${i.brand.site})` : ""}${i.brand.tone?.length ? ` · tone: ${i.brand.tone.join(", ")}` : ""}${i.brand.voiceLine ? ` · how they write: "${i.brand.voiceLine}"` : ""}
-PRODUCT: ${p.name}${price}${p.about ? ` · about: ${p.about}` : ""}
+PRODUCT: ${p.name}${price}${p.about ? `\nPRODUCT FACTS (from its own page; the only things you may claim): ${p.about}` : ""}
 ${i.idea ? `THE USER'S IDEA (follow it): ${i.idea}\n` : ""}LANGUAGE: ${LANG[i.lang]}
 
 FIELDS (match each example's length and number of lines; the example is for a different product):
@@ -37,9 +37,11 @@ ${fields}
 
 Rules:
 - Short, specific, punchy. Sound like a person, not a brochure.
-- NEVER invent customer names, reviews, ratings, survey numbers, awards, press mentions, stock counts or medical claims.
-  If a field needs one of those and you don't have it, write a placeholder in square brackets, e.g. [real customer review] or [real number].
-- Prices and discounts: only use the price and MRP given above.
+- Write about what this product really is (its category, material, use), from the PRODUCT FACTS. Never carry over the example's category: no skin, serum, protein, energy or other claims that belong to the example's product.
+- NEVER invent customer names, reviews, comments, ratings, survey numbers, results or timelines (like "in 4 weeks"), awards, press mentions, stock counts or health claims.
+- Customer comments, reviews and testimonials: use ONLY the REAL REVIEWS in the product facts, quoted word for word with the reviewer's name. For every one you don't have, write exactly "[name] | [add a real customer comment]" (or just "[add a real customer comment]" if the field has no name part). Never put made-up words next to a placeholder.
+- Other missing details: a placeholder in square brackets, e.g. [add your real number].
+- Prices and discounts: only use the price and MRP given above, written exactly. Never write any other amount.
 - Return ONLY a JSON object with exactly these keys: ${tpl.fields.map((f) => f.key).join(", ")}.`;
 }
 
@@ -156,4 +158,23 @@ ${c.badge ? `5. A small round sticker: "${c.badge}".` : ""}
 Brand colours: ${i.brand.primary} (main), ${i.brand.second} (accent), text ${i.brand.ink}. Use them for the pill, button and headline accent.
 Layout: text sits on calm areas, never covering the product; generous margins; clear hierarchy (headline, then product, then price and button).
 Do NOT add any other text, fake logos, watermarks, QR codes, star ratings, extra products or misspelled words. The product must look real, not AI: true materials, real proportions, natural imperfections.${lay}`;
+}
+
+// Safety net on the copywriter's answer: in fields that show customer comments, reviews or testimonials, any line
+// that isn't a real quote from the product page becomes a clear placeholder, so nothing invented reads as genuine.
+const REVIEWISH = /\b(reviews?|comments?|testimonials?|quotes?|feedback)\b/i;
+export function keepReviewsReal(tpl: Template, t: Record<string, string>, about = ""): Record<string, string> {
+  const real = (about.split("REAL REVIEWS from its page:")[1] || "").toLowerCase();
+  const isReal = (line: string) => { const words = line.toLowerCase().replace(/[^a-z0-9 ]+/g, " ").split(/\s+/).filter((w) => w.length > 3); return words.length >= 2 && words.filter((w) => real.includes(w)).length >= Math.ceil(words.length * 0.7); };
+  const out = { ...t };
+  for (const f of tpl.fields) {
+    const rev = REVIEWISH.test(f.key + " " + f.label) && (!/^quotes?$/i.test(f.key) || /review|testimonial|customer|comment|said|dm|inbox/i.test(`${tpl.name} ${tpl.why || ""}`));
+    if (!rev || !out[f.key]) continue;
+    out[f.key] = out[f.key].split("\n").map((line) => {
+      const [who, ...rest] = line.split("|"), text = rest.length ? rest.join("|").trim() : who.trim();
+      if (!/\[/.test(text) && isReal(text)) return line;
+      return rest.length ? `${/\[/.test(who) || !isReal(text) ? "[name]" : who.trim()} | [add a real customer comment]` : "[add a real customer comment]";
+    }).join("\n");
+  }
+  return out;
 }
