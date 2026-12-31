@@ -36,9 +36,9 @@ export function defaultEngine(): string {
   return list.includes(want) ? want : engines()[0] || "puter-gemini";
 }
 export const ENGINE_LABEL: Record<string, string> = {
-  cloudflare: "FLUX.2 klein · free daily (Cloudflare)",
+  cloudflare: "FLUX klein · Cloudflare (about ₹0.17)",
   gemini: "Nano Banana · your Google key",
-  openai: "GPT Image · your OpenAI key",
+  openai: "GPT Image · your OpenAI key (about ₹4)",
   "puter-gemini": "Free test · Nano Banana (Puter)",
   "puter-openai": "Free test · GPT Image (Puter)",
 };

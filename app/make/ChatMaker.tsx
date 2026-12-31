@@ -13,7 +13,12 @@ import { dropImage, getImage, putImage } from "@/lib/client/imageStore";
 import { cleanPlan, directorPrompt, type DirectorPlan } from "@/lib/templates/director";
 import { fileToData, proxied, saveAs, shrink } from "@/lib/client/images";
 import { cutout } from "@/lib/client/cutout";
-import { cleanLogo, cutProduct } from "@/lib/client/segment";
+import { cleanLogo, cutProduct, objectGrid, type ObjGrid } from "@/lib/client/segment";
+import { fitText } from "@/lib/client/fitText";
+import { clearOfProduct } from "@/lib/client/clearSpace";
+import { remixAd, RemixQuota, sameProduct } from "@/lib/client/remixJob";
+import { canRemix } from "@/lib/statics/remix";
+import type { Spec } from "@/lib/statics/engine";
 import { applyTweak, lightTweak, cutFlatBg, cropTo, extendLooksReal, extendCompose, extendFrame, logoLikeness, logoPosFrom, logoPosName, refit, stampLogo, type LogoPos } from "@/lib/client/adCanvas";
 import TextFix, { type Swap } from "@/components/make/TextFix";
 import WaitBox from "@/components/make/WaitBox";
@@ -143,7 +148,9 @@ type Project = { id: string; name: string; at: number };
 type Mode = "photo" | "design" | "template";
 type Old = { id: string; title: string; updated: number; thumb?: string };
 type NewMsg = Msg extends infer M ? (M extends Msg ? Omit<M, "id"> & { id?: string } : never) : never;
-type Info = { engines: string[]; labels: Record<string, string>; default: string; copy: boolean; design?: string[]; photo?: string[] };
+type Info = { engines: string[]; labels: Record<string, string>; default: string; copy: boolean; design?: string[]; photo?: string[]; remix?: boolean };
+// A template remixed by FLUX with their real product (premium look), per layout, size and product photo
+type Rx = { img?: string; grid?: ObjGrid | null; busy?: boolean; note?: string; err?: string; quota?: boolean; inr?: number; tries?: number; score?: number | null };
 
 // Neutral until we read the real brand colours (never makestatics orange)
 const START_BRAND: Brand = { name: "Your brand", primary: "#1C1C1C", second: "#E9DCC8", ink: "#141414", paper: "#F6F1EA" };
@@ -224,6 +231,9 @@ const slim = (s: Session): Session => ({
 export default function ChatMaker() {
   const q = useSearchParams();
   const rootRef = useRef<HTMLDivElement>(null);
+  const [remixes, setRemixes] = useState<Record<string, Rx>>({});
+  const [premium, setPremium] = useState(true); // the premium look (FLUX remix) where the layout suits it
+  useEffect(() => { try { if (localStorage.getItem("ms-premium") === "0") setPremium(false); } catch { /* storage off */ } }, []);
   const endRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const logoRef = useRef<HTMLInputElement>(null); // "upload the right logo"
@@ -344,6 +354,7 @@ export default function ChatMaker() {
   const withPrice = (p: Product, pick = priceRef.current): Product => (pick === "none" ? { ...p, price: null, was: null } : pick === "show" ? { ...p, was: null } : p);
   const pendingIdea = useRef<Idea | string | null>(null); // what to make once they've answered the price question
   const say = useCallback((m: NewMsg) => { const id = m.id || uid(); setS((x) => ({ ...x, msgs: [...x.msgs.filter((y) => y.id !== id), { ...m, id } as Msg] })); return id; }, []);
+  const setThinking = (id: string, text: string) => setS((x) => ({ ...x, msgs: x.msgs.map((y) => (y.id === id && y.role === "bot" && y.kind === "thinking" ? { ...y, text } : y)) }));
   const unsay = useCallback((id: string) => setS((x) => ({ ...x, msgs: x.msgs.filter((m) => m.id !== id) })), []);
 
   // ── load history + engines; ?site= links ──
@@ -359,8 +370,8 @@ export default function ChatMaker() {
       let ds = ""; try { ds = localStorage.getItem("ms-design-engine") || ""; } catch { /* ignore */ }
       setDEngine(dl.includes(ds) ? ds : dl.find((e) => !e.startsWith("puter")) || "puter-openai"); // paid key first, then the free photo engine
       const pl = j.photo || ["puter-gemini", "puter-openai"];
-      let ps = ""; try { ps = localStorage.getItem("ms-photo-engine") || ""; } catch { /* ignore */ }
-      setPEngine(pl.includes(ps) ? ps : pl[0]); // best first: your key, then free Nano Banana
+      let ps = ""; try { ps = localStorage.getItem("ms-photo-engine2") || ""; } catch { /* ignore */ }
+      setPEngine(pl.includes(ps) ? ps : pl[0]); // best first: FLUX on Cloudflare, then your paid key, then free Puter
     }).catch(() => setInfo({ engines: [], labels: {}, default: "", copy: false }));
   }, []);
   useEffect(() => {
@@ -457,11 +468,16 @@ export default function ChatMaker() {
     photo: s.photo ? proxied(s.photo) : undefined,
   }), [s.brand, s.showLogo, s.product, s.photo, cutSrc, giftSrc, logos, s.price, cutAr]); // eslint-disable-line react-hooks/exhaustive-deps
   // every render of a format carries its smart layout changes, if it has them
-  const renderAd = (x: Template, d: AdData, z: Size) => renderAdRaw(x, d.adj ? d : { ...d, adj: s.adj?.[x.id] }, z);
+  const rxKey = (id: string, z: Size) => `${id}|${z}|${s.product.image}`;
+  const rxOf = (id: string, z: Size): Rx | undefined => (premium ? remixes[rxKey(id, z)] : undefined);
+  const renderAd = (x: Template, d: AdData, z: Size) => {
+    const rx = !d.bare && !d.remix ? rxOf(x.id, z)?.img : undefined;
+    return renderAdRaw(x, { ...(d.adj ? d : { ...d, adj: s.adj?.[x.id] }), ...(rx ? { remix: rx } : {}) }, z);
+  };
   const zoom = s.extras?.[tpl.id]?.scale;
   const data: AdData = { ...base, product: zoom ? { ...base.product, scale: zoom } : base.product, t, lang: s.lang };
   const ex = s.extras?.[tpl.id];
-  const html = useMemo(() => { const raw = renderAd(tpl, data, s.size); return addExtras(raw, data, s.size, fitEx(raw, s.size, ex)); }, [tpl, base, t, s.lang, s.size, ex, s.adj]); // eslint-disable-line react-hooks/exhaustive-deps // eslint-disable-line react-hooks/exhaustive-deps
+  const html = useMemo(() => { const raw = renderAd(tpl, data, s.size); return addExtras(raw, data, s.size, fitEx(raw, s.size, ex)); }, [tpl, base, t, s.lang, s.size, ex, s.adj, remixes, premium]); // eslint-disable-line react-hooks/exhaustive-deps // eslint-disable-line react-hooks/exhaustive-deps
   const hasProduct = !!(s.product.image || s.product.name);
 
   // ── actions ──
@@ -917,6 +933,8 @@ export default function ChatMaker() {
       const node = host.firstElementChild as HTMLElement;
       await Promise.all([...node.querySelectorAll("img")].map((i) => (i.complete ? Promise.resolve() : i.decode().catch(() => null))));
       await document.fonts.ready;
+      await fitText(host);
+      const g = rxOf(tt.id, size)?.grid; if (g && rxOf(tt.id, size)?.img) clearOfProduct(host, g, w, h);
       if (fontCss.current === null) fontCss.current = await getFontEmbedCSS(node).catch(() => "");
       return await toPng(node, { width: w, height: h, pixelRatio: 1, fontEmbedCSS: fontCss.current || undefined, cacheBust: false });
     } finally { host.remove(); }
@@ -1122,6 +1140,8 @@ export default function ChatMaker() {
       else if (free.includes("cloudflare")) eng = "cloudflare";
       else if (free.includes("puter-gemini")) eng = "puter-gemini";
     }
+    // "use GPT" / "best quality": GPT Image on their key, when FLUX is the default
+    if (wantsPaid && eng === "cloudflare" && (info?.photo || []).includes("openai")) eng = "openai";
     setWaitZ(aspect); const th2 = say({ role: "bot", kind: "thinking", text: `${plan.reply || "Shooting…"}${eng !== pEngine ? " (free)" : ""} (15-40 seconds)` });
     try {
       const ref = await shrink(proxied(main), eng === "cloudflare" ? 500 : 1280, 0.92);
@@ -1132,10 +1152,21 @@ export default function ChatMaker() {
       let img: string;
       if (eng.startsWith("puter")) img = await puterPhoto(eng, shotImagePrompt({ ...body, aspect, edit: !!prevImg, refs: 1 + more.length }), [...(prevImg ? [prevImg] : []), ref, ...more], aspect);
       else {
-        const r = await fetch("/api/shot", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ step: "image", ...body, engine: eng, aspect, image: ref, images: more, prevImage: prevImg }) });
-        const j = await r.json().catch(() => ({ error: "The server didn't answer. Try again." }));
-        if (!r.ok || !j.image) throw new Error(j.error || "No photo came back.");
-        img = j.image;
+        // FLUX is cheap, so a new photo that drifted from their product is made again (up to 3 tries, best kept)
+        const tries = eng === "cloudflare" && !prevImg ? 3 : 1;
+        let bestImg = "", bestScore = -1;
+        for (let a = 0; a < tries; a++) {
+          if (a) setThinking(th2, `Making it truer to your product (try ${a + 1} of ${tries})…`);
+          const r = await fetch("/api/shot", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ step: "image", ...body, engine: eng, aspect, image: ref, images: more, prevImage: prevImg }) });
+          const j = await r.json().catch(() => ({ error: "The server didn't answer. Try again." }));
+          if (!r.ok || !j.image) { if (bestImg) break; throw new Error(j.error || "No photo came back."); }
+          if (tries === 1) { bestImg = j.image; break; }
+          const same = await sameProduct(ref, j.image, await objectGrid(j.image).catch(() => null));
+          const sc = same ? same.score : 7;
+          if (sc > bestScore) { bestScore = sc; bestImg = j.image; }
+          if (!same || sc >= 8) break;
+        }
+        img = bestImg;
       }
       unsay(th2);
       const id = uid();
@@ -1715,6 +1746,56 @@ export default function ChatMaker() {
     return () => clearTimeout(tm);
   }, [lastAdId, tpl.id, info?.copy, busy]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // ── premium look: FLUX (Cloudflare) remixes the layout's own picture with their real product, about ₹0.17 ──
+  const tplSpec = tpl.spec as unknown as Spec | undefined;
+  const remixable = !!(info?.remix && tplSpec && canRemix(tplSpec) && s.product.image);
+  async function offscreen(htmlStr: string, w: number, h: number): Promise<HTMLDivElement> {
+    const host = document.createElement("div");
+    host.style.cssText = `position:fixed;left:-30000px;top:0;width:${w}px;height:${h}px;pointer-events:none`;
+    host.innerHTML = htmlStr;
+    rootRef.current!.appendChild(host);
+    await Promise.all([...host.querySelectorAll("img")].map((i) => (i.complete ? Promise.resolve() : i.decode().catch(() => null))));
+    await document.fonts.ready;
+    return host;
+  }
+  async function startRemix(x: Template, z: Size, again = false) {
+    const sp = x.spec as unknown as Spec | undefined;
+    if (!sp || !canRemix(sp) || !s.product.image) return;
+    const k = rxKey(x.id, z), [w, h] = DIMS[z];
+    if (!again) { const saved = await getImage("rx:" + k).catch(() => null); if (saved) { const grid = await objectGrid(saved).catch(() => null); setRemixes((r) => ({ ...r, [k]: { img: saved, grid } })); return; } }
+    const note = (t2: string) => setRemixes((r) => ({ ...r, [k]: { ...r[k], busy: true, note: t2, err: undefined, quota: false } }));
+    note("Making the premium version with your real product…");
+    try {
+      // what FLUX starts from: the layout's own photo (photo-led), or its empty background drawn here
+      let baseImg: string;
+      if (sp.bg.startsWith("photo")) baseImg = await shrink(`/statics/full/${sp.id}.webp`, 768, 0.9);
+      else {
+        const host = await offscreen(renderAdRaw(x, { ...base, t: {}, lang: s.lang, bare: true }, z), w, h);
+        try { baseImg = await shrink(await toPng(host.firstElementChild as HTMLElement, { width: w, height: h, pixelRatio: 1, cacheBust: false }), 768, 0.9); } finally { host.remove(); }
+      }
+      const ref = await shrink(proxied(s.product.image), 512, 0.92);
+      const words = x.id === tpl.id ? t : wordsFor(x);
+      const out = await remixAd({
+        tpl: sp.id, size: z, product: s.product.name || "the product", base: baseImg, ref, onNote: note,
+        measure: async (img, grid) => {
+          const host = await offscreen(renderAdRaw(x, { ...base, t: words, lang: s.lang, remix: img }, z), w, h);
+          try { await fitText(host); return clearOfProduct(host, grid, w, h); } finally { host.remove(); }
+        },
+      });
+      putImage("rx:" + k, out.img).catch(() => null);
+      setRemixes((r) => ({ ...r, [k]: { img: out.img, grid: out.grid, inr: out.inr, tries: out.tries, score: out.score } }));
+      track("remix", { tpl: sp.id, size: z, tries: out.tries, score: out.score ?? -1 });
+    } catch (e) {
+      const quota = e instanceof RemixQuota;
+      setRemixes((r) => ({ ...r, [k]: { err: (e as Error).message, quota } }));
+    }
+  }
+  useEffect(() => { // the latest ad in a layout that suits it gets the premium look, once per layout, size and photo
+    if (!premium || !remixable || !lastAdId || mode !== "template") return;
+    if (remixes[rxKey(tpl.id, s.size)]) return;
+    startRemix(tpl, s.size);
+  }, [premium, remixable, lastAdId, tpl.id, s.size, s.product.image, mode]); // eslint-disable-line react-hooks/exhaustive-deps
+
   function productCard() {
     const p = s.product;
     return (
@@ -1805,7 +1886,7 @@ export default function ChatMaker() {
       const width = Math.round(Math.min(tw - 40, 400, (vh * 0.42) * (ow / oh)));
       return (
         <div className="cm-out">
-          <button type="button" className="cm-oframe cm-open" onClick={() => openAd(() => exportSize(sz, x, m.t, m.lang, m.photo || "", m.ex), x.name)} aria-label="Open full size" title="Open full size"><AdFrame html={h2} w={ow} h={oh} width={width} /></button>
+          <button type="button" className="cm-oframe cm-open" onClick={() => openAd(() => exportSize(sz, x, m.t, m.lang, m.photo || "", m.ex), x.name)} aria-label="Open full size" title="Open full size"><AdFrame html={h2} w={ow} h={oh} width={width} fit grid={rxOf(x.id, sz)?.img ? rxOf(x.id, sz)?.grid : null} /></button>
           <div className="cm-obar">
             <button onClick={() => openVersion(m)}><Ico n="type" />Edit this one</button>
             <button onClick={() => download(false, m)} disabled={busy === "export"}><Ico n="down" />Download</button>
@@ -1815,7 +1896,7 @@ export default function ChatMaker() {
     }
     return (
       <div className="cm-out">
-        <button type="button" className="cm-oframe cm-open" key={tpl.id + s.size} onClick={() => openAd(() => exportSize(s.size), tpl.name)} aria-label="Open full size" title="Open full size"><AdFrame html={html} w={W} h={H} width={liveW} />{busy === "view" && <span className="cm-open-wait">Opening…</span>}</button>
+        <button type="button" className="cm-oframe cm-open" key={tpl.id + s.size} onClick={() => openAd(() => exportSize(s.size), tpl.name)} aria-label="Open full size" title="Open full size"><AdFrame html={html} w={W} h={H} width={liveW} fit grid={rxOf(tpl.id, s.size)?.img ? rxOf(tpl.id, s.size)?.grid : null} />{busy === "view" && <span className="cm-open-wait">Opening…</span>}</button>
         <div className="cm-obar">
           <button onClick={() => download(false)} disabled={busy === "export"}><Ico n="down" />{busy === "export" ? "Saving…" : "Download"}</button>
           <button onClick={() => copyImg(exportSize(s.size))}><Ico n="copy" />Copy</button>
@@ -1825,7 +1906,16 @@ export default function ChatMaker() {
           <button onClick={() => { if (tpl.id.startsWith("lib-")) { say({ role: "user", text: "Show me another layout" }); morePicks(false); return; } say({ role: "user", text: "Show me another format" }); say({ role: "bot", kind: "picker", stage: tpl.stage, text: `Other ${tpl.stage.toUpperCase()} formats:` }); }}><Ico n="grid" />Another format</button>
           <button className={panel === "photo" ? "on" : ""} onClick={() => setPanel(panel === "photo" ? "" : "photo")} aria-expanded={panel === "photo"}><Ico n="img" />Photo</button>
           <button onClick={() => download(true)} disabled={busy === "export"}><Ico n="down" />All 3 sizes</button>
+          {remixable && <button className={premium ? "on" : ""} onClick={() => { const v = !premium; setPremium(v); try { localStorage.setItem("ms-premium", v ? "1" : "0"); } catch { /* ignore */ } }} aria-pressed={premium}><Ico n="wand" />{premium ? "Premium look" : "Free look"}</button>}
         </div>
+        {remixable && premium && (() => {
+          const rx = remixes[rxKey(tpl.id, s.size)];
+          if (!rx) return null;
+          if (rx.busy) return <p className="cm-fine left cm-rx">✨ {rx.note || "Making the premium version…"} The free version shows until it's ready.</p>;
+          if (rx.quota) return <p className="cm-fine left cm-rx">{rx.err} <button className="cm-link" onClick={() => { setPremium(false); }}>Use the free look</button></p>;
+          if (rx.err) return <p className="cm-fine left cm-rx">Couldn't make the premium version: {rx.err} <button className="cm-link" onClick={() => startRemix(tpl, s.size, true)}>Try again</button></p>;
+          return <p className="cm-fine left cm-rx">✨ Premium look: your real product redrawn into this layout{rx.inr != null ? ` for ₹${rx.inr.toFixed(2)}` : ""}{rx.tries && rx.tries > 1 ? ` (${rx.tries} tries)` : ""}{rx.score != null ? `, checked against your photo (${rx.score}/10)` : ""}. <button className="cm-link" onClick={() => startRemix(tpl, s.size, true)}>Make another</button></p>;
+        })()}
         <div className="cm-orow">
           {sizes(s.size, (z) => up({ size: z }))}
           <div className="cm-sizes">{([["en", "EN"], ["hl", "Hinglish"], ["hi", "हिंदी"]] as const).map(([k, l]) => <button key={k} className={s.lang === k ? "on" : ""} onClick={() => setLang(k)}>{l}</button>)}</div>
@@ -1887,7 +1977,7 @@ export default function ChatMaker() {
   const curEng = mode === "photo" || mode === "template" ? pEngine : mode === "design" ? dEngine : "";
   const engName = (en: string) => (info?.labels[en] || en).split(" · ")[0];
   const engDesc = (en: string) => (info?.labels[en] || "").split(" · ").slice(1).join(" · ");
-  const pickEng = (en: string) => { if (mode === "photo" || mode === "template") { setPEngine(en); try { localStorage.setItem("ms-photo-engine", en); } catch { /* ignore */ } } else { setDEngine(en); try { localStorage.setItem("ms-design-engine", en); } catch { /* ignore */ } } setPop(""); };
+  const pickEng = (en: string) => { if (mode === "photo" || mode === "template") { setPEngine(en); try { localStorage.setItem("ms-photo-engine2", en); } catch { /* ignore */ } } else { setDEngine(en); try { localStorage.setItem("ms-design-engine", en); } catch { /* ignore */ } } setPop(""); };
   const MODES: [Mode, string, string, string][] = [["photo", "Product photo", "Listing photos of your real product, no words", "camera"], ["design", "AI ad", "AI designs the whole ad from your product", "spark"], ["template", "Templates", "Proven formats, every word editable, always spelled right", "grid"]];
   const curMode = MODES.find((x) => x[0] === mode)!;
   const projectOf = (id?: string) => projects.find((p2) => p2.id === id);
@@ -2047,7 +2137,7 @@ export default function ChatMaker() {
                     {picked.length === 2 && !picked.some((x) => isFree(x.id)) && <label><input type="checkbox" checked={sceneMix} onChange={(e) => setSceneMix(e.target.checked)} /> Mix both scenes into one photo</label>}
                     {picked.length > 0 && picked.every((x) => isFree(x.id)) ? <p className="cm-scn-note">Free: your real product, cut out and placed big and sharp in the scene. Made in your browser, ₹0 a photo.</p> : <>
                     <div className="cm-scn-way" role="radiogroup" aria-label="How to shoot">
-                      <button type="button" role="radio" aria-checked={sceneWay === "full"} className={sceneWay === "full" ? "on" : ""} onClick={() => { setSceneWay("full"); try { localStorage.setItem("ms-scene-way2", "full"); } catch { /* ignore */ } }}><b>Real photo shoot</b><small>Your photo model re-shoots your product in the scene. Most real, about ₹4 a photo on GPT Image</small></button>
+                      <button type="button" role="radio" aria-checked={sceneWay === "full"} className={sceneWay === "full" ? "on" : ""} onClick={() => { setSceneWay("full"); try { localStorage.setItem("ms-scene-way2", "full"); } catch { /* ignore */ } }}><b>Real photo shoot</b><small>{pEngine === "cloudflare" ? "FLUX re-shoots your real product in the scene, checked against your photo. About ₹0.17 a photo (GPT Image is about ₹4)" : "Your photo model re-shoots your product in the scene. About ₹4 a photo on GPT Image"}</small></button>
                       <button type="button" role="radio" aria-checked={sceneWay === "place"} className={sceneWay === "place" ? "on" : ""} onClick={() => { setSceneWay("place"); try { localStorage.setItem("ms-scene-way2", "place"); } catch { /* ignore */ } }}><b>Quick paste</b><small>AI draws only the empty scene once (about ₹1) and your real cut-out stands in it. Reused for free after</small></button>
                     </div>
                     {sceneWay === "place" && <label><input type="checkbox" checked={sceneSoft} onChange={(e) => { setSceneSoft(e.target.checked); try { localStorage.setItem("ms-scene-soft2", e.target.checked ? "1" : "0"); } catch { /* ignore */ } }} /> Soft blurred background (listing look)</label>}

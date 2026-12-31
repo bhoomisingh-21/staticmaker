@@ -78,3 +78,12 @@ export function fluxPrompt(sp: Spec, product: string): string {
   ].filter(Boolean).join("\n");
   return out.slice(0, 1990);
 }
+
+// Which templates the remix suits: a photo-led layout, or one product on a designed background. Not grids of
+// several products (each would need its own product) and not layouts with no product at all (posters, chats).
+export function canRemix(sp: Spec): boolean {
+  const spots = (sp.L as Layer[]).filter((l) => l.t === "pro" || l.t === "pho");
+  if (spots.length > 2) return false;
+  if (sp.bg.startsWith("photo")) return true;
+  return spots.some((l) => l.b[2] * (l.b[3] || l.b[2]) > 600);
+}

@@ -104,7 +104,7 @@ export function clearOfProduct(root: HTMLElement | null, grid: ObjGrid | null, W
   const cs = clusters(gs, H);
   let moved = 0;
   cs.forEach((c, i) => {
-    if (share(c.r, on) < 0.04) return;
+    if (share(c.r, on) < 0.02) return;
     let pick: [number, number] | null = null, bestD = Infinity;
     const steps = 24;
     for (let iy = -steps; iy <= steps; iy++) for (let ix = -steps; ix <= steps; ix++) {

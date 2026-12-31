@@ -15,7 +15,10 @@ export async function GET() {
     // engines that can draw a whole ad with its words (FLUX klein can't spell reliably)
     // "free-photo" = free Cloudflare photo + crisp code-drawn words (perfect spelling)
     // product photos: your keys first (best), then free Nano Banana / GPT Image (Puter), then free FLUX
-    photo: [...engines().filter((e) => e !== "cloudflare"), ...FREE_ENGINES, ...(engines().includes("cloudflare") ? ["cloudflare"] : [])],
+    // product photos and scenes: FLUX klein on Cloudflare first (about ₹0.17, truest to the product in tests),
+    // then your paid keys (GPT Image about ₹4), then the free Puter test engines
+    photo: [...(engines().includes("cloudflare") ? ["cloudflare"] : []), ...engines().filter((e) => e !== "cloudflare"), ...FREE_ENGINES],
+    remix: engines().includes("cloudflare"), // "Remix this template" (premium look) in Make
     design: [...engines().filter((e) => e !== "cloudflare"), ...(engines().includes("cloudflare") ? ["free-photo"] : []), ...FREE_ENGINES],
   });
 }

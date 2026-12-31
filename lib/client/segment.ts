@@ -241,10 +241,16 @@ export function objectGrid(src: string): Promise<ObjGrid | null> {
     const gw = Math.min(160, W), k = W / gw, gh = Math.max(1, Math.round(H / k)), g = new Uint8Array(gw * gh);
     for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) {
       let on = 0, n = 0;
-      for (let yy = Math.floor(y * k); yy < Math.min(H, Math.floor((y + 1) * k)); yy += 2) for (let xx = Math.floor(x * k); xx < Math.min(W, Math.floor((x + 1) * k)); xx += 2) { n++; if (m[yy * W + xx] > 140) on++; }
+      for (let yy = Math.floor(y * k); yy < Math.min(H, Math.floor((y + 1) * k)); yy += 2) for (let xx = Math.floor(x * k); xx < Math.min(W, Math.floor((x + 1) * k)); xx += 2) { n++; if (m[yy * W + xx] > 70) on++; }
       g[y * gw + x] = n && on / n > 0.35 ? 1 : 0;
     }
-    return { g, w: gw, h: gh };
+    // a small safety margin around the product (glass lids and soft edges read weakly), about 2% of the width
+    const d = 3, out = new Uint8Array(g.length);
+    for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) {
+      if (!g[y * gw + x]) continue;
+      for (let yy = Math.max(0, y - d); yy <= Math.min(gh - 1, y + d); yy++) for (let xx = Math.max(0, x - d); xx <= Math.min(gw - 1, x + d); xx++) out[yy * gw + xx] = 1;
+    }
+    return { g: out, w: gw, h: gh };
   })().catch(() => null));
   return gridMemo.get(src)!;
 }
