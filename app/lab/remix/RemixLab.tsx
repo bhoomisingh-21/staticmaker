@@ -8,6 +8,7 @@ import { proxied, saveAs, shrink } from "@/lib/client/images";
 import { cleanLogo, objectGrid, type ObjGrid } from "@/lib/client/segment";
 import { fitText } from "@/lib/client/fitText";
 import { clearOfProduct } from "@/lib/client/clearSpace";
+import { fixContrast } from "@/lib/client/contrast";
 import { toPng } from "html-to-image";
 import type { PageProduct } from "@/lib/maker/productParse";
 
@@ -38,7 +39,7 @@ const shortName = (t: string) => t.split(/[|–—]/)[0].replace(/[™®]/g, "")
 
 function Ad({ html, w, h, width, raw, grid, noFix }: { html: string; w: number; h: number; width: number; raw?: boolean; grid?: ObjGrid | null; noFix?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => { if (!raw) fitText(ref.current).then(() => { if (!noFix) clearOfProduct(ref.current, grid || null, w, h); }); }, [html, raw, grid, w, h, noFix]);
+  useEffect(() => { if (!raw) fitText(ref.current).then(() => { if (!noFix) clearOfProduct(ref.current, grid || null, w, h); fixContrast(ref.current); }); }, [html, raw, grid, w, h, noFix]);
   const s = width / w;
   return (
     <div style={{ width, height: Math.round(h * s), overflow: "hidden", position: "relative", borderRadius: 8, background: "#eee" }}>

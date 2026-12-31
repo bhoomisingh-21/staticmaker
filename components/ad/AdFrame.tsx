@@ -6,6 +6,7 @@
 import { memo, useEffect, useRef } from "react";
 import { fitText } from "@/lib/client/fitText";
 import { clearOfProduct } from "@/lib/client/clearSpace";
+import { fixContrast } from "@/lib/client/contrast";
 import type { ObjGrid } from "@/lib/client/segment";
 
 type Props = { html: string; w: number; h: number; width: number; className?: string; fit?: boolean; grid?: ObjGrid | null };
@@ -15,7 +16,7 @@ function AdFrameInner({ html, w, h, width, className, fit, grid }: Props) {
   useEffect(() => {
     if (!fit) return;
     let live = true;
-    fitText(ref.current).then(() => { if (live && grid) clearOfProduct(ref.current, grid, w, h); });
+    fitText(ref.current).then(() => { if (live && grid) clearOfProduct(ref.current, grid, w, h); }).then(() => (live ? fixContrast(ref.current) : 0));
     return () => { live = false; };
   }, [html, fit, grid, w, h]);
   const s = width / w;

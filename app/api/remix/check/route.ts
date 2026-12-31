@@ -9,8 +9,9 @@ export const runtime = "nodejs";
 export const maxDuration = 60;
 
 const PROMPT = `This image has two halves. LEFT: the real product photo. RIGHT: a new advert photo that should show the very same product.
-Score from 0 to 10 how exactly the RIGHT half shows the SAME product design as the LEFT: outline and proportions, colours, the lid or top, the screen and what it shows, buttons and knobs, printed artwork. Ignore the background, light, angle, packaging and any text.
-10 = the same design, 7 = small differences, 4 = clearly changed parts, 0 = a different product.
+Score from 0 to 10 how exactly the RIGHT half shows the SAME product design as the LEFT: outline and proportions, colours, the lid or top, the screen and what it shows, buttons and knobs, printed artwork. Ignore the background, light, angle, packaging and any advert text around the product.
+Words PRINTED ON the product itself (a brand name, a label) must read exactly the same: if any are misspelled, garbled or made-up letters, the score is 4 at most, and say which word in diffs.
+10 = the same design, 7 = small differences, 4 = clearly changed parts or garbled printed words, 0 = a different product.
 Answer JSON only: {"score": 0-10, "diffs": ["short difference", ...]}`;
 const schema = { type: "OBJECT", properties: { score: { type: "NUMBER" }, diffs: { type: "ARRAY", items: { type: "STRING" } } }, required: ["score", "diffs"] };
 

@@ -7,7 +7,7 @@
 import { NextResponse } from "next/server";
 import { guard } from "@/lib/maker/serverInputs";
 import { SPECS } from "@/lib/statics/specs";
-import { canRemix, fluxPrompt, USD_INR } from "@/lib/statics/remix";
+import { canRemix, fluxPromptFor, remixKind, USD_INR } from "@/lib/statics/remix";
 import { labRemix } from "@/lib/ai/remixLab";
 import type { Aspect, InImage } from "@/lib/ai/imageEngines";
 
@@ -29,11 +29,11 @@ export async function POST(req: Request) {
   const sp = SPECS.find((s) => s.id === String(b.tpl || ""));
   if (!sp || !canRemix(sp)) return NextResponse.json({ error: "This layout can't be remixed." }, { status: 400 });
   const size = (["1:1", "4:5", "9:16"].includes(b.size) ? b.size : sp.size) as Aspect;
-  const base = dataImg(b.base, 3_000_000), ref = dataImg(b.ref, 2_000_000);
+  const base = dataImg(b.base, 3_000_000), ref = dataImg(b.ref, 2_000_000), orig = remixKind(sp) === "inpic" ? dataImg(b.orig, 3_000_000) : null;
   if (!base || !ref) return NextResponse.json({ error: "Missing the template picture or the product photo." }, { status: 400 });
   const t0 = Date.now();
   try {
-    const out = await labRemix("flux", fluxPrompt(sp, String(b.product || "the product").slice(0, 120)), [base, ref], size);
+    const out = await labRemix("flux", fluxPromptFor(sp, String(b.product || "the product").slice(0, 120)), [base, ref, ...(orig ? [orig] : [])], size);
     return NextResponse.json({ image: `data:${out.mime};base64,${out.b64}`, inr: out.usd * USD_INR, secs: Math.round((Date.now() - t0) / 1000) });
   } catch (e) {
     const msg = String((e as Error).message || e);

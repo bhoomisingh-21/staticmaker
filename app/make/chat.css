@@ -460,3 +460,7 @@ html:has(.cm[data-theme=dark]),body:has(.cm[data-theme=dark]){background:#262624
 .cm-scn-note{margin:0;font-size:13px;color:var(--mut,#666);line-height:1.4}
 .cm-rx{margin:6px 0 0}
 .cm-link{background:none;border:0;padding:0;color:var(--ink);text-decoration:underline;cursor:pointer;font:inherit}
+.cm-rx-over{position:absolute;inset:0;z-index:100;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;padding:18px;background:#f6f1ea;color:#141414;font-size:15px;font-weight:600;line-height:1.35}
+.cm-rx-over.bad{background:rgba(255,235,230,.85);color:#7a1f12}
+.cm-rx-btn{display:inline-block;margin-top:6px;padding:7px 14px;border-radius:99px;background:#141414;color:#fff;font-size:13px;cursor:pointer}
+.cm-oframe{position:relative}

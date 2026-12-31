@@ -37,19 +37,22 @@ export async function remixAd(o: {
   tpl: string; size: string; product: string;
   base: string;            // data URL: the template's own picture (photo-led) or its empty background
   ref: string;             // data URL: their product photo, at most 512 px
+  orig?: string;           // data URL: the original ad, where the product's place is judged from (inpic layouts)
+  check?: boolean;         // false: a restyled background with no product, so no product check and one try
   measure: (img: string, grid: ObjGrid | null) => Promise<number>; // what still sits on the product after the words move
   onNote?: (t: string) => void;
   tries?: number;
 }): Promise<RemixResult> {
-  const max = o.tries ?? 3;
+  const check = o.check !== false, max = check ? o.tries ?? 3 : 1;
   let best: (RemixResult & { q: number }) | null = null, inr = 0, tries = 0, err = "";
   for (let a = 0; a < max; a++) {
     o.onNote?.(a ? `Try ${a + 1} of ${max}: making it truer to your product…` : "Making the premium version…");
-    const r = await fetch("/api/remix", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ tpl: o.tpl, size: o.size, base: o.base, ref: o.ref, product: o.product }) });
+    const r = await fetch("/api/remix", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ tpl: o.tpl, size: o.size, base: o.base, ref: o.ref, orig: o.orig, product: o.product }) });
     const j = await r.json().catch(() => ({ error: "No answer." }));
     if (r.status === 429 && j.code === "quota") { if (best) break; throw new RemixQuota(j.error); }
     if (!r.ok) { err = j.error || "The premium picture failed."; break; }
     tries++; inr += j.inr || 0;
+    if (!check) { best = { img: j.image, grid: null, tries, inr, score: null, diffs: [], overlap: 0, q: 0 }; break; }
     o.onNote?.("Checking it's your product, with room for the words…");
     const grid = await objectGrid(j.image).catch(() => null);
     const [overlap, same] = await Promise.all([o.measure(j.image, grid), sameProduct(o.ref, j.image, grid)]);

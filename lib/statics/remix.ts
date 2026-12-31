@@ -71,7 +71,7 @@ export function fluxPrompt(sp: Spec, product: string): string {
     : `Edit image 1: keep its background, colours, shapes and graphics exactly. Add the product from image 2 as a real studio photo, lit to match, with a soft contact shadow.`;
   const out = [
     base,
-    `The product must match image 2 exactly: same outline, proportions, colours, materials, lid, screen, buttons and printed details. Do not redesign or simplify it. Leave out any box, packaging or text shown in image 2.`,
+    `The product must match image 2 exactly: same outline, proportions, colours, materials, lid, screen, buttons and printed details, with any words printed on it spelled exactly as in image 2. Do not redesign or simplify it. Leave out any box, packaging or text shown in image 2.`,
     spot ? `Place the product about ${spot} of the frame, large and sharp, fully inside that area.` : `The product is large and sharp.`,
     `No text, letters, numbers on signs, logos, badges or buttons anywhere.`,
     zones.length ? `Keep these areas empty, plain background only, with no part of the product in them: ${zones.join("; ")}.` : "",
@@ -79,11 +79,43 @@ export function fluxPrompt(sp: Spec, product: string): string {
   return out.slice(0, 1990);
 }
 
-// Which templates the remix suits: a photo-led layout, or one product on a designed background. Not grids of
-// several products (each would need its own product) and not layouts with no product at all (posters, chats).
-export function canRemix(sp: Spec): boolean {
+// How each template is remixed:
+//   photo = a photo-led layout: the picture is redrawn with their product in the subject's place
+//   spot  = one product on a designed background: their product is placed in the layout's product spot
+//   inpic = no product spot, but the template's picture shows a product (a poster on a wall, a note in a hand,
+//           a jar in a diagram): their product goes where that one sits, judged from the original (image 3)
+//   mood  = grids of several products and layouts with no product (greetings, chats, posters): the layout's own
+//           background is restyled to their product's colours and mood, with no product in it
+const IN_PIC = new Set(["s033", "s034", "s144", "s145", "s147", "s176", "w04", "w20", "w21", "w53"]);
+export type RemixKind = "photo" | "spot" | "inpic" | "mood";
+export function remixKind(sp: Spec): RemixKind {
+  if (IN_PIC.has(sp.id)) return "inpic";
   const spots = (sp.L as Layer[]).filter((l) => l.t === "pro" || l.t === "pho");
-  if (spots.length > 2) return false;
-  if (sp.bg.startsWith("photo")) return true;
-  return spots.some((l) => l.b[2] * (l.b[3] || l.b[2]) > 600);
+  if (spots.length > 2) return "mood";
+  // two product spots on a designed background = a comparison (this is bread / this is breakfast): both are
+  // redrawn with their product, judged from the original, so the two states stay
+  if (!sp.bg.startsWith("photo") && spots.filter((l) => l.b[2] * (l.b[3] || l.b[2]) > 300).length === 2) return "inpic";
+  if (sp.bg.startsWith("photo")) return "photo";
+  return spots.some((l) => l.b[2] * (l.b[3] || l.b[2]) > 600) ? "spot" : "mood";
+}
+// Every template can be remixed now, each in its own way (remixKind)
+export const canRemix = (_sp: Spec): boolean => true;
+
+export function fluxPromptFor(sp: Spec, product: string): string {
+  const kind = remixKind(sp), zones = wordZones(sp);
+  const keep = zones.length ? `Keep these areas plain and calm, with nothing busy in them: ${zones.join("; ")}.` : "";
+  if (kind === "inpic") return [
+    `Edit image 1 (the ad's empty background) and keep it exactly: colours, shapes, lines and layout.`,
+    `Image 3 is the original ad. Put the product from image 2 exactly where the product sits in image 3, at the same size, angle and in the same kind of moment (on the wall poster, held in the hand, in the diagram, on the table), as a real photo with natural light and shadow. If image 3 shows its product twice (a comparison or a before and after), show this product in both places and keep the difference between them (for example closed and open, off and switched on, alone and in use).`,
+    `The product must match image 2 exactly: same outline, proportions, colours, materials and printed details, with any words printed on it spelled exactly as in image 2. Leave out any box, packaging or text shown in image 2.`,
+    `No text, letters, logos, badges or buttons anywhere except what is printed on the product itself.`,
+    keep,
+  ].filter(Boolean).join("\n").slice(0, 1990);
+  if (kind === "mood") return [
+    `Restyle image 1, the background of an ad, so it suits the product in image 2. Keep image 1's layout exactly: every shape, panel, line, card and empty area stays in the same place and size.`,
+    `Change only the colours, light, texture and mood: take the colour palette and feel from the product in image 2, so the ad looks made for it, premium and clean.`,
+    `Do NOT add the product, other products, people or objects. No text, letters, numbers, logos, badges or buttons anywhere.`,
+    keep,
+  ].filter(Boolean).join("\n").slice(0, 1990);
+  return fluxPrompt(sp, product);
 }

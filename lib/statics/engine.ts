@@ -236,7 +236,7 @@ export function renderSpec(sp: Spec, d: AdData, W: number, H: number): string {
     const A = d.adj?.L?.[idx];
     if (A?.hide && L0.t !== "pro") return;
     const L = (A ? { ...L0, b: [L0.b[0] + (A.dx || 0), L0.b[1] + (A.dy || 0), L0.b[2], L0.b[3]], ...("s" in L0 && A.s ? { s: (L0 as { s: number }).s * Math.max(0.6, Math.min(1.5, A.s)) } : {}), ...(A.c && /^#[0-9a-f]{6}$/i.test(A.c) && "c" in L0 ? { c: A.c } : {}) } : L0) as Layer;
-    if (remix && (L.t === "pro" || L.t === "pho")) return; // the product and photos are in the remixed picture
+    if (remix && !d.remixBg && (L.t === "pro" || L.t === "pho")) return; // the product and photos are in the remixed picture
     if (d.bare && (L.t === "txt" || L.t === "list" || L.t === "chat" || L.t === "arc" || L.t === "logo" || L.t === "pro" || L.t === "pho" || (L.t === "box" && textBg(L)))) return; // only the background and shapes
     if (plate && !(remix && isPhotoBg) && (L.t === "svg" || L.t === "line" || L.t === "ico" || L.t === "stars" || (L.t === "box" && !textBg(L)))) return; // already in the picture
     const [x, y, w, h = 0] = L.b;

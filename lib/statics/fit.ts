@@ -67,8 +67,15 @@ export function score(t: Template, kind: Kind) {
   if (!t.usesPhoto) s += 1; // works with just a product photo, no lifestyle shot needed
   // Layouts built around one festival or one language suit a few weeks or one region: suggested less often
   if (/father's day|mother's day|women's day|shivratri|mahashivratri|janmashtami|pongal|onam|lohri|sankranti|dussehra|dhanteras|bhai dooj|gudi|holi|chhath|durga|karwa|raksha|rakhi|eid|christmas|valentine|new year|bihu|ugadi|baisakhi|janmashtami|ganesh chaturthi|navratri|diwali|tamil|telugu|bengali|marathi|kannada|malayalam|gujarati/i.test(`${t.name} ${JSON.stringify((t as { fields?: unknown }).fields || "")}`)) s -= 7;
+  // Layouts whose own words are claims for food, supplements or skincare ("40g protein", "all day energy",
+  // "glowing skin") read wrong on a gadget, decor or jewellery, so they're suggested much less for those
+  const words = Object.values(t.sample?.en || {}).join(" ");
+  if (!["food", "health", "fitness", "beauty"].includes(kind) && CLAIMS.test(words)) s -= 8;
+  if (kind !== "beauty" && SKIN.test(words)) s -= 4;
   return s;
 }
+const CLAIMS = /\b(protein|calories?|kcal|vegan|energy|gut|vitamins?|macros|sugar[- ]?free|keto|gluten|caffeine|focus|fibre|fiber|nutrition|immunity|digest\w*|bloat\w*|workout|clean label|made clean|feel good|fuel)\b/i;
+const SKIN = /\b(skin|serum|glow|acne|hair ?fall|dandruff|pores|wrinkles?|spf)\b/i;
 
 // The best layouts for this product: two to stop the scroll (TOFU), two to build belief (MOFU), two to sell (BOFU / festive)
 export function bestFits(name: string, about = "", n = 6, skip: string[] = []): { kind: Kind; ids: string[] } {
