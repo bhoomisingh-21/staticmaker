@@ -5,18 +5,20 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { DIMS, fillSlots, fillWords, renderAd, templateById, type AdData, type Brand, type Product, type Size } from "@/lib/templates";
 import { proxied, saveAs, shrink } from "@/lib/client/images";
-import { cleanLogo } from "@/lib/client/segment";
+import { cleanLogo, objectGrid, type ObjGrid } from "@/lib/client/segment";
 import { fitText } from "@/lib/client/fitText";
+import { clearOfProduct } from "@/lib/client/clearSpace";
 import { toPng } from "html-to-image";
 import type { PageProduct } from "@/lib/maker/productParse";
 
 type Eng = "gpt-low" | "gpt-medium" | "gemini" | "flux";
 const ENG: { id: Eng; label: string; guess: string }[] = [
-  { id: "gpt-low", label: "GPT Image · low", guess: "about ₹1.5" },
-  { id: "gpt-medium", label: "GPT Image · medium", guess: "about ₹4" },
+  { id: "flux", label: "FLUX klein · Cloudflare", guess: "about ₹0.17" },
+  { id: "gpt-low", label: "GPT Image · low", guess: "about ₹3.5" },
+  { id: "gpt-medium", label: "GPT Image · medium", guess: "about ₹5" },
   { id: "gemini", label: "Gemini Nano Banana 3 · 1K", guess: "about ₹3" },
-  { id: "flux", label: "FLUX klein · Cloudflare", guess: "₹0 daily allowance" },
 ];
+const TRIES = 3; // FLUX is cheap: up to 3 tries, keeping the one truest to the product with the most room for the words
 // The 3 test templates. Words for the Q&A suit any product (the library's own words were written for snacks).
 const TPLS: { id: string; name: string; words?: Record<string, string> }[] = [
   { id: "w30", name: "Back in stock (photo-led)" },
@@ -30,13 +32,13 @@ const TPLS: { id: string; name: string; words?: Record<string, string> }[] = [
   } },
   { id: "c14", name: "Proof in three words (product on colour)", words: { head: "Retro look.\nWater-light glow.\nBluetooth sound." } },
 ];
-type Cell = { busy?: boolean; image?: string; inr?: number; usd?: number; model?: string; how?: string; secs?: number; error?: string };
+type Cell = { busy?: boolean; image?: string; inr?: number; usd?: number; model?: string; how?: string; secs?: number; error?: string; tries?: number; score?: number | null; diffs?: string[]; overlap?: number; grid?: ObjGrid | null; note?: string };
 const key = (t: string, e: Eng) => t + ":" + e;
 const shortName = (t: string) => t.split(/[|–—]/)[0].replace(/[™®]/g, "").replace(/\s+/g, " ").trim();
 
-function Ad({ html, w, h, width, raw }: { html: string; w: number; h: number; width: number; raw?: boolean }) {
+function Ad({ html, w, h, width, raw, grid, noFix }: { html: string; w: number; h: number; width: number; raw?: boolean; grid?: ObjGrid | null; noFix?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => { if (!raw) fitText(ref.current); }, [html, raw]);
+  useEffect(() => { if (!raw) fitText(ref.current).then(() => { if (!noFix) clearOfProduct(ref.current, grid || null, w, h); }); }, [html, raw, grid, w, h, noFix]);
   const s = width / w;
   return (
     <div style={{ width, height: Math.round(h * s), overflow: "hidden", position: "relative", borderRadius: 8, background: "#eee" }}>
@@ -55,6 +57,7 @@ export default function RemixLab() {
   const [cells, setCells] = useState<Record<string, Cell>>({});
   const [words, setWords] = useState<Record<string, Record<string, string>>>({});
   const [rawView, setRawView] = useState(false);
+  const [noFix, setNoFix] = useState(false);
   const W = 230;
 
   useEffect(() => { fetch("/api/lab/remix").then((r) => r.json()).then(setSetup).catch(() => setSetup({ engines: [], owner: false, why: "Couldn't reach the test service." })); }, []);
@@ -86,19 +89,67 @@ export default function RemixLab() {
     }));
   }, [product?.name, product?.price, brand, words]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Draws the ad off screen (same fonts) and measures how much the worst block of words sits on the product
+  async function measure(tplId: string, image: string, grid: ObjGrid | null): Promise<number> {
+    const tpl = templateById("lib-" + tplId); if (!tpl || !product || !grid) return 0;
+    const size = (tpl.size || "4:5") as Size, [w, h] = DIMS[size];
+    const box = document.createElement("div");
+    box.style.cssText = `position:fixed;left:-99999px;top:0;width:${w}px;height:${h}px`;
+    box.className = (document.querySelector(".lab-root") as HTMLElement)?.parentElement?.className || "";
+    box.innerHTML = renderAd(tpl, { brand, product, remix: image, t: tplWords[tplId], lang: "en" }, size);
+    document.body.appendChild(box);
+    await fitText(box);
+    const o = clearOfProduct(box, grid, w, h); // what still sits on the product after the words are moved off it
+    box.remove();
+    return o;
+  }
+  // Real product photo (left) next to the product in the remix (right), for the free vision check
+  async function sameProduct(ref: string, image: string, grid: ObjGrid | null): Promise<{ score: number; diffs: string[] } | null> {
+    try {
+      const [a, b] = await Promise.all([ref, image].map((src) => new Promise<HTMLImageElement>((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; })));
+      const c = document.createElement("canvas"); c.width = 1024; c.height = 512;
+      const g = c.getContext("2d")!; g.fillStyle = "#fff"; g.fillRect(0, 0, 1024, 512);
+      const fit = (img: HTMLImageElement, sx: number, sy: number, sw: number, sh: number, dx: number) => { const k = Math.min(500 / sw, 500 / sh); g.drawImage(img, sx, sy, sw, sh, dx + (512 - sw * k) / 2, (512 - sh * k) / 2, sw * k, sh * k); };
+      fit(a, 0, 0, a.naturalWidth, a.naturalHeight, 0);
+      let bx = 0, by = 0, bw = b.naturalWidth, bh = b.naturalHeight;
+      if (grid) { // crop the remix to the product, with a little room
+        let x0 = grid.w, y0 = grid.h, x1 = 0, y1 = 0;
+        for (let y = 0; y < grid.h; y++) for (let x = 0; x < grid.w; x++) if (grid.g[y * grid.w + x]) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+        if (x1 > x0 && y1 > y0) { const k = b.naturalWidth / grid.w, p = 0.08; bx = Math.max(0, (x0 - (x1 - x0) * p) * k); by = Math.max(0, (y0 - (y1 - y0) * p) * k); bw = Math.min(b.naturalWidth - bx, (x1 - x0) * (1 + 2 * p) * k); bh = Math.min(b.naturalHeight - by, (y1 - y0) * (1 + 2 * p) * k); }
+      }
+      fit(b, bx, by, bw, bh, 512);
+      const r = await fetch("/api/lab/check", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ image: c.toDataURL("image/jpeg", 0.85) }) });
+      return r.ok ? await r.json() : null;
+    } catch { return null; }
+  }
+
   async function run(tplId: string, e: Eng) {
     if (!p) return;
     const k = key(tplId, e);
-    setCells((c) => ({ ...c, [k]: { busy: true } }));
+    setCells((c) => ({ ...c, [k]: { busy: true, note: "Making it…" } }));
     try {
-      const refs = await Promise.all(pick.slice(0, 3).map((src) => shrink(proxied(src), 1024, 0.88)));
-      const r = await fetch("/api/lab/remix", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ tpl: tplId, engine: e, refs, product: shortName(p.title) }) });
-      const j = await r.json().catch(() => ({ error: "No answer." }));
-      setCells((c) => ({ ...c, [k]: r.ok ? j : { error: j.error || "Failed." } }));
+      const refs = await Promise.all(pick.slice(0, 3).map((src) => shrink(proxied(src), e === "flux" ? 512 : 1024, 0.88)));
+      let best: (Cell & { q: number }) | null = null, inr = 0, usd = 0, tries = 0, secs = 0, lastErr = "";
+      for (let a = 0; a < (e === "flux" ? TRIES : 1); a++) {
+        if (a) setCells((c) => ({ ...c, [k]: { busy: true, note: `Try ${a + 1} of ${TRIES}: making it closer to your product…` } }));
+        const r = await fetch("/api/lab/remix", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ tpl: tplId, engine: e, refs, product: shortName(p.title) }) });
+        const j = await r.json().catch(() => ({ error: "No answer." }));
+        if (!r.ok) { lastErr = j.error || "Failed."; break; }
+        tries++; inr += j.inr || 0; usd += j.usd || 0; secs += j.secs || 0;
+        setCells((c) => ({ ...c, [k]: { busy: true, note: `Checking try ${a + 1}: is it your product, and is there room for the words?` } }));
+        const grid = await objectGrid(j.image).catch(() => null);
+        const [overlap, same] = await Promise.all([measure(tplId, j.image, grid), sameProduct(refs[0], j.image, grid)]);
+        const score = same ? same.score : null;
+        const q = (score ?? 7) - overlap * 10;
+        if (!best || q > best.q) best = { ...j, grid, overlap, score, diffs: same?.diffs || [], q };
+        if ((score == null || score >= 8) && overlap < 0.05) break;
+      }
+      if (!best) { setCells((c) => ({ ...c, [k]: { error: lastErr || "Failed." } })); return; }
+      setCells((c) => ({ ...c, [k]: { ...best!, busy: false, note: "", tries, inr, usd, secs } }));
     } catch (err) { setCells((c) => ({ ...c, [k]: { error: String((err as Error).message || err) } })); }
   }
   const live = ENG.filter((e) => setup?.engines.includes(e.id));
-  const runAll = () => TPLS.forEach((t) => live.forEach((e) => run(t.id, e.id)));
+  const runAll = () => TPLS.forEach((t) => (live.some((e) => e.id === "flux") ? run(t.id, "flux") : live.forEach((e) => run(t.id, e.id))));
   const spent = Object.values(cells).reduce((a, c) => a + (c.inr || 0), 0);
 
   async function download(tplId: string, e: Eng) {
@@ -111,6 +162,7 @@ export default function RemixLab() {
     box.innerHTML = renderAd(tpl, { brand, product, remix: c.image, t: tplWords[tplId], lang: "en" }, size);
     document.body.appendChild(box);
     await fitText(box);
+    clearOfProduct(box, c.grid || null, w, h);
     const png = await toPng(box.firstElementChild as HTMLElement, { width: w, height: h, pixelRatio: 1 }).catch(() => "");
     box.remove();
     if (png) saveAs(png, `${tplId}-${e}.png`);
@@ -139,7 +191,8 @@ export default function RemixLab() {
           })}
         </div>
         <div style={{ display: "flex", gap: 10, alignItems: "center", marginBottom: 18, flexWrap: "wrap" }}>
-          <button onClick={runAll} style={{ ...btn, background: "#111", color: "#fff" }} disabled={!live.length || !pick.length}>Run all {TPLS.length * live.length} pictures</button>
+          <button onClick={runAll} style={{ ...btn, background: "#111", color: "#fff" }} disabled={!live.length || !pick.length}>{live.some((e) => e.id === "flux") ? `Run all ${TPLS.length} with FLUX` : `Run all ${TPLS.length * live.length} pictures`}</button>
+          <label><input type="checkbox" checked={noFix} onChange={(e) => setNoFix(e.target.checked)} /> Turn off keeping words off the product</label>
           <label><input type="checkbox" checked={rawView} onChange={(e) => setRawView(e.target.checked)} /> Show the model&apos;s picture only (no words on top)</label>
           <span style={{ color: "#555" }}>Spent so far: <b>₹{spent.toFixed(2)}</b></span>
         </div>
@@ -159,13 +212,14 @@ export default function RemixLab() {
                   const data: AdData | null = c.image ? { brand, product, remix: c.image, t: tplWords[t.id], lang: "en" } : null;
                   return (
                     <figure key={e.id} style={fig}>
-                      {data ? <Ad html={rawView ? `<img src="${c.image}" style="width:${w}px;height:${h}px;object-fit:cover">` : renderAd(tpl, data, size)} w={w} h={h} width={W} raw={rawView} />
+                      {data ? <Ad html={rawView ? `<img src="${c.image}" style="width:${w}px;height:${h}px;object-fit:cover">` : renderAd(tpl, data, size)} w={w} h={h} width={W} raw={rawView} grid={c.grid} noFix={noFix} key={noFix ? "a" : "b"} />
                         : <div style={{ width: W, height: Math.round(h * W / w), borderRadius: 8, background: "#f3f3f3", display: "grid", placeItems: "center", textAlign: "center", padding: 12, boxSizing: "border-box", color: c.error ? "#a00" : "#555" }}>
-                            {c.busy ? "Making it… (20 to 90 seconds)" : c.error ? c.error : <button style={btn} onClick={() => run(t.id, e.id)} disabled={!pick.length}>Make this one ({e.guess})</button>}
+                            {c.busy ? c.note || "Making it…" : c.error ? c.error : <button style={btn} onClick={() => run(t.id, e.id)} disabled={!pick.length}>Make this one ({e.guess})</button>}
                           </div>}
                       <figcaption style={cap}>
                         <b>{e.label}</b><br />
-                        {c.inr != null ? <>Real cost <b>₹{c.inr.toFixed(2)}</b> (${c.usd?.toFixed(4)}) · {c.secs}s<br /><span style={{ color: "#888", fontSize: 12 }}>{c.how}</span><br />
+                        {c.inr != null ? <>Real cost <b>₹{c.inr.toFixed(2)}</b> (${c.usd?.toFixed(4)}) · {c.secs}s{c.tries && c.tries > 1 ? ` · ${c.tries} tries` : ""}<br />
+                          {c.score != null && <>Same product: <b>{c.score}/10</b>{c.diffs?.length ? <span style={{ color: "#888" }}> ({c.diffs.join("; ")})</span> : null}<br /></>}<span style={{ color: "#888", fontSize: 12 }}>{c.how}</span><br />
                           <button style={{ ...btn, padding: "3px 8px", marginTop: 4 }} onClick={() => run(t.id, e.id)}>Again</button>{" "}
                           <button style={{ ...btn, padding: "3px 8px", marginTop: 4 }} onClick={() => download(t.id, e.id)}>Download</button></> : null}
                       </figcaption>

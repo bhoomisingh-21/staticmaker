@@ -5,7 +5,7 @@ import { NextResponse } from "next/server";
 import { COOKIE, authOff, readSession } from "@/lib/auth/session";
 import { guard } from "@/lib/maker/serverInputs";
 import { SPECS } from "@/lib/statics/specs";
-import { remixPrompt, remixUsesPlate, USD_INR } from "@/lib/statics/remix";
+import { fluxPrompt, remixPrompt, remixUsesPlate, USD_INR } from "@/lib/statics/remix";
 import { labEngines, labRemix, type LabEngine } from "@/lib/ai/remixLab";
 import type { Aspect, InImage } from "@/lib/ai/imageEngines";
 
@@ -43,10 +43,10 @@ export async function POST(req: Request) {
   if (!tr || !tr.ok) return NextResponse.json({ error: "Couldn't read the template picture." }, { status: 502 });
   const tplImg: InImage = { mime: "image/webp", b64: Buffer.from(await tr.arrayBuffer()).toString("base64") };
   const name = String(b.product || "the product").slice(0, 120);
-  const prompt = remixPrompt(sp, name, refs.length);
+  const prompt = engine === "flux" ? fluxPrompt(sp, name) : remixPrompt(sp, name, refs.length);
   const t0 = Date.now();
   try {
-    const out = await labRemix(engine, prompt, [tplImg, ...refs], sp.size as Aspect);
+    const out = await labRemix(engine, prompt, [tplImg, ...(engine === "flux" ? refs.slice(0, 1) : refs)], sp.size as Aspect);
     return NextResponse.json({ image: `data:${out.mime};base64,${out.b64}`, model: out.model, usd: out.usd, inr: out.usd * USD_INR, how: out.how, secs: Math.round((Date.now() - t0) / 1000) });
   } catch (e) {
     return NextResponse.json({ error: String((e as Error).message || e).slice(0, 300) }, { status: 502 });

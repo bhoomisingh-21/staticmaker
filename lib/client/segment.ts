@@ -230,3 +230,21 @@ function trimmed(img: HTMLCanvasElement, px: Uint8ClampedArray, W: number, H: nu
   c.getContext("2d")!.drawImage(img, x0, y0, c.width, c.height, 0, 0, c.width, c.height);
   return c.toDataURL("image/png");
 }
+
+// Where the main object is in a picture (for keeping words off it): a small grid, 1 = object, at most 160 px wide
+export type ObjGrid = { g: Uint8Array; w: number; h: number };
+const gridMemo = new Map<string, Promise<ObjGrid | null>>();
+export function objectGrid(src: string): Promise<ObjGrid | null> {
+  if (!gridMemo.has(src)) gridMemo.set(src, (async () => {
+    const img = canvasOf(await loadImg(src), 640);
+    const m = await maskOf(img), W = img.width, H = img.height;
+    const gw = Math.min(160, W), k = W / gw, gh = Math.max(1, Math.round(H / k)), g = new Uint8Array(gw * gh);
+    for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) {
+      let on = 0, n = 0;
+      for (let yy = Math.floor(y * k); yy < Math.min(H, Math.floor((y + 1) * k)); yy += 2) for (let xx = Math.floor(x * k); xx < Math.min(W, Math.floor((x + 1) * k)); xx += 2) { n++; if (m[yy * W + xx] > 140) on++; }
+      g[y * gw + x] = n && on / n > 0.35 ? 1 : 0;
+    }
+    return { g, w: gw, h: gh };
+  })().catch(() => null));
+  return gridMemo.get(src)!;
+}

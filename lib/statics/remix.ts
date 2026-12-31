@@ -5,7 +5,7 @@ import type { Spec, Layer } from "./engine";
 import { PLATES } from "./plates";
 
 const pct = (n: number) => Math.round(Math.max(0, Math.min(100, n)));
-const WORDS = new Set(["txt", "list", "chat", "arc"]);
+const WORDS = new Set(["txt", "list", "chat", "arc", "logo"]);
 
 // Where the template's words sit, in plain words the image model can follow (kept free of the product)
 function wordZones(sp: Spec): string[] {
@@ -21,7 +21,7 @@ function wordZones(sp: Spec): string[] {
 
 function productSpot(sp: Spec): string {
   const big = (sp.L as Layer[]).filter((l) => l.t === "pro" || l.t === "pho").sort((a, b) => b.b[2] * (b.b[3] || b.b[2]) - a.b[2] * (a.b[3] || a.b[2]))[0];
-  const b = big?.b || sp.ps;
+  const b = (sp.bg.startsWith("photo") ? sp.ps || big?.b : big?.b || sp.ps);
   if (!b) return "";
   return `${pct(b[0])}–${pct(b[0] + b[2])}% across and ${pct(b[1])}–${pct(b[1] + (b[3] || b[2]))}% down`;
 }
@@ -62,3 +62,19 @@ export const PRICE = {
   // Cloudflare FLUX.2 klein: free daily allowance, then about this much per image
   cloudflare: 0.002,
 };
+
+// FLUX.2 klein (Cloudflare) reads at most 2,000 characters, so its brief is short and in the order it matters
+export function fluxPrompt(sp: Spec, product: string): string {
+  const zones = wordZones(sp), spot = productSpot(sp), photoLed = sp.bg.startsWith("photo");
+  const base = photoLed
+    ? `Edit image 1 into a new premium product photo with the same camera angle, lighting, colour grade, depth of field and soft background. Replace its subject with the product from image 2. If image 1 shows clothing on a person, show the product on a real surface (a wooden desk or table in a softly lit room) instead.`
+    : `Edit image 1: keep its background, colours, shapes and graphics exactly. Add the product from image 2 as a real studio photo, lit to match, with a soft contact shadow.`;
+  const out = [
+    base,
+    `The product must match image 2 exactly: same outline, proportions, colours, materials, lid, screen, buttons and printed details. Do not redesign or simplify it. Leave out any box, packaging or text shown in image 2.`,
+    spot ? `Place the product about ${spot} of the frame, large and sharp, fully inside that area.` : `The product is large and sharp.`,
+    `No text, letters, numbers on signs, logos, badges or buttons anywhere.`,
+    zones.length ? `Keep these areas empty, plain background only, with no part of the product in them: ${zones.join("; ")}.` : "",
+  ].filter(Boolean).join("\n");
+  return out.slice(0, 1990);
+}
