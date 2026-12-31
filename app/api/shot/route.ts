@@ -9,7 +9,7 @@ import { geminiJsonStrict, hasGemini } from "@/lib/ai/text";
 import { guard, resolveImage } from "@/lib/maker/serverInputs";
 import { visionJson } from "@/lib/ai/vision";
 import { cleanFacts, factsPrompt, factsSchema, type Facts } from "@/lib/photo/recipes";
-import { cleanShotPlan, localShotPlan, shotImagePrompt, shotPlanPrompt, shotPlanSchema } from "@/lib/photo/shots";
+import { cleanShotPlan, localShotPlan, shotImagePrompt, fluxShotPrompt, shotPlanPrompt, shotPlanSchema } from "@/lib/photo/shots";
 
 export const runtime = "nodejs";
 export const maxDuration = 180;
@@ -46,7 +46,7 @@ export async function POST(req: Request) {
   const refs = (await Promise.all([b.image, ...(Array.isArray(b.images) ? b.images.slice(0, 3) : [])].map((x) => resolveImage(x)))).filter((x): x is NonNullable<typeof x> => !!x).slice(0, 3);
   if (!refs.length) return NextResponse.json({ error: "Add a product photo first." }, { status: 400 });
   const prevImg = b.prevImage ? await resolveImage(b.prevImage) : null;
-  const prompt = shotImagePrompt({ ask, brief: str(b.brief, 1200), product: str(b.product, 120) || "the product", brand: str(b.brand, 60), aspect, edit: !!prevImg, change: str(b.change, 200), refs: refs.length, facts: cleanFacts(b.facts), about: str(b.about, 300), logoSpace: str(b.logoSpace, 20) });
+  const prompt = engine === "cloudflare" && !prevImg ? fluxShotPrompt({ ask, brief: str(b.brief, 1200), product: str(b.product, 120) || "the product", aspect, facts: cleanFacts(b.facts), about: str(b.about, 300), logoSpace: str(b.logoSpace, 20) }) : shotImagePrompt({ ask, brief: str(b.brief, 1200), product: str(b.product, 120) || "the product", brand: str(b.brand, 60), aspect, edit: !!prevImg, change: str(b.change, 200), refs: refs.length, facts: cleanFacts(b.facts), about: str(b.about, 300), logoSpace: str(b.logoSpace, 20) });
   try {
     const out = await generate(engine, prompt, [...(prevImg ? [prevImg] : []), ...refs], aspect);
     return NextResponse.json({ image: `data:${out.mime};base64,${out.b64}`, engine: out.engine, model: out.model });

@@ -18,6 +18,7 @@ import { fitText } from "@/lib/client/fitText";
 import { clearOfProduct } from "@/lib/client/clearSpace";
 import { fixContrast } from "@/lib/client/contrast";
 import { remixAd, RemixQuota, sameProduct } from "@/lib/client/remixJob";
+import { productRef } from "@/lib/client/productRef";
 import { canRemix, remixKind } from "@/lib/statics/remix";
 import type { Spec } from "@/lib/statics/engine";
 import { applyTweak, lightTweak, cutFlatBg, cropTo, extendLooksReal, extendCompose, extendFrame, logoLikeness, logoPosFrom, logoPosName, refit, stampLogo, type LogoPos } from "@/lib/client/adCanvas";
@@ -1151,7 +1152,8 @@ export default function ChatMaker() {
     if (wantsPaid && eng === "cloudflare" && (info?.photo || []).includes("openai")) eng = "openai";
     setWaitZ(aspect); const th2 = say({ role: "bot", kind: "thinking", text: `${plan.reply || "Shooting…"}${eng !== pEngine ? " (free)" : ""} (15-40 seconds)` });
     try {
-      const ref = await shrink(proxied(main), eng === "cloudflare" ? 500 : 1280, 0.92);
+      // FLUX: the clearest photo of the product alone, cropped to it (no box, gift or words beside it)
+      const ref = eng === "cloudflare" && !edit ? await productRef(o.imgs ? [main] : [main, ...s.images], s.product.name || "the product", 640) : await shrink(proxied(main), eng === "cloudflare" ? 500 : 1280, 0.92);
       const more = await Promise.all(extra.slice(0, 2).map((x) => shrink(proxied(x), eng === "cloudflare" ? 500 : 1024, 0.9)));
       const prevSrc = edit && prev ? (prev.raw ? (await getImage(prev.id + ":raw")) || prev.img : prev.img) : ""; // change the clean copy, then add the logo again
       const prevImg = prevSrc ? await shrink(prevSrc, eng === "cloudflare" ? 500 : 1280, 0.9) : "";
@@ -1164,7 +1166,7 @@ export default function ChatMaker() {
         let bestImg = "", bestScore = -1;
         for (let a = 0; a < tries; a++) {
           if (a) setThinking(th2, `Making it truer to your product (try ${a + 1} of ${tries})…`);
-          const r = await fetch("/api/shot", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ step: "image", ...body, engine: eng, aspect, image: ref, images: more, prevImage: prevImg }) });
+          const r = await fetch("/api/shot", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ step: "image", ...body, engine: eng, aspect, image: ref, images: eng === "cloudflare" && !prevImg ? [] : more, prevImage: prevImg }) });
           const j = await r.json().catch(() => ({ error: "The server didn't answer. Try again." }));
           if (!r.ok || !j.image) { if (bestImg) break; throw new Error(j.error || "No photo came back."); }
           if (tries === 1) { bestImg = j.image; break; }
@@ -1783,7 +1785,7 @@ export default function ChatMaker() {
         const host = await offscreen(renderAdRaw(x, { ...base, t: {}, lang: s.lang, bare: true }, z), w, h);
         try { baseImg = await shrink(await toPng(host.firstElementChild as HTMLElement, { width: w, height: h, pixelRatio: 1, cacheBust: false }), 768, 0.9); } finally { host.remove(); }
       }
-      const ref = await shrink(proxied(s.product.image), 512, 0.92);
+      const ref = await productRef([s.product.image, ...s.images], s.product.name || "the product", 512); // only the main product
       const words = x.id === tpl.id ? t : wordsFor(x);
       const out = await remixAd({
         tpl: sp.id, size: z, product: s.product.name || "the product", base: baseImg, ref, onNote: note,

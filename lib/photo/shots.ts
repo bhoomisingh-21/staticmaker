@@ -136,3 +136,25 @@ ${PEOPLE.test(`${i.ask} ${i.change || ""} ${i.brief}`) ? `PEOPLE: a real Indian 
 ${/\b(float|levitat|mid-air|hover)/i.test(`${i.ask} ${i.brief}`) ? "" : "GROUNDED: the product rests on a real surface with weight: its base touches the surface, with a soft dark contact shadow right under it and, on glossy surfaces (satin, marble, glass, water), a faint reflection. It must never float or look pasted in.\n"}LISTING LOOK: shoot it like the main image of a premium D2C product page. The product is the hero: big (about 60 to 70% of the frame width), centred or slightly off-centre, tack sharp. The scene behind it is softly out of focus (shallow depth of field, f/2), so it sets the mood without competing. Props stay behind or beside the product, never in front of it or covering it. Keep the frame minimal and uncluttered: a few props, not a busy set.\nNO ADDED BRANDING: never add a brand name, logo, word or sticker that is not printed on the real product; never write anything on the product's front panel, screen or body.
 ${i.logoSpace ? `LOGO: do NOT draw, write or copy any brand logo or brand name yourself, even though they asked for their logo: their real logo file is placed in the ${i.logoSpace} corner afterwards. Keep that corner (about 36% of the width, 14% of the height) as calm, plain background: frame the shot so the product, any person and any stand or mannequin stay clear of it. ` : ""}Do NOT add any text, captions, watermarks, extra logos, price tags, borders or graphics unless they asked for them. No duplicate products, no extra fingers, no distorted hands.`;
 }
+
+// FLUX klein takes at most 2,000 characters, so the long prompt above was cut before its styling and quality
+// parts. This short one keeps what matters, first: the exact product, and a photographer's placement (where it
+// sits, its angle, how it rests), never the catalogue pose of the reference photo pasted upright in the middle.
+const JEWEL = /\b(pendant|necklace|chain|jewel|jewellery|jewelry|earring|ring|bracelet|bangle|anklet|mangalsutra|locket|charm|nose ?pin|brooch)s?\b/i;
+export function fluxShotPrompt(i: { ask: string; brief: string; product: string; aspect: ShotAspect; facts?: Facts | null; about?: string; logoSpace?: string }): string {
+  const what = `${i.product} ${i.facts?.what || ""}`;
+  const jewel = JEWEL.test(what), people = PEOPLE.test(`${i.ask} ${i.brief}`), float = /\b(float|levitat|mid-air|hover|hang|hanging|dangl)/i.test(`${i.ask} ${i.brief}`);
+  const parts = [
+    `One premium commercial product photograph of the exact product in image 1 (${i.product}).`,
+    `They asked for: "${i.ask.slice(0, 220)}". Follow it.`,
+    `Scene: ${i.brief.slice(0, 520)}`,
+    people ? `A real Indian model, natural skin and hands, wearing or holding the product at its true size.`
+      : `Style it the way a top product photographer would for this scene: choose where it sits, its angle and how it rests on the surface (lying flat, leaning, tilted toward the camera, slightly off-centre) so it looks naturally placed there. Do NOT copy the pose or angle of image 1, and do not stand it straight up in the middle.`,
+    jewel && !people && !float ? `It is jewellery: lay it on the surface at a gentle angle with the chain draped in soft, loose curves around it, the stone tilted to catch the light, with a tiny contact shadow under the metal.` : "",
+    `The product must be exactly the one in image 1: the same outline and shape (every twist, curve and opening), the same number, size and arrangement of stones or parts, the same colours, metal, materials and printed words. Never simplify or redesign it. Show only the main product: leave out any box, packaging, card, tag or text from image 1.`,
+    `Real photo look: true materials, soft natural light, a real contact shadow, shallow depth of field, the product tack sharp and well framed.`,
+    i.logoSpace ? `Keep the ${i.logoSpace} corner plain and calm for a logo added later; draw no logo yourself.` : "",
+    `No text, logos, watermarks or borders. ${i.aspect === "1:1" ? "Square." : i.aspect === "4:5" ? "Portrait 4:5." : "Tall 9:16."}`,
+  ];
+  return parts.filter(Boolean).join("\n").slice(0, 1990);
+}

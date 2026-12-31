@@ -7,7 +7,7 @@
 import { NextResponse } from "next/server";
 import { guard } from "@/lib/maker/serverInputs";
 import { SPECS } from "@/lib/statics/specs";
-import { canRemix, fluxPromptFor, remixKind, USD_INR } from "@/lib/statics/remix";
+import { canRemix, fluxPromptFor, remixKind, remixUsesPlate, USD_INR } from "@/lib/statics/remix";
 import { labRemix } from "@/lib/ai/remixLab";
 import type { Aspect, InImage } from "@/lib/ai/imageEngines";
 
@@ -29,7 +29,15 @@ export async function POST(req: Request) {
   const sp = SPECS.find((s) => s.id === String(b.tpl || ""));
   if (!sp || !canRemix(sp)) return NextResponse.json({ error: "This layout can't be remixed." }, { status: 400 });
   const size = (["1:1", "4:5", "9:16"].includes(b.size) ? b.size : sp.size) as Aspect;
-  const base = dataImg(b.base, 3_000_000), ref = dataImg(b.ref, 2_000_000), orig = remixKind(sp) === "inpic" ? dataImg(b.orig, 3_000_000) : null;
+  // Like the test page (/lab/remix): photo-led layouts and layouts with a clean plate start from the template's own
+  // picture on this site, so FLUX composes the product the way the template's product is; the rest from the page's base
+  let own: InImage | null = null;
+  const kind = remixKind(sp);
+  if (kind === "photo" || (kind === "spot" && remixUsesPlate(sp))) {
+    const tr = await fetch(new URL(remixUsesPlate(sp) ? `/statics/plate/${sp.id}.webp` : `/statics/full/${sp.id}.webp`, req.url)).catch(() => null);
+    if (tr && tr.ok) own = { mime: "image/webp", b64: Buffer.from(await tr.arrayBuffer()).toString("base64") };
+  }
+  const base = own || dataImg(b.base, 3_000_000), ref = dataImg(b.ref, 2_000_000), orig = remixKind(sp) === "inpic" ? dataImg(b.orig, 3_000_000) : null;
   if (!base || !ref) return NextResponse.json({ error: "Missing the template picture or the product photo." }, { status: 400 });
   const t0 = Date.now();
   try {
