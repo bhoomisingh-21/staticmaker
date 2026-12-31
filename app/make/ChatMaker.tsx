@@ -30,24 +30,57 @@ import { deleteStudio, getStudio, listStudio, studioPieces, type OldChat } from 
 
 // a short stable key for a text (saved scenes)
 const hashStr = (t: string) => { let h = 5381; for (let i = 0; i < t.length; i++) h = ((h << 5) + h + t.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
-// The real product cut-out standing on an empty scene: centred, on the surface, with a soft contact shadow and
-// the scene's light (a touch of its average colour), so it sits in the photo instead of floating on it.
-async function standOn(bg: string, cut: string): Promise<string> {
+// The free way only (no photo model): the real product cut-out standing on an empty scene, as one photo:
+// big (about half the frame), its ragged edge trimmed, a dark contact shadow and a soft ambient one where it
+// touches the surface, a faint reflection, and the scene's own light and colour on it.
+async function standOn(bg: string, cut: string, glossy = false): Promise<string> {
   const load = (u: string) => new Promise<HTMLImageElement>((ok, no) => { const i = new Image(); i.crossOrigin = "anonymous"; i.onload = () => ok(i); i.onerror = no; i.src = u; });
   const [b, p] = await Promise.all([load(bg), load(cut)]);
   const W = b.naturalWidth, H = b.naturalHeight, c = document.createElement("canvas"); c.width = W; c.height = H;
   const x = c.getContext("2d")!; x.drawImage(b, 0, 0, W, H);
-  const sm = document.createElement("canvas"); sm.width = sm.height = 8; const sx = sm.getContext("2d", { willReadFrequently: true })!; sx.drawImage(b, 0, 0, 8, 8);
-  const px = sx.getImageData(0, 0, 8, 8).data; let r = 0, g = 0, bl = 0; for (let i = 0; i < px.length; i += 4) { r += px[i]; g += px[i + 1]; bl += px[i + 2]; } r /= 64; g /= 64; bl /= 64;
-  const k = Math.min((W * 0.52) / p.naturalWidth, (H * (W > H ? 0.6 : 0.5)) / p.naturalHeight), pw = p.naturalWidth * k, ph = p.naturalHeight * k;
-  const left = (W - pw) / 2, foot = H * 0.8, top = foot - ph;
-  const sh = x.createRadialGradient(W / 2, foot, 0, W / 2, foot, pw * 0.55); sh.addColorStop(0, "rgba(0,0,0,.42)"); sh.addColorStop(0.55, "rgba(0,0,0,.16)"); sh.addColorStop(1, "rgba(0,0,0,0)");
-  x.save(); x.translate(W / 2, foot); x.scale(1, 0.14); x.translate(-W / 2, -foot); x.fillStyle = sh; x.beginPath(); x.arc(W / 2, foot, pw * 0.55, 0, Math.PI * 2); x.fill(); x.restore();
-  x.drawImage(p, left, top, pw, ph);
-  // a light wash of the scene's colour on the product only, so its light matches the set
-  const t = document.createElement("canvas"); t.width = W; t.height = H; const tx = t.getContext("2d")!;
-  tx.drawImage(p, left, top, pw, ph); tx.globalCompositeOperation = "source-in"; tx.fillStyle = `rgb(${r | 0},${g | 0},${bl | 0})`; tx.fillRect(0, 0, W, H);
-  x.globalAlpha = 0.1; x.globalCompositeOperation = "soft-light"; x.drawImage(t, 0, 0); x.globalAlpha = 1; x.globalCompositeOperation = "source-over";
+  // the scene's light: its average colour and brightness around where the product stands
+  const sm = document.createElement("canvas"); sm.width = sm.height = 16; const sx = sm.getContext("2d", { willReadFrequently: true })!; sx.drawImage(b, 0, 0, 16, 16);
+  const sp = sx.getImageData(0, 4, 16, 12).data; let r = 0, g = 0, bl = 0; for (let i = 0; i < sp.length; i += 4) { r += sp[i]; g += sp[i + 1]; bl += sp[i + 2]; } const n = sp.length / 4; r /= n; g /= n; bl /= n;
+  const sceneLum = 0.299 * r + 0.587 * g + 0.114 * bl;
+  // the cut-out with a clean edge: faint pixels dropped, then one pixel eaten off the outline
+  const k = Math.min((W * 0.72) / p.naturalWidth, (H * (H > W ? 0.54 : 0.62)) / p.naturalHeight), pw = Math.round(p.naturalWidth * k), ph = Math.round(p.naturalHeight * k);
+  const pc = document.createElement("canvas"); pc.width = pw; pc.height = ph; const px = pc.getContext("2d", { willReadFrequently: true })!;
+  px.imageSmoothingQuality = "high"; px.drawImage(p, 0, 0, pw, ph);
+  const id = px.getImageData(0, 0, pw, ph), d = id.data, a = new Uint8ClampedArray(pw * ph);
+  for (let i = 0; i < a.length; i++) a[i] = d[i * 4 + 3] < 110 ? 0 : d[i * 4 + 3];
+  let pl = 0, pn = 0;
+  for (let yy = 0; yy < ph; yy++) for (let xx = 0; xx < pw; xx++) {
+    const i = yy * pw + xx; let m = a[i];
+    if (m) { m = Math.min(m, xx ? a[i - 1] : 0, xx < pw - 1 ? a[i + 1] : 0, yy ? a[i - pw] : 0, yy < ph - 1 ? a[i + pw] : 0); }
+    d[i * 4 + 3] = m;
+    if (m > 200) { pl += 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2]; pn++; }
+  }
+  px.putImageData(id, 0, 0);
+  const prodLum = pn ? pl / pn : 128;
+  // where the product really touches down: its lowest visible row, and how wide its base is there
+  let bot = 0; for (let yy = ph - 1; yy >= 0 && !bot; yy--) for (let xx = 0; xx < pw; xx++) if (d[(yy * pw + xx) * 4 + 3] > 0) { bot = yy; break; }
+  let bl0 = pw, br0 = 0; for (let yy = Math.max(0, bot - Math.round(ph * 0.12)); yy <= bot; yy++) for (let xx = 0; xx < pw; xx++) if (d[(yy * pw + xx) * 4 + 3] > 0) { if (xx < bl0) bl0 = xx; if (xx > br0) br0 = xx; }
+  const left = (W - pw) / 2, foot = H * 0.85, top = foot - bot - 1;
+  const cxs = left + (bl0 + br0) / 2, bw = Math.max(pw * 0.3, br0 - bl0);
+  // shadows under the base: a soft wide one, then a dark tight one tucked under the product so there is no gap
+  const blob = (rw: number, rh: number, cy: number, alpha: number, blur: number) => { x.save(); x.filter = `blur(${blur}px)`; x.fillStyle = `rgba(0,0,0,${alpha})`; x.beginPath(); x.ellipse(cxs, cy, rw, rh, 0, 0, Math.PI * 2); x.fill(); x.restore(); };
+  blob(bw * 0.66, H * 0.03, foot - H * 0.006, 0.26, W * 0.022);
+  blob(bw * 0.5, H * 0.011, foot - H * 0.006, 0.55, W * 0.006);
+  if (glossy) { // a faint reflection on a glossy surface, fading out
+    const rf = document.createElement("canvas"); rf.width = pw; rf.height = Math.round(ph * 0.35); const rx = rf.getContext("2d")!;
+    rx.translate(0, bot + 1); rx.scale(1, -1); rx.drawImage(pc, 0, 0); rx.setTransform(1, 0, 0, 1, 0, 0);
+    rx.globalCompositeOperation = "destination-in"; const rg = rx.createLinearGradient(0, 0, 0, rf.height); rg.addColorStop(0, "rgba(0,0,0,.22)"); rg.addColorStop(1, "rgba(0,0,0,0)"); rx.fillStyle = rg; rx.fillRect(0, 0, pw, rf.height);
+    x.save(); x.filter = `blur(${W * 0.002}px)`; x.drawImage(rf, left, top + bot + 1); x.restore();
+  }
+  // the product, in the scene's light: brightness nudged toward the scene, a touch of its colour
+  x.save(); x.filter = `brightness(${Math.max(0.82, Math.min(1.12, 0.75 + 0.25 * (sceneLum / Math.max(40, prodLum)))).toFixed(3)})`; x.drawImage(pc, left, top); x.restore();
+  const t = document.createElement("canvas"); t.width = pw; t.height = ph; const tx = t.getContext("2d")!;
+  tx.drawImage(pc, 0, 0); tx.globalCompositeOperation = "source-in"; tx.fillStyle = `rgb(${r | 0},${g | 0},${bl | 0})`; tx.fillRect(0, 0, pw, ph);
+  x.save(); x.globalAlpha = 0.14; x.globalCompositeOperation = "soft-light"; x.drawImage(t, left, top); x.restore();
+  // a soft shade along the base, where the product meets the surface
+  const ao = document.createElement("canvas"); ao.width = pw; ao.height = ph; const ax = ao.getContext("2d")!;
+  ax.drawImage(pc, 0, 0); ax.globalCompositeOperation = "source-in"; const ag = ax.createLinearGradient(0, ph * 0.82, 0, ph); ag.addColorStop(0, "rgba(0,0,0,0)"); ag.addColorStop(1, "rgba(0,0,0,.28)"); ax.fillStyle = ag; ax.fillRect(0, 0, pw, ph);
+  x.drawImage(ao, left, top);
   return c.toDataURL("image/jpeg", 0.92);
 }
 
@@ -181,7 +214,7 @@ export default function ChatMaker() {
   const [scenesOpen, setScenesOpen] = useState(false);
   const [sceneCol, setSceneCol] = useState<Record<string, string>>({}); // the colour they picked per scene (velvet, silk…)
   const [sceneMix, setSceneMix] = useState(false); // two picked scenes made as ONE photo
-  const [sceneWay, setSceneWay] = useState<"place" | "full">(() => { try { return localStorage.getItem("ms-scene-way") === "full" ? "full" : "place"; } catch { return "place"; } });
+  const [sceneWay, setSceneWay] = useState<"place" | "full">(() => { try { return localStorage.getItem("ms-scene-way2") === "place" ? "place" : "full"; } catch { return "full"; } });
   const [scenePick, setScenePick] = useState<string[]>([]);
   const [sceneGroup, setSceneGroup] = useState("For you");
   const logoAsked = useRef(false);
@@ -1153,7 +1186,7 @@ export default function ChatMaker() {
       }
       const cut = (await cutProduct(proxied(s.product.image)))?.product || cuts[s.product.image] || (await cutout(proxied(s.product.image))) || "";
       if (!cut) throw new Error("I couldn't cut your product out of this photo. Try a cleaner photo, or switch the scene to Full AI shoot.");
-      let img = await standOn(bd!, cut);
+      let img = await standOn(bd!, cut, /satin|silk|marble|glass|mirror|water|ripple|wet|acrylic|gloss|lacquer|plinth/i.test(ask));
       const id = uid(), raw = img;
       const at = s.showLogo ? s.logoAt : undefined;
       if (at && s.brand.logo) { img = await stampLogo(raw, s.brand.logo, aspect, at, s.logoK || 1); putImage(id + ":raw", raw); }
@@ -1161,7 +1194,7 @@ export default function ChatMaker() {
       photos.current = [img, ...photos.current];
       unsay(th);
       track("generate_image", { engine: eng, way: "place", reused, size: aspect });
-      say({ id, role: "bot", kind: "shot", img, aspect, raw: img !== raw, brief: ask, ask, engine: eng, text: reused ? `Your real product in the ${name} scene. I reused the scene you already made, so this one cost nothing.` : `Your real product in the ${name} scene, exactly as it is. The scene is saved, so your next product in it costs nothing. To have the AI reshoot the whole photo instead, open Scenes and pick “Full AI shoot”.` });
+      say({ id, role: "bot", kind: "shot", img, aspect, raw: img !== raw, brief: ask, ask, engine: eng, text: reused ? `Your real product in the ${name} scene. I reused the scene you already made, so this one cost nothing.` : `Your real product in the ${name} scene, exactly as it is. The scene is saved, so your next product in it costs nothing. For a truer photo, open Scenes and pick “Real photo shoot”.` });
     } catch (e) { unsay(th); say({ role: "bot", kind: "text", tone: "bad", text: (e as Error).message }); }
     setBusy("");
   }
@@ -1900,8 +1933,8 @@ export default function ChatMaker() {
                   <div className="cm-scn-opts">
                     {picked.length === 2 && <label><input type="checkbox" checked={sceneMix} onChange={(e) => setSceneMix(e.target.checked)} /> Mix both scenes into one photo</label>}
                     <div className="cm-scn-way" role="radiogroup" aria-label="How to shoot">
-                      <button type="button" role="radio" aria-checked={sceneWay === "place"} className={sceneWay === "place" ? "on" : ""} onClick={() => { setSceneWay("place"); try { localStorage.setItem("ms-scene-way", "place"); } catch { /* ignore */ } }}><b>Your real product</b><small>AI draws only the scene. Fewer credits, saved for reuse</small></button>
-                      <button type="button" role="radio" aria-checked={sceneWay === "full"} className={sceneWay === "full" ? "on" : ""} onClick={() => { setSceneWay("full"); try { localStorage.setItem("ms-scene-way", "full"); } catch { /* ignore */ } }}><b>Full AI shoot</b><small>AI reshoots the whole photo. More credits</small></button>
+                      <button type="button" role="radio" aria-checked={sceneWay === "full"} className={sceneWay === "full" ? "on" : ""} onClick={() => { setSceneWay("full"); try { localStorage.setItem("ms-scene-way2", "full"); } catch { /* ignore */ } }}><b>Real photo shoot</b><small>Your photo model lights and places your real product in the scene. Best look</small></button>
+                      <button type="button" role="radio" aria-checked={sceneWay === "place"} className={sceneWay === "place" ? "on" : ""} onClick={() => { setSceneWay("place"); try { localStorage.setItem("ms-scene-way2", "place"); } catch { /* ignore */ } }}><b>Quick paste</b><small>AI draws only the scene and your cut-out is pasted on. Cheaper, less real</small></button>
                     </div>
                   </div>
                   <div className="cm-scn-f"><small>{picked.length ? picked.map((x) => x.name).join(sceneMix && picked.length === 2 ? " + " : " · ") : "Tap a scene"}</small><button type="button" disabled={!picked.length || !!busy} onClick={() => runScenes(picked)}>{sceneMix && picked.length === 2 ? "Shoot the mix" : picked.length > 1 ? `Shoot ${picked.length} photos` : "Shoot this scene"}</button></div>

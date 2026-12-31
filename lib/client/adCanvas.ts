@@ -34,6 +34,7 @@ export async function logoLikeness(src: string): Promise<number> {
 
 // The real logo (top-left unless they chose another spot). On a background it would disappear into, it sits on a soft pill.
 export async function stampLogo(img: string, logo: string, aspect: string, pos: LogoPos = "tl", size = 1): Promise<string> {
+  if (pos === "tc") pos = "tl"; if (pos === "bc") pos = "bl"; // always a corner: the middle is where the product stands
   try {
     const [a, l] = await Promise.all([loadImg(img), loadImg(logo.startsWith("data:") ? logo : proxied(logo))]);
     const W = a.naturalWidth, H = a.naturalHeight;
@@ -42,7 +43,7 @@ export async function stampLogo(img: string, logo: string, aspect: string, pos: 
     cx.drawImage(a, 0, 0);
     // a long, thin wordmark (like "PALMONAS") gets more width, or it ends up tiny
     const wide = l.naturalWidth / l.naturalHeight;
-    const maxW = W * (wide > 5 ? 0.38 : wide > 2.5 ? 0.3 : 0.22) * size, maxH = H * (aspect === "9:16" ? 0.05 : 0.08) * size;
+    const maxW = W * (wide > 5 ? 0.3 : wide > 2.5 ? 0.24 : 0.17) * size, maxH = H * (aspect === "9:16" ? 0.045 : 0.065) * size;
     const k = Math.min(maxW / l.naturalWidth, maxH / l.naturalHeight);
     const lw = l.naturalWidth * k, lh = l.naturalHeight * k;
     const mx = W * 0.055, my = aspect === "9:16" ? H * 0.075 : H * 0.05;
