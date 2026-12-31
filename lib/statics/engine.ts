@@ -165,6 +165,13 @@ function sized(base: number, sample: string, text: string, boxW = 0, f: Font = "
   return size;
 }
 
+// The product with its free gift beside it: the product on the left, the gift and a small "+ FREE" tag in their
+// own column on the right, so the tag never sits on the product
+function giftPair(d: AdData, L: Extract<Layer, { t: "pro" }>, W: number, boxW: number) {
+  const fs = Math.max(12, boxW * 0.052);
+  return `<div style="position:absolute;left:0;top:0;width:66%;height:100%">${productImg(d, L, W)}</div><div style="position:absolute;right:0;bottom:0;width:32%;height:46%;display:flex;flex-direction:column;align-items:center;justify-content:flex-end"><span style="${FONT.i};font-weight:800;font-size:${fs}px;line-height:1;color:${on(d.brand.primary)};background:${d.brand.primary};padding:${fs * 0.32}px ${fs * 0.6}px;border-radius:99px;margin-bottom:${fs * 0.35}px;white-space:nowrap">+ FREE GIFT</span><img src="${esc(d.product.gift!)}" alt="" style="width:100%;flex:1;min-height:0;object-fit:contain;object-position:center bottom;filter:drop-shadow(0 ${W * 0.01}px ${W * 0.015}px rgba(0,0,0,.3))"></div>`;
+}
+
 // A soft shadow where a cut-out product touches the ground, so it sits in the scene instead of floating
 const ground = (W: number) => `<div style="position:absolute;left:14%;right:14%;bottom:-1.2%;height:${Math.max(10, W * 0.028)}px;border-radius:50%;background:radial-gradient(closest-side,rgba(0,0,0,.42),rgba(0,0,0,.18) 55%,rgba(0,0,0,0));filter:blur(${W * 0.004}px)"></div>`;
 function productImg(d: AdData, L: Extract<Layer, { t: "pro" }>, W: number) {
@@ -201,8 +208,8 @@ const noLife = (d: AdData) => !d.photo && !!d.product.image;
 function placed(d: AdData, b: B, W: number, H: number, z: number) {
   const [x, y, w, h = 50] = b;
   if (d.product.gift && d.product.cut) { // the product plus its free gift, both cut out
-    const fs = Math.max(14, w * W / 100 * 0.07), sh = `filter:drop-shadow(0 ${W * 0.015}px ${W * 0.02}px rgba(0,0,0,.3))`;
-    return `<div style="position:absolute;left:${x * W / 100}px;top:${y * H / 100}px;width:${w * W / 100}px;height:${h * H / 100}px;z-index:${z}"><div style="position:absolute;left:0;top:0;width:80%;height:100%">${ground(W)}<img src="${esc(d.product.image)}" alt="" style="position:relative;width:100%;height:100%;object-fit:contain;object-position:center bottom;${sh}"></div><div style="position:absolute;right:-2%;bottom:0;width:40%;height:42%;display:flex;flex-direction:column;align-items:center;justify-content:flex-end"><span style="${FONT.i};font-weight:800;font-size:${fs}px;line-height:1;color:${on(d.brand.primary)};background:${d.brand.primary};padding:${fs * 0.3}px ${fs * 0.6}px;border-radius:99px;margin-bottom:${fs * 0.3}px;white-space:nowrap">+ FREE</span><img src="${esc(d.product.gift)}" alt="" style="width:100%;flex:1;min-height:0;object-fit:contain;${sh}"></div></div>`;
+    const fs = Math.max(12, w * W / 100 * 0.052), sh = `filter:drop-shadow(0 ${W * 0.015}px ${W * 0.02}px rgba(0,0,0,.3))`;
+    return `<div style="position:absolute;left:${x * W / 100}px;top:${y * H / 100}px;width:${w * W / 100}px;height:${h * H / 100}px;z-index:${z}"><div style="position:absolute;left:0;top:0;width:66%;height:100%">${ground(W)}<img src="${esc(d.product.image)}" alt="" style="position:relative;width:100%;height:100%;object-fit:contain;object-position:center bottom;${sh}"></div><div style="position:absolute;right:0;bottom:0;width:32%;height:46%;display:flex;flex-direction:column;align-items:center;justify-content:flex-end"><span style="${FONT.i};font-weight:800;font-size:${fs}px;line-height:1;color:${on(d.brand.primary)};background:${d.brand.primary};padding:${fs * 0.3}px ${fs * 0.6}px;border-radius:99px;margin-bottom:${fs * 0.3}px;white-space:nowrap">+ FREE GIFT</span><img src="${esc(d.product.gift)}" alt="" style="width:100%;flex:1;min-height:0;object-fit:contain;${sh}"></div></div>`;
   }
   return `<div style="position:absolute;left:${x * W / 100}px;top:${y * H / 100}px;width:${w * W / 100}px;height:${h * H / 100}px;z-index:${z}">${d.product.cut ? ground(W) : ""}<img src="${esc(d.product.image)}" alt="" style="position:relative;width:100%;height:100%;object-fit:contain;object-position:center bottom;filter:drop-shadow(0 ${W * 0.02}px ${W * 0.025}px rgba(0,0,0,.3))"></div>`;
 }
@@ -221,7 +228,10 @@ export function renderSpec(sp: Spec, d: AdData, W: number, H: number): string {
   const words = (k: string) => slot(d.t[k] ?? sp.w[k] ?? "", d);
   const out: string[] = [];
   const hasPro = sp.L.some((l) => l.t === "pro" && l.b[2] * (l.b[3] || l.b[2]) > 600); // a real product spot, not small thumbnails
-  sp.L.forEach((L, idx) => {
+  sp.L.forEach((L0, idx) => {
+    const A = d.adj?.L?.[idx];
+    if (A?.hide && L0.t !== "pro") return;
+    const L = (A ? { ...L0, b: [L0.b[0] + (A.dx || 0), L0.b[1] + (A.dy || 0), L0.b[2], L0.b[3]], ...("s" in L0 && A.s ? { s: (L0 as { s: number }).s * Math.max(0.6, Math.min(1.5, A.s)) } : {}), ...(A.c && /^#[0-9a-f]{6}$/i.test(A.c) && "c" in L0 ? { c: A.c } : {}) } : L0) as Layer;
     if (plate && (L.t === "svg" || L.t === "line" || L.t === "ico" || L.t === "stars" || (L.t === "box" && !textBg(L)))) return; // already in the picture
     const [x, y, w, h = 0] = L.b;
     const pos = `--l:${L.t};position:absolute;left:${px(x, W)}px;top:${px(y, H)}px;width:${px(w, W)}px;${h ? `height:${px(h, H)}px;` : ""}${L.r ? `transform:rotate(${L.r}deg);` : ""}${L.o != null ? `opacity:${L.o};` : ""}z-index:${L.z ?? idx + 1};`;
@@ -244,10 +254,42 @@ export function renderSpec(sp: Spec, d: AdData, W: number, H: number): string {
         return;
       }
       case "pro": {
-        const big = w * (h || w) > 600 && sp.L.find((l) => l.t === "pro" && l.b[2] * (l.b[3] || l.b[2]) > 600) === L;
+        const big = w * (h || w) > 600 && sp.L.find((l) => l.t === "pro" && l.b[2] * (l.b[3] || l.b[2]) > 600) === L0;
+        // The product's own space: no words or badge may sit on it. Where one would, the product steps aside
+        // inside its spot (to the side that keeps the most room), so the badge sits beside it, not on it.
+        if (big && h) {
+          let [fx, fy, fw, fh] = [x, y, w, h];
+          // Fitted to the product's own shape: a square frame in a spot drawn for a tall bottle gets a wider spot
+          // (centred, same base), a wide product gets a taller one, so it is never drawn small in a big empty box
+          const ar = d.product.cut ? d.product.ar : 0;
+          if (ar && ar > 0) {
+            const ba = (fw * W) / (fh * H);
+            if (ar > ba * 1.15) { const nh = Math.min(fh * 1.45, (fw * W) / ar / H); fy = fy + fh - nh; fh = nh; }
+            else if (ar < ba / 1.15) { const nw = Math.min(fw * 1.45, Math.min(100 - 4, (fh * H * ar) / W)); fx = Math.max(2, Math.min(98 - nw, fx + fw / 2 - nw / 2)); fw = nw; }
+          }
+          const P = d.adj?.pro; // the smart layout's own size and place for the product
+          if (P) { const k = Math.max(0.6, Math.min(1.6, P.s || 1)); const cx = fx + fw / 2 + (P.dx || 0), by = fy + fh + (P.dy || 0); fw *= k; fh *= k; fx = Math.max(0, Math.min(100 - fw, cx - fw / 2)); fy = Math.max(0, by - fh); }
+          const hOf = (l: Layer) => (l.b[3] || (l.t === "txt" ? ((l as { s?: number }).s || 4) * 1.3 * (W / H) * 2 : 0));
+          for (const o of sp.L) {
+            if (o === L0 || !(o.t === "txt" || o.t === "box" || o.t === "list") || (o.t === "box" && !textBg(o))) continue;
+            if (o.t === "txt" && !words((o as { k: string }).k).trim()) continue;
+            const ox = o.b[0], oy = o.b[1], ow = o.b[2], oh = hOf(o);
+            const ix = Math.max(0, Math.min(fx + fw, ox + ow) - Math.max(fx, ox)), iy = Math.max(0, Math.min(fy + fh, oy + oh) - Math.max(fy, oy));
+            if (ix * iy < fw * fh * 0.02) continue;
+            const opts: [number, number, number, number][] = [
+              [ox + ow, fy, fx + fw - (ox + ow), fh], [fx, fy, ox - fx, fh], [fx, oy + oh, fw, fy + fh - (oy + oh)], [fx, fy, fw, oy - fy]];
+            const best = opts.filter((b) => b[2] > 0 && b[3] > 0).sort((a, b) => b[2] * b[3] - a[2] * a[3])[0];
+            if (best && best[2] * best[3] >= fw * fh * 0.42) [fx, fy, fw, fh] = best;
+          }
+          if (fx !== x || fy !== y || fw !== w || fh !== h) {
+            const p2 = `--l:pro;position:absolute;left:${px(fx, W)}px;top:${px(fy, H)}px;width:${px(fw, W)}px;height:${px(fh, H)}px;z-index:${L.z ?? idx + 1};`;
+            if (d.product.gift && d.product.cut) out.push(`<div style="${p2}">${giftPair(d, L, W, px(fw, W))}</div>`);
+            else out.push(`<div style="${p2}">${productImg(d, L, W)}</div>`);
+            return;
+          }
+        }
         if (big && d.product.gift && d.product.cut) { // the product plus its free gift, both cut out
-          const fs = Math.max(14, px(w, W) * 0.07);
-          out.push(`<div style="${pos}"><div style="position:absolute;left:0;top:0;width:80%;height:100%">${productImg(d, L, W)}</div><div style="position:absolute;right:-2%;bottom:0;width:40%;height:42%;display:flex;flex-direction:column;align-items:center;justify-content:flex-end"><span style="${FONT.i};font-weight:800;font-size:${fs}px;line-height:1;color:${on(d.brand.primary)};background:${d.brand.primary};padding:${fs * 0.3}px ${fs * 0.6}px;border-radius:99px;margin-bottom:${fs * 0.3}px;white-space:nowrap">+ FREE</span><img src="${esc(d.product.gift)}" alt="" style="width:100%;flex:1;min-height:0;object-fit:contain;filter:drop-shadow(0 ${W * 0.01}px ${W * 0.015}px rgba(0,0,0,.3))"></div></div>`);
+          out.push(`<div style="${pos}">${giftPair(d, L, W, px(w, W))}</div>`);
           return;
         }
         out.push(`<div style="${pos}">${productImg(d, L, W)}</div>`); return;
@@ -354,5 +396,6 @@ export function specTemplate(sp: Spec, meta: { name: string; stage: string; why:
     id: "lib-" + sp.id, name: meta.name, stage, group: "native", inspired: [], why: meta.why, usesPhoto,
     fields, sample: { en: sp.w, hl: sp.w },
     render: (d, w, h) => renderSpec(sp, d, w, h),
+    spec: sp,
   };
 }

@@ -1,0 +1,18 @@
+// Listing looks: soft, out-of-focus rooms and clean studios drawn once in code (public/statics/listing), free for every
+// photo. Their real product photo is cut out and stood on the surface, big and sharp, like the main image on a
+// marketplace or a D2C product page (Tyohar, Astrotalk). No AI, so nothing is redrawn and nothing is paid.
+export type ListingSize = "1x1" | "4x5" | "9x16";
+export type ListingMeta = { hz: number; foot: number; reflect: boolean; dark: boolean; maxW?: number };
+export type Listing = { id: string; name: string; tint: string; fits: string[]; meta: Record<ListingSize, ListingMeta> };
+export const LISTINGS: Listing[] = [
+  { id: "jharokha", name: "Rajasthani jharokha", tint: "#d9a57a", fits: ["devotional", "decor", "jewellery", "food", "fragrance"], meta: {"1x1": {"hz": 0.5796, "foot": 0.7898, "reflect": true, "dark": false}, "4x5": {"hz": 0.6, "foot": 0.78, "reflect": true, "dark": false}, "9x16": {"hz": 0.6396, "foot": 0.8018, "reflect": true, "dark": false}} },
+  { id: "puja", name: "Festive puja corner", tint: "#cf9c6e", fits: ["devotional", "decor", "food", "candles", "jewellery"], meta: {"1x1": {"hz": 0.5796, "foot": 0.7898, "reflect": true, "dark": false}, "4x5": {"hz": 0.6, "foot": 0.78, "reflect": true, "dark": false}, "9x16": {"hz": 0.6396, "foot": 0.8018, "reflect": true, "dark": false}} },
+  { id: "cream", name: "Cream studio, marble", tint: "#efe6da", fits: [], meta: {"1x1": {"hz": 0.5796, "foot": 0.7898, "reflect": true, "dark": false}, "4x5": {"hz": 0.6, "foot": 0.78, "reflect": true, "dark": false}, "9x16": {"hz": 0.6396, "foot": 0.8018, "reflect": true, "dark": false}} },
+  { id: "blush", name: "Blush plinth", tint: "#f0cfca", fits: ["skincare", "makeup", "fragrance", "jewellery", "haircare"], meta: {"1x1": {"hz": 0.6593, "foot": 0.7104, "reflect": false, "dark": false, "maxW": 0.47840000000000005}, "4x5": {"hz": 0.68, "foot": 0.728, "reflect": false, "dark": false, "maxW": 0.47840000000000005}, "9x16": {"hz": 0.7198, "foot": 0.7618, "reflect": false, "dark": false, "maxW": 0.47840000000000005}} },
+  { id: "sage", name: "Sage & leaf shadow", tint: "#c9d2bd", fits: ["skincare", "haircare", "supplements", "beverage", "candles"], meta: {"1x1": {"hz": 0.5796, "foot": 0.7898, "reflect": false, "dark": false}, "4x5": {"hz": 0.6, "foot": 0.78, "reflect": false, "dark": false}, "9x16": {"hz": 0.6396, "foot": 0.8018, "reflect": false, "dark": false}} },
+  { id: "velvet", name: "Maroon velvet & lights", tint: "#5a1420", fits: ["jewellery", "devotional", "fragrance", "watches", "food"], meta: {"1x1": {"hz": 0.5796, "foot": 0.7898, "reflect": true, "dark": true}, "4x5": {"hz": 0.6, "foot": 0.78, "reflect": true, "dark": true}, "9x16": {"hz": 0.6396, "foot": 0.8018, "reflect": true, "dark": true}} },
+  { id: "wood", name: "Wood table, living room", tint: "#b99b7a", fits: ["decor", "electronics", "food", "candles"], meta: {"1x1": {"hz": 0.5796, "foot": 0.7898, "reflect": false, "dark": false}, "4x5": {"hz": 0.6, "foot": 0.78, "reflect": false, "dark": false}, "9x16": {"hz": 0.6396, "foot": 0.8018, "reflect": false, "dark": false}} },
+  { id: "lilac", name: "Lilac plinth", tint: "#ddd5f0", fits: ["electronics", "skincare", "makeup", "kids"], meta: {"1x1": {"hz": 0.6593, "foot": 0.7104, "reflect": false, "dark": false, "maxW": 0.47840000000000005}, "4x5": {"hz": 0.68, "foot": 0.728, "reflect": false, "dark": false, "maxW": 0.47840000000000005}, "9x16": {"hz": 0.7198, "foot": 0.7618, "reflect": false, "dark": false, "maxW": 0.47840000000000005}} },
+];
+export const listingById = (id: string) => LISTINGS.find((x) => x.id === id);
+export const listingSize = (z: string): ListingSize => (z === "9:16" ? "9x16" : z === "4:5" ? "4x5" : "1x1");

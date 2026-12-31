@@ -69,6 +69,64 @@ function pieces(m: Uint8ClampedArray, W: number, H: number): Box[] {
   return out.sort((a, b) => b.area - a.area);
 }
 
+// Two things joined by a thin bridge (a frame and its free-gift card touching through a "+" badge): split at the
+// narrowest column in the middle when it is far thinner than the pieces either side
+function splitNeck(m: Uint8ClampedArray, W: number, b: Box): [Box, Box] | null {
+  if (b.w < b.h * 1.25) return null;
+  const col = new Float32Array(b.w);
+  for (let x = 0; x < b.w; x++) { let n = 0; for (let y = 0; y < b.h; y += 2) if (m[(b.y + y) * W + b.x + x] > 128) n++; col[x] = (n * 2) / b.h; }
+  let best = -1, bv = 1;
+  for (let x = Math.round(b.w * 0.25); x < b.w * 0.75; x++) if (col[x] < bv) { bv = col[x]; best = x; }
+  const side = (a: number, z: number) => { let t = 0; for (let x = a; x < z; x++) t += col[x]; return t / Math.max(1, z - a); };
+  if (best < 0 || bv > 0.22 || bv > 0.35 * Math.min(side(0, best), side(best, b.w))) return null;
+  const count = (x0: number, x1: number) => { let n = 0; for (let y = 0; y < b.h; y += 2) for (let x = x0; x < x1; x += 2) if (m[(b.y + y) * W + b.x + x] > 128) n += 4; return n; };
+  const L: Box = { x: b.x, y: b.y, w: best, h: b.h, area: count(0, best) }, R: Box = { x: b.x + best, y: b.y, w: b.w - best, h: b.h, area: count(best, b.w) };
+  return L.area >= R.area ? [L, R] : [R, L];
+}
+
+// Holes inside the product that the model left out but that are NOT the background showing through
+// (a frame's dark pyrite inside, a painting, a screen): filled back in, so the product stays whole.
+// A real see-through hole (an idol's eye opening) shows the same colour as the background around, so it stays open.
+function fillHoles(img: HTMLCanvasElement, m: Uint8ClampedArray, b: Box) {
+  const W = img.width, H = img.height, x0 = Math.max(0, b.x - 2), y0 = Math.max(0, b.y - 2), x1 = Math.min(W - 1, b.x + b.w + 2), y1 = Math.min(H - 1, b.y + b.h + 2);
+  const bw = x1 - x0 + 1, bh = y1 - y0 + 1, px = img.getContext("2d", { willReadFrequently: true })!.getImageData(x0, y0, bw, bh).data;
+  const off = (i: number) => m[(y0 + ((i / bw) | 0)) * W + x0 + (i % bw)] <= 128;
+  const seen = new Uint8Array(bw * bh), q = new Int32Array(bw * bh);
+  let qt = 0, qh = 0, or = 0, og = 0, ob = 0, on = 0;
+  for (let x = 0; x < bw; x++) for (const y of [0, bh - 1]) { const i = y * bw + x; if (off(i) && !seen[i]) { seen[i] = 1; q[qt++] = i; } }
+  for (let y = 0; y < bh; y++) for (const x of [0, bw - 1]) { const i = y * bw + x; if (off(i) && !seen[i]) { seen[i] = 1; q[qt++] = i; } }
+  while (qh < qt) { // the outside: background reached from the box's edges; its colour is read right next to the product
+    const i = q[qh++], x = i % bw, y = (i / bw) | 0;
+    let edge = false;
+    for (const k of [x > 0 ? i - 1 : -1, x < bw - 1 ? i + 1 : -1, y > 0 ? i - bw : -1, y < bh - 1 ? i + bw : -1]) { if (k < 0) continue; if (!off(k)) { edge = true; continue; } if (!seen[k]) { seen[k] = 1; q[qt++] = k; } }
+    if (edge) { or += px[i * 4]; og += px[i * 4 + 1]; ob += px[i * 4 + 2]; on++; }
+  }
+  if (!on) return;
+  or /= on; og /= on; ob /= on;
+  for (let s0 = 0; s0 < seen.length; s0++) { // every hole left: background-coloured stays open, anything else is product
+    if (seen[s0] || !off(s0)) continue;
+    qh = 0; qt = 0; q[qt++] = s0; seen[s0] = 2; let r = 0, g = 0, bl = 0;
+    while (qh < qt) { const i = q[qh++], x = i % bw, y = (i / bw) | 0; r += px[i * 4]; g += px[i * 4 + 1]; bl += px[i * 4 + 2]; for (const k of [x > 0 ? i - 1 : -1, x < bw - 1 ? i + 1 : -1, y > 0 ? i - bw : -1, y < bh - 1 ? i + bw : -1]) if (k >= 0 && !seen[k] && off(k)) { seen[k] = 2; q[qt++] = k; } }
+    const n = qt; if (n < 30) { for (let t = 0; t < n; t++) { const i = q[t]; m[(y0 + ((i / bw) | 0)) * W + x0 + (i % bw)] = 255; } continue; } // pinholes: product
+    // background showing through: the same hue as around the product, at most a little shaded
+    const hs = r + g + bl + 1, os = or + og + ob + 1;
+    const hue = Math.hypot(r / hs - or / os, g / hs - og / os, bl / hs - ob / os), lum = (hs / n) / os;
+    const through = hue < 0.07 && lum > 0.5 && lum < 1.6;
+    if (!through) for (let t = 0; t < n; t++) { const i = q[t]; m[(y0 + ((i / bw) | 0)) * W + x0 + (i % bw)] = 255; }
+    else for (let t = 0; t < n; t++) seen[q[t]] = 1; // a real gap: it stays open like the outside
+  }
+  // The body is solid: the model is sometimes only half-sure deep inside a big flat area (the dust behind a frame's
+  // glass, a dark idol), which would let the new background show through. Everything more than 2 pixels in from the
+  // outside or an open gap becomes fully opaque; the soft outline itself is kept.
+  let open = Uint8Array.from(seen, (v) => (v === 1 ? 1 : 0));
+  for (let r = 0; r < 2; r++) {
+    const nx = open.slice();
+    for (let i = 0; i < open.length; i++) if (!open[i]) { const x = i % bw, y = (i / bw) | 0; if ((x > 0 && open[i - 1]) || (x < bw - 1 && open[i + 1]) || (y > 0 && open[i - bw]) || (y < bh - 1 && open[i + bw])) nx[i] = 1; }
+    open = nx;
+  }
+  for (let i = 0; i < open.length; i++) if (!open[i]) m[(y0 + ((i / bw) | 0)) * W + x0 + (i % bw)] = 255;
+}
+
 // The photo inside box b with the mask as its alpha, trimmed to the object (no empty margins)
 function cutTo(img: HTMLCanvasElement, m: Uint8ClampedArray, b: Box): string {
   const W = img.width, src = img.getContext("2d", { willReadFrequently: true })!.getImageData(b.x, b.y, b.w, b.h);
@@ -120,7 +178,10 @@ async function run(src: string): Promise<Cut | null> {
   const m = await maskOf(img), W = img.width, H = img.height;
   const ps = pieces(m, W, H).filter((p) => p.area > W * H * 0.01);
   if (!ps.length) return null;
+  const split = splitNeck(m, W, ps[0]);
+  if (split) ps.splice(0, 1, ...split);
   const main = ps[0];
+  fillHoles(img, m, main);
   const product = cutTo(img, m, main);
   // A second solid piece at least a fifth as big: a free gift, an add-on, or a card about it
   const second = ps.find((p, i) => i > 0 && p.area > main.area * 0.2);

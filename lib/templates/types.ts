@@ -29,6 +29,7 @@ export type Product = {
   cut?: boolean;      // the image is a cut-out (transparent background): draw it with no box behind it
   gift?: string;      // a free gift's cut-out, drawn beside the product where the layout has a product spot
   scale?: number;     // drawn bigger/smaller than the format designed it (asked for in chat)
+  ar?: number;        // the product's own shape (width / height of the cut-out), so its spot can be fitted to it
   price?: number | null;
   was?: number | null; // MRP / compare-at price, only if higher than price
 };
@@ -39,7 +40,12 @@ export type AdData = {
   photo?: string;     // optional lifestyle photo (uploaded or from the AI photoshoot)
   t: Record<string, string>; // the template's own words, keyed by Field.key
   lang: Lang;
+  adj?: Adj;          // the smart layout's changes for this product (sizes, moves, colours), in % of the ad
 };
+
+// Smart layout: small, safe changes to one coded template so it suits this product. pro = the product spot
+// (s = scale around its base, dx/dy = move); L = per layer by index (move, text scale, colour, hide).
+export type Adj = { pro?: { s?: number; dx?: number; dy?: number }; L?: Record<number, { dx?: number; dy?: number; s?: number; c?: string; hide?: boolean }>; by?: string };
 
 // Groups used by the gallery's filter chips
 export type Group = "native" | "notes" | "proof" | "compare" | "offer" | "letter";
@@ -72,4 +78,5 @@ export type Template = {
   cat?: string;
   libStage?: string;
   thumb?: string;
+  spec?: { L: { t: string; b: (number | undefined)[]; k?: string; c?: string }[]; w: Record<string, string> }; // a coded library layout's layers (for the smart layout)
 };

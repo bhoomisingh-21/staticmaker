@@ -6,7 +6,7 @@ import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { getFontEmbedCSS, toPng } from "html-to-image";
 import AdFrame from "@/components/ad/AdFrame";
-import { DIMS, STAGES, fillSlots, fillWords, renderAd, templateById, templates, type AdData, type Brand, type Lang, type Product, type Size, type Stage, type Template } from "@/lib/templates";
+import { DIMS, STAGES, fillSlots, fillWords, renderAd as renderAdRaw, templateById, templates, type AdData, type Brand, type Lang, type Product, type Size, type Stage, type Template } from "@/lib/templates";
 import { addExtras, readAsk, shows, CORNERS, type Corner, type Extras } from "@/lib/templates/extras";
 import { designCopyPrompt, designPrompt, fillPrompt, photoPrompt, planPrompt, type DesignCopy, type Plan } from "@/lib/templates/prompts";
 import { dropImage, getImage, putImage } from "@/lib/client/imageStore";
@@ -22,6 +22,10 @@ import { SHOT_PRESETS, cleanShotPlan, isPhotoAsk, localShotPlan, shotImagePrompt
 import { matchRecipe, type Facts } from "@/lib/photo/recipes";
 import { track } from "@/lib/client/track";
 import { SCENE_GROUPS, backdropPrompt, mixAsk, sceneAsk, scenesFor, type Scene } from "@/lib/photo/scenes";
+import { LISTINGS, listingById, listingSize } from "@/lib/photo/listing";
+import { PROP_GEO, PROP_SCENES, paintBackdrop, propById } from "@/lib/photo/props";
+const isFree = (id: string) => id.startsWith("ls-") || id.startsWith("pp-");
+import type { Adj } from "@/lib/templates/types";
 import type { BrandKit, Product as KitProduct } from "@/lib/maker/brandParse";
 import type { PageProduct } from "@/lib/maker/productParse";
 import { quickIdeas, type Idea, type IdeaResearch } from "@/lib/maker/ideas";
@@ -33,17 +37,28 @@ const hashStr = (t: string) => { let h = 5381; for (let i = 0; i < t.length; i++
 // The free way only (no photo model): the real product cut-out standing on an empty scene, as one photo:
 // big (about half the frame), its ragged edge trimmed, a dark contact shadow and a soft ambient one where it
 // touches the surface, a faint reflection, and the scene's own light and colour on it.
-async function standOn(bg: string, cut: string, glossy = false): Promise<string> {
+type StandOpts = { glossy?: boolean; foot?: number; maxW?: number; maxH?: number; soft?: boolean };
+async function standOn(bg: string, cut: string, o: boolean | StandOpts = false): Promise<string> {
+  const op: StandOpts = typeof o === "boolean" ? { glossy: o } : o, glossy = !!op.glossy;
   const load = (u: string) => new Promise<HTMLImageElement>((ok, no) => { const i = new Image(); i.crossOrigin = "anonymous"; i.onload = () => ok(i); i.onerror = no; i.src = u; });
   const [b, p] = await Promise.all([load(bg), load(cut)]);
   const W = b.naturalWidth, H = b.naturalHeight, c = document.createElement("canvas"); c.width = W; c.height = H;
   const x = c.getContext("2d")!; x.drawImage(b, 0, 0, W, H);
+  const foot = H * (op.foot || 0.85);
+  if (op.soft) { // the listing look: everything behind the product melts into a soft blur, the surface it stands on stays crisp
+    const bc = document.createElement("canvas"); bc.width = W; bc.height = H; const bx = bc.getContext("2d")!;
+    bx.filter = `blur(${Math.round(W * 0.014)}px)`; bx.drawImage(b, 0, 0, W, H); bx.filter = "none";
+    bx.globalCompositeOperation = "destination-in"; const mg = bx.createLinearGradient(0, 0, 0, H);
+    const f1 = Math.max(0.05, foot / H - 0.26), f2 = Math.max(f1 + 0.02, foot / H - 0.06);
+    mg.addColorStop(0, "rgba(0,0,0,1)"); mg.addColorStop(f1, "rgba(0,0,0,1)"); mg.addColorStop(f2, "rgba(0,0,0,0)"); mg.addColorStop(1, "rgba(0,0,0,0)");
+    bx.fillStyle = mg; bx.fillRect(0, 0, W, H); x.drawImage(bc, 0, 0);
+  }
   // the scene's light: its average colour and brightness around where the product stands
   const sm = document.createElement("canvas"); sm.width = sm.height = 16; const sx = sm.getContext("2d", { willReadFrequently: true })!; sx.drawImage(b, 0, 0, 16, 16);
   const sp = sx.getImageData(0, 4, 16, 12).data; let r = 0, g = 0, bl = 0; for (let i = 0; i < sp.length; i += 4) { r += sp[i]; g += sp[i + 1]; bl += sp[i + 2]; } const n = sp.length / 4; r /= n; g /= n; bl /= n;
   const sceneLum = 0.299 * r + 0.587 * g + 0.114 * bl;
   // the cut-out with a clean edge: faint pixels dropped, then one pixel eaten off the outline
-  const k = Math.min((W * 0.72) / p.naturalWidth, (H * (H > W ? 0.54 : 0.62)) / p.naturalHeight), pw = Math.round(p.naturalWidth * k), ph = Math.round(p.naturalHeight * k);
+  const k = Math.min((W * (op.maxW || 0.72)) / p.naturalWidth, (H * (op.maxH || (H > W ? 0.54 : 0.62))) / p.naturalHeight), pw = Math.round(p.naturalWidth * k), ph = Math.round(p.naturalHeight * k);
   const pc = document.createElement("canvas"); pc.width = pw; pc.height = ph; const px = pc.getContext("2d", { willReadFrequently: true })!;
   px.imageSmoothingQuality = "high"; px.drawImage(p, 0, 0, pw, ph);
   const id = px.getImageData(0, 0, pw, ph), d = id.data, a = new Uint8ClampedArray(pw * ph);
@@ -60,7 +75,7 @@ async function standOn(bg: string, cut: string, glossy = false): Promise<string>
   // where the product really touches down: its lowest visible row, and how wide its base is there
   let bot = 0; for (let yy = ph - 1; yy >= 0 && !bot; yy--) for (let xx = 0; xx < pw; xx++) if (d[(yy * pw + xx) * 4 + 3] > 0) { bot = yy; break; }
   let bl0 = pw, br0 = 0; for (let yy = Math.max(0, bot - Math.round(ph * 0.12)); yy <= bot; yy++) for (let xx = 0; xx < pw; xx++) if (d[(yy * pw + xx) * 4 + 3] > 0) { if (xx < bl0) bl0 = xx; if (xx > br0) br0 = xx; }
-  const left = (W - pw) / 2, foot = H * 0.85, top = foot - bot - 1;
+  const left = (W - pw) / 2, top = foot - bot - 1;
   const cxs = left + (bl0 + br0) / 2, bw = Math.max(pw * 0.3, br0 - bl0);
   // shadows under the base: a soft wide one, then a dark tight one tucked under the product so there is no gap
   const blob = (rw: number, rh: number, cy: number, alpha: number, blur: number) => { x.save(); x.filter = `blur(${blur}px)`; x.fillStyle = `rgba(0,0,0,${alpha})`; x.beginPath(); x.ellipse(cxs, cy, rw, rh, 0, 0, Math.PI * 2); x.fill(); x.restore(); };
@@ -116,6 +131,7 @@ type Session = {
   studio?: string; // set when this chat came from the old Studio (its id there)
   mode?: Mode; // product photos, AI draws the whole ad, or a code template does
   extras?: Record<string, Extras>; // product photo / logo added on top of a format, per format
+  adj?: Record<string, Adj>; // the smart layout's changes, per format
   keepBg?: boolean; // they asked for the original photo, with its background
   noGift?: boolean; // they don't want the free gift on the ad
   pics?: string[]; // more product photos for Product photo mode (other angles, or other products in the same shot)
@@ -216,7 +232,8 @@ export default function ChatMaker() {
   const [sceneMix, setSceneMix] = useState(false); // two picked scenes made as ONE photo
   const [sceneWay, setSceneWay] = useState<"place" | "full">(() => { try { return localStorage.getItem("ms-scene-way2") === "place" ? "place" : "full"; } catch { return "full"; } });
   const [scenePick, setScenePick] = useState<string[]>([]);
-  const [sceneGroup, setSceneGroup] = useState("For you");
+  const [sceneGroup, setSceneGroup] = useState("Props · free");
+  const [sceneSoft, setSceneSoft] = useState<boolean>(() => { try { return localStorage.getItem("ms-scene-soft2") === "1"; } catch { return false; } });
   const logoAsked = useRef(false);
   const named = useRef<Record<string, boolean>>({}); // chats we've already asked a name for
   const threadRef = useRef<HTMLDivElement>(null);
@@ -285,7 +302,7 @@ export default function ChatMaker() {
   }, []);
   const addFilesRef = useRef<(f: File[]) => void>(() => {});
   const [att, setAtt] = useState<string[]>([]); // photos waiting in the box: they go with the next message
-  const [busy, setBusy] = useState<"" | "link" | "copy" | "photo" | "export" | "design" | "view">("");
+  const [busy, setBusy] = useState<"" | "link" | "copy" | "photo" | "export" | "design" | "view" | "fit">("");
   const [panel, setPanel] = useState<"" | "words" | "photo">(""); // what's open under the live ad
   const [side, setSide] = useState(false);        // history drawer on phones
   const [ukey, setUkey] = useState("");            // this account's history key: every account has its own history
@@ -436,13 +453,15 @@ export default function ChatMaker() {
   }, [s.brand.logo]); // eslint-disable-line react-hooks/exhaustive-deps
   const base = useMemo(() => ({
     brand: { ...s.brand, logo: s.showLogo && s.brand.logo ? logos[s.brand.logo] || proxied(s.brand.logo) : undefined },
-    product: cutSrc ? { ...withPrice(s.product, s.price), image: cutSrc, cut: true, ...(giftSrc ? { gift: giftSrc } : {}) } : { ...withPrice(s.product, s.price), image: proxied(s.product.image) },
+    product: cutSrc ? { ...withPrice(s.product, s.price), image: cutSrc, cut: true, ...(cutAr[s.product.image] ? { ar: cutAr[s.product.image] } : {}), ...(giftSrc ? { gift: giftSrc } : {}) } : { ...withPrice(s.product, s.price), image: proxied(s.product.image) },
     photo: s.photo ? proxied(s.photo) : undefined,
-  }), [s.brand, s.showLogo, s.product, s.photo, cutSrc, giftSrc, logos, s.price]); // eslint-disable-line react-hooks/exhaustive-deps
+  }), [s.brand, s.showLogo, s.product, s.photo, cutSrc, giftSrc, logos, s.price, cutAr]); // eslint-disable-line react-hooks/exhaustive-deps
+  // every render of a format carries its smart layout changes, if it has them
+  const renderAd = (x: Template, d: AdData, z: Size) => renderAdRaw(x, d.adj ? d : { ...d, adj: s.adj?.[x.id] }, z);
   const zoom = s.extras?.[tpl.id]?.scale;
   const data: AdData = { ...base, product: zoom ? { ...base.product, scale: zoom } : base.product, t, lang: s.lang };
   const ex = s.extras?.[tpl.id];
-  const html = useMemo(() => { const raw = renderAd(tpl, data, s.size); return addExtras(raw, data, s.size, fitEx(raw, s.size, ex)); }, [tpl, base, t, s.lang, s.size, ex]); // eslint-disable-line react-hooks/exhaustive-deps // eslint-disable-line react-hooks/exhaustive-deps
+  const html = useMemo(() => { const raw = renderAd(tpl, data, s.size); return addExtras(raw, data, s.size, fitEx(raw, s.size, ex)); }, [tpl, base, t, s.lang, s.size, ex, s.adj]); // eslint-disable-line react-hooks/exhaustive-deps // eslint-disable-line react-hooks/exhaustive-deps
   const hasProduct = !!(s.product.image || s.product.name);
 
   // ── actions ──
@@ -555,6 +574,35 @@ export default function ChatMaker() {
     const ss = { ...s, tplId: id };
     say({ role: "bot", kind: "ad", tplId: id, t: wordsFor(x, ss), lang: s.lang, photo: s.photo || undefined, text: x.tip ? `Here it is. Quick note: ${x.tip}` : `Here it is. ${x.why}` });
   }
+  // Smart layout: a free vision model looks at this ad with their product in it and fits the layout to the product
+  // (the product's size and place, words that clash moved, resized, recoloured or hidden). ₹0: free Gemini or
+  // Cloudflare vision, never the paid image keys. The code then draws it sharp. Runs once per format and product.
+  const fitTried = useRef<Set<string>>(new Set());
+  async function smartFit(asked = false) {
+    const x = tpl; const sp = x.spec;
+    if (!sp || !s.product.image) { if (asked) say({ role: "bot", kind: "text", text: "Smart fit works on the coded layouts, with your product photo in." }); return; }
+    const key = x.id + "|" + s.product.image + "|" + s.size;
+    if (!asked && fitTried.current.has(key)) return;
+    fitTried.current.add(key);
+    setBusy("fit");
+    const th = asked ? say({ role: "bot", kind: "thinking", text: "Fitting this layout to your product…" }) : "";
+    try {
+      const big = await exportSize(s.size);
+      const im = await new Promise<HTMLImageElement>((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = big; });
+      const c = document.createElement("canvas"); const k = 640 / im.naturalWidth; c.width = 640; c.height = Math.round(im.naturalHeight * k); c.getContext("2d")!.drawImage(im, 0, 0, c.width, c.height);
+      const layers = sp.L.map((l, i) => ({ i, kind: l.t === "pro" ? "product" : l.t === "txt" ? "words" : l.t, box: l.b, text: l.k ? (t[l.k] ?? sp.w[l.k] ?? "") : undefined, color: l.c })).filter((l) => l.kind !== "svg" && l.kind !== "line");
+      const r = await fetch("/api/layout", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ image: c.toDataURL("image/jpeg", 0.85), layers, name: s.product.name || "the product" }) });
+      const j = await r.json().catch(() => ({}));
+      if (th) unsay(th);
+      if (!r.ok || !j.adj) { if (asked) say({ role: "bot", kind: "text", text: r.status === 501 ? "Smart fit needs the free Gemini key (GEMINI_API_KEY) or Cloudflare's free vision set in Vercel." : "Smart fit didn't answer this time. The layout is already fitted to your product's shape." }); setBusy(""); return; }
+      up({ adj: { ...(s.adj || {}), [x.id]: j.adj } });
+      track("smart_fit", { tpl: x.id, asked });
+      const notes: string[] = j.notes || [];
+      say({ role: "bot", kind: "text", text: notes.length ? `I fitted this layout to your product (free): ${notes.join(" ")}` : "I checked this layout against your product (free). It already fits, so I left it as it is.", chips: ["Undo smart fit"] });
+    } catch { if (th) unsay(th); }
+    setBusy("");
+  }
+  function undoFit() { const a = { ...(s.adj || {}) }; delete a[tpl.id]; up({ adj: a }); say({ role: "bot", kind: "text", text: "Back to the layout as designed, fitted only to your product's shape." }); }
   // Writes the words with AI. `o` lets callers pass fresh values that aren't in state yet (right after a fetch).
   async function writeCopy(idea = "", lang: Lang = s.lang, o: { tpl?: Template; product?: Product; brand?: Brand; about?: string; first?: boolean } = {}) {
     const tp = o.tpl || tpl, pr = withPrice(o.product || s.product), br = o.brand || s.brand, ab = o.about ?? s.about;
@@ -1151,17 +1199,73 @@ export default function ChatMaker() {
   async function runScenes(list: Scene[]) {
     setScenesOpen(false); setScenePick([]);
     if (!list.length) return;
-    track("scene_pick", { scenes: list.map((x) => x.id).join(","), count: list.length, way: sceneWay, mix: sceneMix && list.length === 2 });
+    const ai = list.filter((x) => !isFree(x.id)), free = list.filter((x) => isFree(x.id));
+    track("scene_pick", { scenes: list.map((x) => x.id).join(","), count: list.length, way: ai.length ? sceneWay : "listing", mix: sceneMix && ai.length === 2 });
     if (mode !== "photo") up({ mode: "photo" });
-    const asks = sceneMix && list.length === 2
-      ? [{ name: `${list[0].name} + ${list[1].name}`, ask: mixAsk(list[0], list[1], sceneCol[list[0].id], sceneCol[list[1].id]) }]
-      : list.map((sc) => ({ name: sc.name + (sceneCol[sc.id] ? ` (${sceneCol[sc.id]})` : ""), ask: sceneAsk(sc, sceneCol[sc.id]) }));
-    if (att.length) { send(asks[0].ask); return; } // photos waiting in the box: they go with the first scene
+    const asks = sceneMix && ai.length === 2
+      ? [{ name: `${ai[0].name} + ${ai[1].name}`, ask: mixAsk(ai[0], ai[1], sceneCol[ai[0].id], sceneCol[ai[1].id]) }]
+      : ai.map((sc) => ({ name: sc.name + (sceneCol[sc.id] ? ` (${sceneCol[sc.id]})` : ""), ask: sceneAsk(sc, sceneCol[sc.id]) }));
+    if (att.length && asks.length) { send(asks[0].ask); return; } // photos waiting in the box: they go with the first scene
     if (!s.product.image) { say({ role: "bot", kind: "text", text: "Upload your product photo first (📎), then pick a scene." }); return; }
+    for (const f of free) {
+      if (f.id.startsWith("pp-")) { const cn = sceneCol[f.id] || f.colors?.[0] || ""; say({ role: "user", text: `Scene: ${f.name}${cn ? ` (${cn.replace(/^colour /, "brand ")})` : ""}` }); await propShot(f.id.slice(3), cn); }
+      else { say({ role: "user", text: `Listing look: ${f.name}` }); await listingShot(f.id.slice(3)); }
+    }
     for (const a of asks) {
       say({ role: "user", text: `Scene: ${a.name}` });
       if (sceneWay === "place") await placeShot(a.ask, a.name); else await shoot(a.ask, { fresh: true });
     }
+  }
+  // A free prop scene: the backdrop painted here in their colour, the props drawn once in code (behind and in front),
+  // their real product cut out and stood between them with its shadow
+  async function propShot(id: string, colour: string) {
+    const sc = propById(id); if (!sc) return;
+    const aspect: Size = s.size === "9:16" ? "9:16" : s.size === "4:5" ? "4:5" : "1:1", z = listingSize(aspect), geo = PROP_GEO[z];
+    const hex = /#[0-9a-f]{6}/i.exec(colour)?.[0] || sc.colors.find((c) => c[0] === colour)?.[1] || sc.colors[0][1];
+    setBusy("photo");
+    const th = say({ role: "bot", kind: "thinking", text: `Setting your product in the ${sc.name} scene…` });
+    try {
+      const cut = (await cutProduct(proxied(s.product.image)))?.product || cuts[s.product.image] || (await cutout(proxied(s.product.image))) || "";
+      if (!cut) throw new Error("I couldn't cut your product out of this photo. Try a photo with a plain background.");
+      const load = (u: string) => new Promise<HTMLImageElement>((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = u; });
+      const [W, H] = DIMS[aspect];
+      const [back, front] = await Promise.all([load(`/statics/props/${id}-${z}-back.webp`), load(`/statics/props/${id}-${z}-front.webp`)]);
+      const bg = paintBackdrop(hex, W, H, z, sc.window); bg.getContext("2d")!.drawImage(back, 0, 0, W, H);
+      const stood = await standOn(bg.toDataURL("image/jpeg", 0.95), cut, { foot: geo.foot, maxW: 0.6, maxH: aspect === "1:1" ? 0.6 : 0.5 });
+      const fin = document.createElement("canvas"); fin.width = W; fin.height = H; const fx = fin.getContext("2d")!;
+      fx.drawImage(await load(stood), 0, 0); fx.drawImage(front, 0, 0, W, H);
+      let img = fin.toDataURL("image/jpeg", 0.93);
+      const sid = uid(), raw = img;
+      const at = s.showLogo ? s.logoAt : undefined;
+      if (at && s.brand.logo) { img = await stampLogo(raw, s.brand.logo, aspect, at, s.logoK || 1); putImage(sid + ":raw", raw); }
+      putImage(sid, img);
+      photos.current = [img, ...photos.current];
+      unsay(th);
+      track("generate_image", { engine: "props", way: "props", look: id, size: aspect });
+      say({ id: sid, role: "bot", kind: "shot", img, aspect, raw: img !== raw, brief: `Scene: ${sc.name}`, ask: `Scene: ${sc.name}`, engine: "props", text: `Your real product in the ${sc.name} scene. Made in your browser, so it cost nothing (₹0).` });
+    } catch (e) { unsay(th); say({ role: "bot", kind: "text", tone: "bad", text: (e as Error).message }); }
+    setBusy("");
+  }
+  // The free listing look: a ready backdrop from the site, their real product cut out and stood on it, made here
+  async function listingShot(id: string) {
+    const lk = listingById(id); if (!lk) return;
+    const aspect: Size = s.size === "9:16" ? "9:16" : s.size === "4:5" ? "4:5" : "1:1", z = listingSize(aspect), mt = lk.meta[z];
+    setBusy("photo");
+    const th = say({ role: "bot", kind: "thinking", text: `Placing your product in the ${lk.name} look…` });
+    try {
+      const cut = (await cutProduct(proxied(s.product.image)))?.product || cuts[s.product.image] || (await cutout(proxied(s.product.image))) || "";
+      if (!cut) throw new Error("I couldn't cut your product out of this photo. Try a photo with a plain background.");
+      let img = await standOn(`/statics/listing/${id}-${z}.webp`, cut, { glossy: mt.reflect, foot: mt.foot, maxW: mt.maxW || 0.7, maxH: mt.maxW ? (aspect === "1:1" ? 0.56 : 0.48) : aspect === "1:1" ? 0.6 : 0.52 });
+      const sid = uid(), raw = img;
+      const at = s.showLogo ? s.logoAt : undefined;
+      if (at && s.brand.logo) { img = await stampLogo(raw, s.brand.logo, aspect, at, s.logoK || 1); putImage(sid + ":raw", raw); }
+      putImage(sid, img);
+      photos.current = [img, ...photos.current];
+      unsay(th);
+      track("generate_image", { engine: "listing", way: "listing", look: id, size: aspect });
+      say({ id: sid, role: "bot", kind: "shot", img, aspect, raw: img !== raw, brief: `Listing look: ${lk.name}`, ask: `Listing look: ${lk.name}`, engine: "listing", text: `Your real product in the ${lk.name} look. Made in your browser, so it cost nothing (₹0).` });
+    } catch (e) { unsay(th); say({ role: "bot", kind: "text", tone: "bad", text: (e as Error).message }); }
+    setBusy("");
   }
   // The cheaper way: the AI draws only the EMPTY scene (low quality, about a quarter of a full shoot), and their real
   // product cut-out is placed on it here, with a contact shadow. The product is never redrawn, and the same scene is
@@ -1186,7 +1290,7 @@ export default function ChatMaker() {
       }
       const cut = (await cutProduct(proxied(s.product.image)))?.product || cuts[s.product.image] || (await cutout(proxied(s.product.image))) || "";
       if (!cut) throw new Error("I couldn't cut your product out of this photo. Try a cleaner photo, or switch the scene to Full AI shoot.");
-      let img = await standOn(bd!, cut, /satin|silk|marble|glass|mirror|water|ripple|wet|acrylic|gloss|lacquer|plinth/i.test(ask));
+      let img = await standOn(bd!, cut, { glossy: /satin|silk|marble|glass|mirror|water|ripple|wet|acrylic|gloss|lacquer|plinth/i.test(ask), soft: sceneSoft });
       const id = uid(), raw = img;
       const at = s.showLogo ? s.logoAt : undefined;
       if (at && s.brand.logo) { img = await stampLogo(raw, s.brand.logo, aspect, at, s.logoK || 1); putImage(id + ":raw", raw); }
@@ -1500,6 +1604,7 @@ export default function ChatMaker() {
     if (c === MAKE_IT) { const p = pendingMake.current || { tp: tpl }; pendingMake.current = null; say({ role: "user", text: MAKE_IT.slice(2) }); writeCopy("", p.lang || s.lang, { tpl: p.tp, first: true }); return; }
     if (c === NEW_PHOTO) { fileRef.current?.click(); return; }
     if (c === MORE_FITS) { morePicks(); return; }
+    if (c === "Undo smart fit") { say({ role: "user", text: c }); undoFit(); return; }
     if (c === NO_GIFT) { up({ noGift: !s.noGift }); say({ role: "bot", kind: "text", text: s.noGift ? "The free gift is back on the ad." : "Done, the free gift stays off the ad." }); return; }
     if (c === PRICE_SHOW || c === PRICE_OFF || c === PRICE_NONE) { say({ role: "user", text: c.replace(/^\S+\s/, "") }); setPrice(c === PRICE_NONE ? "none" : c === PRICE_SHOW ? "show" : "off"); return; }
     if (c === AS_LOGO) { useLogo(); return; }
@@ -1604,6 +1709,11 @@ export default function ChatMaker() {
   const md = (txt: string) => txt.split(/(\*\*[^*]+\*\*)/g).map((p, i) => (p.startsWith("**") ? <b key={i}>{p.slice(2, -2)}</b> : <span key={i}>{p}</span>));
   const lastProductId = [...s.msgs].reverse().find((m) => m.role === "bot" && m.kind === "product")?.id;
   const lastAdId = [...s.msgs].reverse().find((m) => m.role === "bot" && m.kind === "ad")?.id;
+  useEffect(() => { // a new ad in a coded layout: fit it to their product once, by itself, when the free model is there
+    if (!lastAdId || !info?.copy || !tpl.spec || s.adj?.[tpl.id] || busy) return;
+    const tm = setTimeout(() => { smartFit(false); }, 900);
+    return () => clearTimeout(tm);
+  }, [lastAdId, tpl.id, info?.copy, busy]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function productCard() {
     const p = s.product;
@@ -1711,6 +1821,7 @@ export default function ChatMaker() {
           <button onClick={() => copyImg(exportSize(s.size))}><Ico n="copy" />Copy</button>
           <button className={panel === "words" ? "on" : ""} onClick={() => setPanel(panel === "words" ? "" : "words")} aria-expanded={panel === "words"}><Ico n="type" />Edit words</button>
           <button onClick={() => { say({ role: "user", text: "Rewrite it for my product" }); writeCopy(); }} disabled={busy === "copy"}><Ico n="wand" />Rewrite</button>
+          {tpl.spec && <button onClick={() => { say({ role: "user", text: "Smart fit to my product" }); smartFit(true); }} disabled={busy === "fit"}><Ico n="wand" />{busy === "fit" ? "Fitting…" : "Smart fit"}</button>}
           <button onClick={() => { if (tpl.id.startsWith("lib-")) { say({ role: "user", text: "Show me another layout" }); morePicks(false); return; } say({ role: "user", text: "Show me another format" }); say({ role: "bot", kind: "picker", stage: tpl.stage, text: `Other ${tpl.stage.toUpperCase()} formats:` }); }}><Ico n="grid" />Another format</button>
           <button className={panel === "photo" ? "on" : ""} onClick={() => setPanel(panel === "photo" ? "" : "photo")} aria-expanded={panel === "photo"}><Ico n="img" />Photo</button>
           <button onClick={() => download(true)} disabled={busy === "export"}><Ico n="down" />All 3 sizes</button>
@@ -1915,7 +2026,9 @@ export default function ChatMaker() {
             onDrop={(e) => { e.preventDefault(); setDropOn(false); addFiles([...e.dataTransfer.files]); }}>
             {att.length > 0 && <div className="cm-att">{att.map((x, k) => <span key={k}><img src={x} alt="" /><button type="button" aria-label="Remove this photo" onClick={() => setAtt(att.filter((_, n) => n !== k))}>✕</button></span>)}</div>}
             {scenesOpen && (() => {
-              const all = scenesFor(sceneCat), groups = [...(sceneCat ? ["For you"] : []), "All", ...SCENE_GROUPS];
+              const lsc: Scene[] = LISTINGS.map((l) => ({ id: "ls-" + l.id, name: l.name, group: "Rooms · free", ask: "", fits: l.fits, thumb: "", tint: l.tint }));
+              const psc: Scene[] = PROP_SCENES.map((l) => ({ id: "pp-" + l.id, name: l.name, group: "Props · free", ask: "", fits: l.fits, thumb: "", tint: l.colors[0][1], colors: l.colors.map((c) => c[0]) }));
+              const all = [...psc, ...lsc, ...scenesFor(sceneCat)], groups = ["Props · free", "Rooms · free", ...(sceneCat ? ["For you"] : []), "All", ...SCENE_GROUPS];
               const g = groups.includes(sceneGroup) ? sceneGroup : groups[0];
               const list = g === "For you" ? all.filter((x) => x.fits.includes(sceneCat)).concat(all.filter((x) => !x.fits.length)) : g === "All" ? all : all.filter((x) => x.group === g);
               const max = att.length ? 1 : 4;
@@ -1926,16 +2039,19 @@ export default function ChatMaker() {
                   <div className="cm-scn-h"><b>Pick a scene</b><span>Each scene is one photo of your product{max > 1 ? " · pick up to 4, or 2 to mix" : ""}</span><button type="button" className="cm-ib" onClick={() => setScenesOpen(false)} aria-label="Close">✕</button></div>
                   <div className="cm-scn-tabs">{groups.map((x) => <button type="button" key={x} className={x === g ? "on" : ""} onClick={() => setSceneGroup(x)}>{x}</button>)}</div>
                   <div className="cm-scn-grid">{list.map((x) => <button type="button" key={x.id} className={"cm-scn-c" + (scenePick.includes(x.id) ? " on" : "")} onClick={() => toggle(x.id)} style={{ background: x.tint }}>
-                    <img src={`/api/scenes/${x.id}`} alt="" loading="lazy" onError={(e) => { (e.target as HTMLImageElement).style.visibility = "hidden"; }} />
-                    <span>{x.name}</span>{scenePick.includes(x.id) && <i>{scenePick.indexOf(x.id) + 1}</i>}
+                    <img src={x.id.startsWith("ls-") ? `/statics/listing/${x.id.slice(3)}-thumb.webp` : x.id.startsWith("pp-") ? `/statics/props/${x.id.slice(3)}-thumb.webp` : `/api/scenes/${x.id}`} alt="" loading="lazy" onError={(e) => { (e.target as HTMLImageElement).style.visibility = "hidden"; }} />
+                    <span>{x.name}</span>{isFree(x.id) && <em className="cm-scn-free">₹0</em>}{scenePick.includes(x.id) && <i>{scenePick.indexOf(x.id) + 1}</i>}
                   </button>)}</div>
-                  {picked.some((x) => x.colors?.length) && <div className="cm-scn-cols">{picked.filter((x) => x.colors?.length).map((x) => <div key={x.id}><b>{x.name}</b><span>{[...x.colors!, "brand colour"].map((c) => { const v = c === "brand colour" ? s.brand.primary : colorOf(c); const on = (sceneCol[x.id] || x.colors![0]) === (c === "brand colour" ? brandWord(s.brand.primary) : c); return <button type="button" key={c} className={on ? "on" : ""} title={c} aria-label={c} onClick={() => setSceneCol((m) => ({ ...m, [x.id]: c === "brand colour" ? brandWord(s.brand.primary) : c }))} style={{ background: v }} />; })}</span><small>{sceneCol[x.id] || x.colors![0]}</small></div>)}</div>}
+                  {picked.some((x) => x.colors?.length) && <div className="cm-scn-cols">{picked.filter((x) => x.colors?.length).map((x) => <div key={x.id}><b>{x.name}</b><span>{[...x.colors!, "brand colour"].map((c) => { const v = c === "brand colour" ? s.brand.primary : x.id.startsWith("pp-") ? propById(x.id.slice(3))?.colors.find((k) => k[0] === c)?.[1] || colorOf(c) : colorOf(c); const on = (sceneCol[x.id] || x.colors![0]) === (c === "brand colour" ? brandWord(s.brand.primary) : c); return <button type="button" key={c} className={on ? "on" : ""} title={c} aria-label={c} onClick={() => setSceneCol((m) => ({ ...m, [x.id]: c === "brand colour" ? brandWord(s.brand.primary) : c }))} style={{ background: v }} />; })}</span><small>{sceneCol[x.id] || x.colors![0]}</small></div>)}</div>}
                   <div className="cm-scn-opts">
-                    {picked.length === 2 && <label><input type="checkbox" checked={sceneMix} onChange={(e) => setSceneMix(e.target.checked)} /> Mix both scenes into one photo</label>}
+                    {picked.length === 2 && !picked.some((x) => isFree(x.id)) && <label><input type="checkbox" checked={sceneMix} onChange={(e) => setSceneMix(e.target.checked)} /> Mix both scenes into one photo</label>}
+                    {picked.length > 0 && picked.every((x) => isFree(x.id)) ? <p className="cm-scn-note">Free: your real product, cut out and placed big and sharp in the scene. Made in your browser, ₹0 a photo.</p> : <>
                     <div className="cm-scn-way" role="radiogroup" aria-label="How to shoot">
-                      <button type="button" role="radio" aria-checked={sceneWay === "full"} className={sceneWay === "full" ? "on" : ""} onClick={() => { setSceneWay("full"); try { localStorage.setItem("ms-scene-way2", "full"); } catch { /* ignore */ } }}><b>Real photo shoot</b><small>Your photo model lights and places your real product in the scene. Best look</small></button>
-                      <button type="button" role="radio" aria-checked={sceneWay === "place"} className={sceneWay === "place" ? "on" : ""} onClick={() => { setSceneWay("place"); try { localStorage.setItem("ms-scene-way2", "place"); } catch { /* ignore */ } }}><b>Quick paste</b><small>AI draws only the scene and your cut-out is pasted on. Cheaper, less real</small></button>
+                      <button type="button" role="radio" aria-checked={sceneWay === "full"} className={sceneWay === "full" ? "on" : ""} onClick={() => { setSceneWay("full"); try { localStorage.setItem("ms-scene-way2", "full"); } catch { /* ignore */ } }}><b>Real photo shoot</b><small>Your photo model re-shoots your product in the scene. Most real, about ₹4 a photo on GPT Image</small></button>
+                      <button type="button" role="radio" aria-checked={sceneWay === "place"} className={sceneWay === "place" ? "on" : ""} onClick={() => { setSceneWay("place"); try { localStorage.setItem("ms-scene-way2", "place"); } catch { /* ignore */ } }}><b>Quick paste</b><small>AI draws only the empty scene once (about ₹1) and your real cut-out stands in it. Reused for free after</small></button>
                     </div>
+                    {sceneWay === "place" && <label><input type="checkbox" checked={sceneSoft} onChange={(e) => { setSceneSoft(e.target.checked); try { localStorage.setItem("ms-scene-soft2", e.target.checked ? "1" : "0"); } catch { /* ignore */ } }} /> Soft blurred background (listing look)</label>}
+                    </>}
                   </div>
                   <div className="cm-scn-f"><small>{picked.length ? picked.map((x) => x.name).join(sceneMix && picked.length === 2 ? " + " : " · ") : "Tap a scene"}</small><button type="button" disabled={!picked.length || !!busy} onClick={() => runScenes(picked)}>{sceneMix && picked.length === 2 ? "Shoot the mix" : picked.length > 1 ? `Shoot ${picked.length} photos` : "Shoot this scene"}</button></div>
                 </div>

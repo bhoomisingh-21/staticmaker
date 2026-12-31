@@ -7,7 +7,7 @@ import { codedTemplates } from "./coded";
 export type Kind = "devotional" | "jewellery" | "beauty" | "food" | "fashion" | "tech" | "home" | "health" | "kids" | "pets" | "finance" | "fitness" | "general";
 
 const WORDS: [Kind, RegExp][] = [
-  ["devotional", /\b(idol|murti|moorti|god|goddess|puja|pooja|aarti|mandir|temple|kirtimukh|nazar|evil eye|ganesh|ganesha|ganpati|lakshmi|laxmi|shiv|shiva|shivling|hanuman|krishna|radha|ram|sita|durga|kali|saraswati|buddha|om|rudraksha|yantra|vastu|feng ?shui|spiritual|divine|blessing|sacred|holy|diya|deepak|agarbatti|incense|dhoop|tulsi|mala|japa|gangajal|kumkum|sindoor|chandan|camphor|kapur|tourmaline|pyrite|gomti|shankh|kalash|bhakti|devotional|religious|prasad|navgraha|zodiac|crystal|tortoise|bhakshak)\b/i],
+  ["devotional", /\b(surya|shree|shri|sri|dev|devi|prosperity|vastu|feng ?shui|yantra|pyrite|rudraksha|kuber|swastik|bhagwan|tulsi|diya|gomati|shankh|tortoise|om|mantra|gayatri|balaji|tirupati|vishnu|shreenath|jagannath|idol|murti|moorti|god|goddess|puja|pooja|aarti|mandir|temple|kirtimukh|nazar|evil eye|ganesh|ganesha|ganpati|lakshmi|laxmi|shiv|shiva|shivling|hanuman|krishna|radha|ram|sita|durga|kali|saraswati|buddha|om|rudraksha|yantra|vastu|feng ?shui|spiritual|divine|blessing|sacred|holy|diya|deepak|agarbatti|incense|dhoop|tulsi|mala|japa|gangajal|kumkum|sindoor|chandan|camphor|kapur|tourmaline|pyrite|gomti|shankh|kalash|bhakti|devotional|religious|prasad|navgraha|zodiac|crystal|tortoise|bhakshak)\b/i],
   ["jewellery", /\b(jewel|jewellery|jewelry|necklace|earring|ring|bangle|bracelet|pendant|chain|anklet|gold|silver|diamond|kundan|polki|mangalsutra)\b/i],
   ["beauty", /\b(serum|cream|moistur|face ?wash|cleanser|toner|sunscreen|spf|lipstick|lip|kajal|mascara|foundation|makeup|skin|skincare|hair ?oil|shampoo|conditioner|perfume|fragrance|deo|nail)\b/i],
   ["food", /\b(snack|chips|bar|protein|ghee|honey|tea|coffee|chai|masala|spice|pickle|achar|sweet|mithai|chocolate|cookie|biscuit|namkeen|dry ?fruit|nuts|makhana|juice|drink|milk|oil|atta|rice|dal|sauce|jam)\b/i],
@@ -37,7 +37,7 @@ const LIKES: Record<Kind, string[]> = {
   food: ["food", "playful", "combo", "offer", "festive", "warm", "bold"],
   fashion: ["fashion", "bold", "sale", "launch", "seasonal", "editorial", "youth"],
   tech: ["tech", "features", "bold", "clean", "price", "launch"],
-  home: ["home", "premium", "clean", "sale", "offer", "gift"],
+  home: ["home", "premium", "elegant", "clean", "gift", "warm", "editorial"],
   health: ["health", "science", "proof", "trust", "clean", "ingredients"],
   kids: ["kids", "playful", "warm", "trust", "offer"],
   pets: ["playful", "warm", "proof", "offer"],
@@ -66,7 +66,7 @@ export function score(t: Template, kind: Kind) {
   if (CAT[kind] && t.cat === CAT[kind]) s += 2;
   if (!t.usesPhoto) s += 1; // works with just a product photo, no lifestyle shot needed
   // Layouts built around one festival or one language suit a few weeks or one region: suggested less often
-  if (/pongal|onam|lohri|sankranti|dussehra|dhanteras|bhai dooj|gudi|holi|chhath|durga|karwa|raksha|rakhi|eid|christmas|valentine|new year|bihu|ugadi|baisakhi|janmashtami|ganesh chaturthi|navratri|diwali|tamil|telugu|bengali|marathi|kannada|malayalam|gujarati/i.test(t.name)) s -= 4;
+  if (/father's day|mother's day|women's day|shivratri|mahashivratri|janmashtami|pongal|onam|lohri|sankranti|dussehra|dhanteras|bhai dooj|gudi|holi|chhath|durga|karwa|raksha|rakhi|eid|christmas|valentine|new year|bihu|ugadi|baisakhi|janmashtami|ganesh chaturthi|navratri|diwali|tamil|telugu|bengali|marathi|kannada|malayalam|gujarati/i.test(`${t.name} ${JSON.stringify((t as { fields?: unknown }).fields || "")}`)) s -= 7;
   return s;
 }
 
@@ -74,7 +74,9 @@ export function score(t: Template, kind: Kind) {
 export function bestFits(name: string, about = "", n = 6, skip: string[] = []): { kind: Kind; ids: string[] } {
   const kind = readProduct(name, about);
   const h = hash(name.toLowerCase());
-  const ok = codedTemplates.filter((t) => suits(t, kind) && !skip.includes(t.id)).map((t) => ({ t, s: score(t, kind) + ((hash(t.id) ^ h) % 100) / 100 })).sort((a, b) => b.s - a.s);
+  const names = new Set<string>();
+  const ok = codedTemplates.filter((t) => suits(t, kind) && !skip.includes(t.id)).map((t) => ({ t, s: score(t, kind) + ((hash(t.id) ^ h) % 100) / 100 })).sort((a, b) => b.s - a.s)
+    .filter((x) => { const k = x.t.name.toLowerCase(); if (names.has(k)) return false; names.add(k); return true; }); // two coded versions of one layout show once
   const per = Math.max(1, Math.round(n / 3));
   const take = (stages: string[]) => ok.filter((x) => stages.includes(x.t.libStage || x.t.stage)).slice(0, per).map((x) => x.t.id);
   const ids = [...take(["tofu"]), ...take(["mofu"]), ...take(["bofu", "festive"])];
