@@ -220,7 +220,11 @@ function placed(d: AdData, b: B, W: number, H: number, z: number) {
 export const plateBase = { url: "/statics/plate/" };
 const inBox = (b: B, x: number, y: number) => x > b[0] && x < b[0] + b[2] && y > b[1] && y < b[1] + (b[3] || 0);
 export function renderSpec(sp: Spec, d: AdData, W: number, H: number): string {
-  const plate = PLATES.has(sp.id) && !(d as AdData & { noPlate?: boolean }).noPlate;
+  // A remix is the template's whole picture redrawn with this product and no words: like a plate, except on a
+  // photo template, where the template's own boxes (shades behind words, labels) are still drawn on top
+  const remix = d.remix || "";
+  const isPhotoBg = sp.bg.startsWith("photo");
+  const plate = !!remix || (PLATES.has(sp.id) && !(d as AdData & { noPlate?: boolean }).noPlate);
   const wordLayers = sp.L.filter((l) => l.t === "txt" || l.t === "list" || l.t === "chat");
   // in a plate, a box is drawn again only when it is a small label that holds words (the plate erased it)
   const textBg = (L: Layer) => (L.b[2] * (L.b[3] || 0) < 400) && wordLayers.some((t) => inBox(L.b, t.b[0] + t.b[2] / 2, t.b[1] + 1.5));
@@ -232,7 +236,8 @@ export function renderSpec(sp: Spec, d: AdData, W: number, H: number): string {
     const A = d.adj?.L?.[idx];
     if (A?.hide && L0.t !== "pro") return;
     const L = (A ? { ...L0, b: [L0.b[0] + (A.dx || 0), L0.b[1] + (A.dy || 0), L0.b[2], L0.b[3]], ...("s" in L0 && A.s ? { s: (L0 as { s: number }).s * Math.max(0.6, Math.min(1.5, A.s)) } : {}), ...(A.c && /^#[0-9a-f]{6}$/i.test(A.c) && "c" in L0 ? { c: A.c } : {}) } : L0) as Layer;
-    if (plate && (L.t === "svg" || L.t === "line" || L.t === "ico" || L.t === "stars" || (L.t === "box" && !textBg(L)))) return; // already in the picture
+    if (remix && (L.t === "pro" || L.t === "pho")) return; // the product and photos are in the remixed picture
+    if (plate && !(remix && isPhotoBg) && (L.t === "svg" || L.t === "line" || L.t === "ico" || L.t === "stars" || (L.t === "box" && !textBg(L)))) return; // already in the picture
     const [x, y, w, h = 0] = L.b;
     const pos = `--l:${L.t};position:absolute;left:${px(x, W)}px;top:${px(y, H)}px;width:${px(w, W)}px;${h ? `height:${px(h, H)}px;` : ""}${L.r ? `transform:rotate(${L.r}deg);` : ""}${L.o != null ? `opacity:${L.o};` : ""}z-index:${L.z ?? idx + 1};`;
     switch (L.t) {
@@ -367,8 +372,10 @@ export function renderSpec(sp: Spec, d: AdData, W: number, H: number): string {
       }
     }
   });
-  const isPhoto = sp.bg.startsWith("photo");
-  const bg = plate
+  const isPhoto = isPhotoBg;
+  const bg = remix
+    ? `<img src="${esc(remix)}" alt="" style="position:absolute;inset:0;z-index:0;width:100%;height:100%;object-fit:cover">${isPhoto && sp.dim ? `<div style="position:absolute;inset:0;z-index:0;background:rgba(0,0,0,${sp.dim})"></div>` : ""}`
+    : plate
     ? `<img src="${esc(plateBase.url + sp.id + ".webp")}" alt="" style="position:absolute;inset:0;z-index:0;width:100%;height:100%;object-fit:cover">${isPhoto && !hasPro && d.product.image ? placed(d, sp.ps || [18, 30, 64, 62], W, H, 0) : ""}`
     : !isPhoto ? "" : noLife(d) && hasPro // the product already has its own spot: a soft backdrop, not the product again
     ? `<div style="position:absolute;inset:0;z-index:0;background:${backdrop(d, !!sp.dim)}"></div>`

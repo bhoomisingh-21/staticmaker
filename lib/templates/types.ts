@@ -38,6 +38,8 @@ export type AdData = {
   brand: Brand;
   product: Product;
   photo?: string;     // optional lifestyle photo (uploaded or from the AI photoshoot)
+  remix?: string;     // a remixed picture of the whole ad with this product and no words (Remix this template): it is the
+                      // background, and only the words, labels and logo are drawn on top
   t: Record<string, string>; // the template's own words, keyed by Field.key
   lang: Lang;
   adj?: Adj;          // the smart layout's changes for this product (sizes, moves, colours), in % of the ad
