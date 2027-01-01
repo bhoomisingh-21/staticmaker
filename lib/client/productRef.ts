@@ -7,7 +7,7 @@ const load = (src: string) => new Promise<HTMLImageElement>((res, rej) => { cons
 const memo = new Map<string, Promise<string>>();
 
 export function productRef(photos: string[], product: string, size = 640): Promise<string> {
-  const list = [...new Set(photos.filter(Boolean))].slice(0, 6);
+  const list = [...new Set(photos.filter(Boolean))].slice(0, 9);
   const key = list.map((x) => x.slice(-80) + x.length).join("|") + size;
   if (!memo.has(key)) memo.set(key, pick(list, product, size).catch(() => shrink(proxied(list[0]), size, 0.92)));
   return memo.get(key)!;

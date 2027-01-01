@@ -33,6 +33,30 @@ export async function sameProduct(ref: string, image: string, grid: ObjGrid | nu
   } catch { return null; }
 }
 
+// Keep the template exactly as it is and take FLUX's picture ONLY inside the product's spot(s), with a soft edge.
+// boxes are [x, y, w, h] in % of the ad; pad widens each spot a little for a product that leans out of its frame.
+export async function keepLayout(base: string, image: string, boxes: [number, number, number, number][], pad = 0): Promise<string> {
+  const [a, b] = await Promise.all([load(base), load(image)]);
+  const W = a.naturalWidth, H = a.naturalHeight;
+  const c = document.createElement("canvas"); c.width = W; c.height = H;
+  const g = c.getContext("2d")!; g.drawImage(a, 0, 0, W, H);
+  const m = document.createElement("canvas"); m.width = W; m.height = H;
+  const mg = m.getContext("2d")!;
+  const f = Math.round(Math.min(W, H) * 0.012); // soft edge
+  if (pad) mg.filter = `blur(${f}px)`; // a product that may lean out: soft edge. A photo frame: its own crisp rounded edge
+  mg.fillStyle = "#000";
+  for (const [x, y, w, h] of boxes) {
+    const px = (w * pad) / 100 * W / 100, py = (h * pad) / 100 * H / 100;
+    const rx = Math.max(0, (x / 100) * W - px), ry = Math.max(0, (y / 100) * H - py), rw = (w / 100) * W + 2 * px, rh = (h / 100) * H + 2 * py;
+    if (pad) mg.fillRect(rx, ry, rw, rh);
+    else { mg.beginPath(); mg.roundRect(rx, ry, rw, rh, Math.min(W, H) * 0.02); mg.fill(); }
+  }
+  const t = document.createElement("canvas"); t.width = W; t.height = H;
+  const tg = t.getContext("2d")!; tg.drawImage(b, 0, 0, W, H); tg.globalCompositeOperation = "destination-in"; tg.drawImage(m, 0, 0);
+  g.drawImage(t, 0, 0);
+  return c.toDataURL("image/jpeg", 0.92);
+}
+
 export async function remixAd(o: {
   tpl: string; size: string; product: string;
   base: string;            // data URL: the template's own picture (photo-led) or its empty background
@@ -42,6 +66,7 @@ export async function remixAd(o: {
   measure: (img: string, grid: ObjGrid | null) => Promise<number>; // what still sits on the product after the words move
   onNote?: (t: string) => void;
   tries?: number;
+  keep?: { boxes: [number, number, number, number][]; pad: number }; // a designed layout: only the product spot may change
 }): Promise<RemixResult> {
   const check = o.check !== false, max = check ? o.tries ?? 3 : 1;
   let best: (RemixResult & { q: number }) | null = null, inr = 0, tries = 0, err = "";
@@ -52,6 +77,7 @@ export async function remixAd(o: {
     if (r.status === 429 && j.code === "quota") { if (best) break; throw new RemixQuota(j.error); }
     if (!r.ok) { err = j.error || "The premium picture failed."; break; }
     tries++; inr += j.inr || 0;
+    if (o.keep?.boxes.length && j.image) j.image = await keepLayout(o.base, j.image, o.keep.boxes, o.keep.pad).catch(() => j.image);
     if (!check) { best = { img: j.image, grid: null, tries, inr, score: null, diffs: [], overlap: 0, q: 0 }; break; }
     o.onNote?.("Checking it's your product, with room for the words…");
     const grid = await objectGrid(j.image).catch(() => null);

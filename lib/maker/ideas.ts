@@ -1,6 +1,6 @@
 // Ad ideas for a product, shown as soon as the product arrives on /make so people pick instead of prompting.
 // quickIdeas() = instant, built-in picks; /api/ideas = researched ones (what competitors run, what's booming).
-import { templateById, type Stage } from "@/lib/templates";
+import { codedTemplates, templateById, type Stage, type Template } from "@/lib/templates";
 
 export type Idea = {
   tplId: string;      // the format to make it in
@@ -24,5 +24,20 @@ export function quickIdeas(p: { name?: string; price?: number | null; was?: numb
     { tplId: "ig-comments", title: "The comment section", angle: "Real-sounding buyer comments do the selling", hook: "The comments said it better than we could", why: "Social proof formats keep running for months in fashion, food and beauty.", stage: "mofu" },
   ];
   if (p.was && p.price && p.was > p.price) list.splice(1, 0, { tplId: "price-drop", title: "The price drop", angle: "Lead with the real discount", hook: "This price won't last", why: "When there's a real discount, saying it plainly beats any clever line.", stage: "bofu", usesPrice: true });
-  return list.filter((i) => templateById(i.tplId)).slice(0, 5);
+  // real ads from the library that suit almost any product, so there are always 12 to pick from while the research runs
+  const real = ["s077", "s009", "s098", "s062", "s031", "s063", "s094", "s043", "s051", "c33", "s012", "w30"];
+  for (const id of real) { const t = templateById("lib-" + id); if (t && !list.some((x) => x.tplId === t.id)) list.push({ tplId: t.id, title: t.name, angle: t.name, hook: "", why: t.why || "", seen: "", stage: t.stage, usesPrice: false }); }
+  list.splice(0, list.length, ...list.filter((x) => x.tplId.startsWith("lib-")), ...list.filter((x) => !x.tplId.startsWith("lib-")));
+  return list.filter((i) => templateById(i.tplId)).slice(0, 12);
+}
+
+// "Show 12 more" with no research: 12 real ads from the library they haven't seen, one per ad style, a different angle each round
+export function moreIdeas(seen: string[], round = 1): Idea[] {
+  const ANGLES = [["offer", "urgency", "bundle", "gift", "bogo", "price-reframe"], ["review", "screenshot", "authority", "stat"], ["screenshot", "lofi", "handwritten", "meme"], ["festive", "gift", "bundle"], ["product", "callouts", "us-vs-them", "before-after"]];
+  const want = ANGLES[(round - 1) % ANGLES.length];
+  const pool = codedTemplates.filter((t) => !seen.includes(t.id)) as (Template & { fam?: string[] })[];
+  const ranked = [...pool].sort((a, b) => Number((b.fam || []).some((f) => want.includes(f))) - Number((a.fam || []).some((f) => want.includes(f))));
+  const out: Idea[] = [], names = new Set<string>();
+  for (const t of ranked) { if (names.has(t.name)) continue; names.add(t.name); out.push({ tplId: t.id, title: t.name, angle: t.name, hook: "", why: t.why || "", seen: "", stage: t.stage, usesPrice: false }); if (out.length === 12) break; }
+  return out;
 }
