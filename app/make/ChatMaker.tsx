@@ -18,7 +18,7 @@ import { fitText } from "@/lib/client/fitText";
 import { clearOfProduct } from "@/lib/client/clearSpace";
 import { fixContrast } from "@/lib/client/contrast";
 import { remixAd, RemixQuota, sameProduct } from "@/lib/client/remixJob";
-import { productRef } from "@/lib/client/productRef";
+import { bestPhoto, productRef } from "@/lib/client/productRef";
 import { sameImage } from "@/lib/client/sameImage";
 import { canRemix, remixKind } from "@/lib/statics/remix";
 import type { Layer, Spec } from "@/lib/statics/engine";
@@ -36,7 +36,7 @@ const isFree = (id: string) => id.startsWith("ls-") || id.startsWith("pp-");
 import type { Adj } from "@/lib/templates/types";
 import type { BrandKit, Product as KitProduct } from "@/lib/maker/brandParse";
 import type { PageProduct } from "@/lib/maker/productParse";
-import { quickIdeas, type Idea, type IdeaResearch } from "@/lib/maker/ideas";
+import { libraryFor, quickIdeas, type CompAd, type Idea, type IdeaResearch } from "@/lib/maker/ideas";
 import { bestFits, KIND_LABEL, readProduct } from "@/lib/statics/fit";
 import { deleteStudio, getStudio, listStudio, studioPieces, type OldChat } from "@/lib/client/studioHistory";
 
@@ -123,6 +123,7 @@ type Msg =
   | { id: string; role: "bot"; kind: "kit"; text: string; items: KitProduct[] }
   | { id: string; role: "bot"; kind: "logo"; text: string; logos: string[]; site: string; done?: string } // "is this your logo?"
   | { id: string; role: "bot"; kind: "picker"; text: string; stage: Stage | "all"; only?: string[] }
+  | { id: string; role: "bot"; kind: "comps"; text: string; ads: CompAd[]; shown: number; loading?: boolean } // ads running now for the same kind of product, with brand and days
   | { id: string; role: "bot"; kind: "ideas"; text: string; ideas: Idea[]; loading?: boolean; found?: Omit<IdeaResearch, "ideas"> } // ad ideas for their product, to pick from
   | { id: string; role: "bot"; kind: "ad"; text: string; tplId: string; t: Words; lang: Lang; photo?: string; size?: Size; ex?: Extras }
   | { id: string; role: "bot"; kind: "images"; text: string; imgs: { src: string; label: string }[] } // AI ads from the old Studio
@@ -244,6 +245,7 @@ export default function ChatMaker() {
   // FLUX is the only look: no pasted cut-outs (the old "ms-premium" switch is ignored)
   const endRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const kitLogos = useRef<string[]>([]); // the logos found on their site, offered again on "Change logo"
   const refPick = useRef(false); // "Upload an ad you like": the next upload is a reference ad, its layout copied for their product
   const logoRef = useRef<HTMLInputElement>(null); // "upload the right logo"
   const [scenesOpen, setScenesOpen] = useState(false);
@@ -512,6 +514,7 @@ export default function ChatMaker() {
     ]);
     unsay(th);
     const saved = kit ? savedLogo(kit.site) : "";
+    if (kit) kitLogos.current = (kit.logos?.length ? kit.logos : kit.logo ? [kit.logo] : []).slice(0, 4);
     const brand = kit ? { ...applyKit(kit, s.brand), ...(saved ? { logo: saved } : {}) } : s.brand;
     if (kit) up({ showLogo: true,  brand, tone: { tone: kit.tone || [], voiceLine: kit.voiceLine || "" }, ...(kit.hinglish ? { lang: "hl" as Lang } : {}) });
     if (prod?.ok) {
@@ -521,7 +524,7 @@ export default function ChatMaker() {
       const facts = pageFacts(p);
       setProduct(np, { images: p.images, about: facts, brand: nb });
       // the main photo is the clearest shot of the product alone (not a listing graphic with words), cropped to it
-      if (info?.remix && p.images.length > 1) productRef(p.images, np.name || "the product", 1000).then((d) => { if (d) up((x) => (x.product.image === np.image ? { product: { ...x.product, image: d }, images: [d, ...x.images] } : {})); }).catch(() => null);
+      if (info?.remix && p.images.length > 1) bestPhoto(p.images, np.name || "the product").then((d) => { if (d && d !== np.image) up((x) => (x.product.image === np.image ? { product: { ...x.product, image: d }, images: [d, ...x.images.filter((y) => y !== d)] } : {})); }).catch(() => null);
       say({ role: "bot", kind: "product", text: `Got it: **${shortName(p.title)}**${p.price ? `, ${rupee(p.price)}` : ""}.` });
       if (kit && !saved) askLogo(kit);
       afterProduct(np, nb, facts, kit?.hinglish ? "hl" : undefined);
@@ -654,7 +657,7 @@ export default function ChatMaker() {
         if (o.first) { say({ role: "bot", kind: "ad", tplId: tp.id, t: cur, lang, text: firstLine(tp) }); setBusy(""); return; }
         throw new Error("Couldn't write this time. Try again.");
       }
-      const nt = keepReviewsReal(tp, fillSlots(Object.fromEntries(tp.fields.map((f) => [f.key, String(out![f.key] ?? cur[f.key] ?? "")])), pr, br), ab);
+      const nt = keepReviewsReal(tp, fillSlots(Object.fromEntries(tp.fields.map((f) => [f.key, String(String(out![f.key] ?? "").trim() ? out![f.key] : cur[f.key] ?? "")])), pr, br), ab);
       up((x) => ({ tplId: tp.id, words: { ...x.words, [tp.id]: nt }, edited: { ...x.edited, [tp.id]: true } }));
       const brackets = /\[/.test(Object.values(nt).join(" "));
       say({ role: "bot", kind: "ad", tplId: tp.id, t: nt, lang, photo: s.photo || undefined, text: o.first ? firstLine(tp) + (brackets ? " Fill anything in [brackets] with your real details." : "") : brackets ? "Written for your product. Replace anything in [brackets] with your real details with ✏️ Edit words." : "Written for your product. Edit any line with ✏️ Edit words, or just tell me what to change." });
@@ -891,7 +894,7 @@ export default function ChatMaker() {
       const flux = premium && !!info?.remix && !!(tp.spec as unknown as Spec | undefined);
       say({ role: "bot", kind: "text", cuts: true, text: flux
         ? `Here's the photo and logo I'll use for your **${qn(tp.name)}**. Tap a clearer photo above if needed.`
-        : `Here's your product and logo for your **${qn(tp.name)}**. Tap a cleaner photo above if needed.`, chips: flux ? [MAKE_IT, NEW_PHOTO] : [MAKE_IT, NEW_PHOTO, NO_GIFT] });
+        : `Here's your product and logo for your **${qn(tp.name)}**. Tap a cleaner photo above if needed.`, chips: flux ? [MAKE_IT, NEW_PHOTO, CHANGE_LOGO] : [MAKE_IT, NEW_PHOTO, CHANGE_LOGO, NO_GIFT] });
       return;
     }
     // no layout picked yet: only the researched ideas below (what people run for this kind of product), no separate picks block
@@ -904,51 +907,64 @@ export default function ChatMaker() {
   }
   // Ideas for THEIR product, straight away: quick picks now, then researched ones (what rivals run, what's booming)
   async function suggest(pr: Product, br: Brand, about = "") {
-    const id = say({ role: "bot", kind: "ideas", loading: true, ideas: quickIdeas(pr), text: "Templates for your product:" });
-    try {
-      const r = await fetch("/api/ideas", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ product: { name: pr.name, price: pr.price, was: pr.was, about }, brand: { name: br.name } }) });
-      const j = (await r.json()) as IdeaResearch;
-      if (!r.ok || !j.ideas?.length) throw new Error();
-      const { ideas: got, ...found } = j;
-      const ideas = got.length >= 10 ? got : [...got, ...quickIdeas(pr).filter((q2) => !got.some((g) => g.tplId === q2.tplId))].slice(0, 12); // always 10+
-      prefillIdeas(ideas, pr, br, about);
-      say({ id, role: "bot", kind: "ideas", ideas, found, text: found.rivals.length && !found.offline ? `Templates for your product, from ads ${found.rivals.slice(0, 3).join(", ")} and others run:` : "Templates for your product:" });
-    } catch {
-      say({ id, role: "bot", kind: "ideas", ideas: quickIdeas(pr), text: "Templates for your product:" });
+    // 1) ads running right now for the same kind of product, with the brand and how long each has run: from the
+    //    Burrow extension when it's installed (free, in their browser), else from the Ad Library through Apify
+    const id = say({ role: "bot", kind: "comps", loading: true, ads: [], shown: 12, text: "Finding winning ads for products like yours…" });
+    let ads = await fromExtension(pr.name).catch(() => null);
+    if (!ads?.length) {
+      try {
+        const q = new URLSearchParams({ q: pr.name || "", about: about.slice(0, 380), brand: br.name || "", site: br.site || "" });
+        const r = await fetch("/api/competitors?" + q.toString()); const j = await r.json().catch(() => ({}));
+        ads = Array.isArray(j.ads) ? j.ads as CompAd[] : [];
+      } catch { ads = []; }
     }
+    if (ads.length) { say({ id, role: "bot", kind: "comps", ads, shown: 12, text: "Winning ads for products like yours. Tap one to make yours:" }); return; }
+    // 2) none found: proven formats from the library, the product's own category first (never called competitors)
+    const kind = sceneKind(`${pr.name} ${about}`);
+    say({ id, role: "bot", kind: "ideas", ideas: libraryFor(kind, [], 12), text: "Winning ad templates for your product. Tap one to make yours:" });
   }
+  // The Burrow Ad Library extension, when installed, answers from the person's own browser (free). Nothing installed: null
+  function fromExtension(q: string): Promise<CompAd[] | null> {
+    return new Promise((res) => {
+      if (typeof window === "undefined") return res(null);
+      const rid = Math.random().toString(36).slice(2);
+      const done = (v: CompAd[] | null) => { window.removeEventListener("message", on); clearTimeout(tm); res(v); };
+      const on = (e: MessageEvent) => { const d = e.data; if (e.source === window && d && d.type === "burrow:ads:result" && d.rid === rid) done(Array.isArray(d.ads) ? (d.ads as CompAd[]).filter((a) => a && a.img && a.brand).slice(0, 36) : null); };
+      window.addEventListener("message", on);
+      const tm = setTimeout(() => done(null), (window as unknown as { __burrowExt?: boolean }).__burrowExt ? 45000 : 1500);
+      window.postMessage({ type: "burrow:ads", rid, q, country: "IN" }, window.location.origin);
+    });
+  }
+  // "Make mine like this": their product in that ad's layout and style (the AI ad mode copies the reference ad)
+  async function likeThis(a: CompAd) {
+    if (busy) return;
+    try {
+      const d = await shrink(proxied(a.img), 1200, 0.9);
+      upload.current = d;
+      say({ role: "user", text: `Make mine like this ${a.brand} ad`, img: d });
+      useUpload(COPY_REF, true);
+    } catch { say({ role: "bot", kind: "text", tone: "bad", text: "Couldn't load that ad's picture. Try another one." }); }
+  }
+
+
   // "Show 12 more": 12 real ads they haven't seen, a different angle each time
   async function moreIdeasNow() {
     const seen = s.msgs.flatMap((m) => (m.role === "bot" && m.kind === "ideas" ? m.ideas.map((x) => x.tplId) : []));
-    const round = s.msgs.filter((m) => m.role === "bot" && m.kind === "ideas").length;
+    const more = libraryFor(sceneKind(`${s.product.name} ${s.about}`), seen, 12);
     say({ role: "user", text: "Show 12 more" });
-    const id = say({ role: "bot", kind: "ideas", loading: true, ideas: [], text: "12 more:" });
-    try {
-      const r = await fetch("/api/ideas", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ product: { name: s.product.name, price: s.product.price, was: s.product.was, about: s.about }, brand: { name: s.brand.name }, exclude: seen, round }) });
-      const j = (await r.json()) as IdeaResearch;
-      const ideas = (j.ideas || []).filter((x) => !seen.includes(x.tplId)).slice(0, 12);
-      if (!ideas.length) throw new Error();
-      say({ id, role: "bot", kind: "ideas", ideas, text: "12 more:" });
-    } catch { say({ id, role: "bot", kind: "text", tone: "bad", text: "Couldn't find more just now. Tap Show 12 more again." }); }
+    if (!more.length) { say({ role: "bot", kind: "text", text: "That's every template that suits your product." }); return; }
+    say({ role: "bot", kind: "ideas", ideas: more, text: "12 more:" });
   }
-  // The idea cards show each layout with words written for THIS product (free copywriter), not the layout's example
-  // words about another product (a serum's "your skin looks unreal" on a necklace), a few at a time in the background
-  async function prefillIdeas(ideas: Idea[], pr: Product, br: Brand, about: string) {
-    if (!info?.copy) return;
-    for (const x of ideas.slice(0, 12)) {
-      const tp = templateById(x.tplId); if (!tp) continue;
-      try {
-        const cur = fillWords(tp, s.lang, pr, br);
-        const r = await fetch("/api/fill", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ template: tp.id, product: { name: pr.name, price: pr.price, was: pr.was, about }, brand: { name: br.name, site: br.site, ...s.tone }, lang: s.lang, current: cur, idea: x.hook }) });
-        const j = await r.json().catch(() => ({}));
-        if (!r.ok || !j.t) continue;
-        const nt = keepReviewsReal(tp, fillSlots(Object.fromEntries(tp.fields.map((f) => [f.key, String(j.t[f.key] ?? cur[f.key] ?? "")])), pr, br), about);
-        up((y) => (y.words[tp.id] ? {} : { words: { ...y.words, [tp.id]: nt } }));
-      } catch { /* the card keeps its example words */ }
-    }
+  function moreComps(m: Extract<Msg, { kind: "comps" }>) {
+    if (m.shown < m.ads.length) { up((x) => ({ msgs: x.msgs.map((y) => (y.id === m.id && y.role === "bot" && y.kind === "comps" ? { ...y, shown: y.shown + 12 } : y)) })); return; }
+    const kind = sceneKind(`${s.product.name} ${s.about}`);
+    say({ role: "user", text: "Show 12 more" });
+    say({ role: "bot", kind: "ideas", ideas: libraryFor(kind, [], 12), text: "12 more winning ad templates:" });
   }
+
+
   // "Show the price in the ad?" once per chat, before the first ad, and only when there is a price
-  const MAKE_IT = "✅ Looks right, make it", NEW_PHOTO = "📎 Use another photo", MORE_FITS = "More layouts that suit it", NO_GIFT = "🎁 Add a free gift from my photo";
+  const MAKE_IT = "✅ Looks right, make it", NEW_PHOTO = "📎 Use another photo", CHANGE_LOGO = "🏷️ Change logo", MORE_FITS = "More layouts that suit it", NO_GIFT = "🎁 Add a free gift from my photo";
   // The next best library layouts for this product (skips the ones already shown)
   function morePicks(echo = true) {
     const seen = s.msgs.flatMap((m) => (m.role === "bot" && m.kind === "picks" ? m.ids : []));
@@ -1185,7 +1201,7 @@ export default function ChatMaker() {
   }
   // ── AI design: the whole ad drawn by an image model, words included ──
   const mode: Mode = s.mode || "design";
-  const lastIdeasId = [...s.msgs].reverse().find((m) => m.role === "bot" && m.kind === "ideas")?.id;
+  const lastIdeasId = [...s.msgs].reverse().find((m) => m.role === "bot" && (m.kind === "ideas" || m.kind === "comps"))?.id, lastGridId = lastIdeasId;
   const lastShot = [...s.msgs].reverse().find((m) => m.role === "bot" && m.kind === "shot") as Extract<Msg, { kind: "shot" }> | undefined;
   // ── Product photos: a short request → a full photographer's brief → ONE photo of the real product ──
   // The real logo file on the last photo, where they said: no new picture, the photo itself never changes
@@ -1776,6 +1792,12 @@ export default function ChatMaker() {
     say({ role: "bot", kind: "text", text: "What should this ad do? Say it in your own words, like **“Christmas sale, quirky headline, square”**. Or tap one:", chips: GOALS });
   }
   function chip(c: string) {
+    if (c === CHANGE_LOGO) { // pick another logo, upload one, or go without: always offered, even when one is saved
+      say({ role: "user", text: "Change logo" });
+      logoAsked.current = true;
+      say({ role: "bot", kind: "logo", site: s.brand.site || "", logos: [...new Set([s.brand.logo, ...kitLogos.current].filter(Boolean) as string[])].slice(0, 4), text: "Pick your logo, upload the right one, or choose No logo:" });
+      return;
+    }
     if (c === MAKE_IT) { const p = pendingMake.current || { tp: tpl }; pendingMake.current = null; say({ role: "user", text: MAKE_IT.slice(2) }); writeCopy("", p.lang || s.lang, { tpl: p.tp, first: true }); return; }
     if (c === NEW_PHOTO) { fileRef.current?.click(); return; }
     if (c === MORE_FITS) { morePicks(); return; }
@@ -1851,7 +1873,7 @@ export default function ChatMaker() {
       const c = document.createElement("canvas"); c.width = im.naturalWidth; c.height = im.naturalHeight; c.getContext("2d")!.drawImage(im, 0, 0);
       return await new Promise<Blob>((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error("no image"))), "image/png"));
     };
-    const done = () => { track("copy_image"); flash("Image copied. Paste it anywhere with Ctrl+V"); };
+    const done = () => { track("copy_image"); flash("Copied. Paste it anywhere with Ctrl+V"); };
     // a browser that blocks copying pictures (some Edge, Brave and Firefox setups): open it big, where right-click → Copy image works
     const fallback = async () => { const u = await src; openAd(async () => u, "Right-click the picture and choose Copy image"); };
     if (typeof ClipboardItem === "undefined" || !navigator.clipboard?.write) { fallback(); return; }
@@ -1929,7 +1951,8 @@ export default function ChatMaker() {
         tpl: sp.id, size: z, product: s.product.name || "the product", base: baseImg, ref, onNote: note,
         orig: kind === "inpic" ? await shrink(`/statics/full/${sp.id}.webp`, 768, 0.9) : undefined, check: !bgOnly,
         // a designed layout (chat screen, card, table): everything outside the product's spot stays exactly as drawn
-        keep: (kind === "spot" || kind === "inpic") && z === (sp as { size?: string }).size ? { boxes: (sp.L as Layer[]).filter((l) => l.t === "pho" || l.t === "pro").map((l) => [l.b[0], l.b[1], l.b[2], l.b[3] ?? l.b[2]] as [number, number, number, number]), pad: (sp.L as Layer[]).some((l) => l.t === "pro") ? 12 : 0 } : undefined,
+        // (only a framed photo spot: a free-standing product can be drawn bigger than its box, and must never be cut)
+        keep: (kind === "spot" || kind === "inpic") && z === (sp as { size?: string }).size && (sp.L as Layer[]).some((l) => l.t === "pho") && !(sp.L as Layer[]).some((l) => l.t === "pro") ? { boxes: (sp.L as Layer[]).filter((l) => l.t === "pho").map((l) => [l.b[0], l.b[1], l.b[2], l.b[3] ?? l.b[2]] as [number, number, number, number]), pad: 0 } : undefined,
         measure: async (img, grid) => {
           const host = await offscreen(renderAdRaw(x, { ...base, t: words, lang: s.lang, remix: img }, z), w, h);
           try { await fitText(host); return clearOfProduct(host, grid, w, h); } finally { host.remove(); }
@@ -2058,7 +2081,7 @@ export default function ChatMaker() {
       const width = Math.round(Math.min(tw - 40, 400, (vh * 0.42) * (ow / oh)));
       return (
         <div className="cm-out">
-          <button type="button" className="cm-oframe cm-open" onClick={() => openAd(() => exportSize(sz, x, m.t, m.lang, m.photo || "", m.ex), x.name)} aria-label="Open full size" title="Open full size"><AdFrame html={h2} w={ow} h={oh} width={width} fit grid={rxOf(x.id, sz)?.img ? rxOf(x.id, sz)?.grid : null} />{rxWait(x.id, sz)}</button>
+          <button type="button" className="cm-oframe cm-open" onContextMenu={(e) => { e.preventDefault(); copyImg(exportSize(sz, x, m.t, m.lang, m.photo || "", m.ex)); }} onClick={() => openAd(() => exportSize(sz, x, m.t, m.lang, m.photo || "", m.ex), x.name)} aria-label="Open full size" title="Open full size"><AdFrame html={h2} w={ow} h={oh} width={width} fit grid={rxOf(x.id, sz)?.img ? rxOf(x.id, sz)?.grid : null} />{rxWait(x.id, sz)}</button>
           <div className="cm-obar">
             <button onClick={() => openVersion(m)}><Ico n="type" />Edit this one</button>
             <button onClick={() => download(false, m)} disabled={busy === "export"}><Ico n="down" />Download</button>
@@ -2068,7 +2091,7 @@ export default function ChatMaker() {
     }
     return (
       <div className="cm-out">
-        <button type="button" className="cm-oframe cm-open" key={tpl.id + s.size} onClick={() => openAd(() => exportSize(s.size), tpl.name)} aria-label="Open full size" title="Open full size"><AdFrame html={html} w={W} h={H} width={liveW} fit grid={rxOf(tpl.id, s.size)?.img ? rxOf(tpl.id, s.size)?.grid : null} />{busy === "view" && <span className="cm-open-wait">Opening…</span>}{rxWait(tpl.id, s.size)}</button>
+        <button type="button" className="cm-oframe cm-open" key={tpl.id + s.size} onContextMenu={(e) => { e.preventDefault(); copyImg(exportSize(s.size)); }} onClick={() => openAd(() => exportSize(s.size), tpl.name)} aria-label="Open full size" title="Open full size"><AdFrame html={html} w={W} h={H} width={liveW} fit grid={rxOf(tpl.id, s.size)?.img ? rxOf(tpl.id, s.size)?.grid : null} />{busy === "view" && <span className="cm-open-wait">Opening…</span>}{rxWait(tpl.id, s.size)}</button>
         <div className="cm-obar">
           <button onClick={() => download(false)} disabled={busy === "export"}><Ico n="down" />{busy === "export" ? "Saving…" : "Download"}</button>
           <button onClick={() => copyImg(exportSize(s.size))}><Ico n="copy" />Copy</button>
@@ -2257,7 +2280,8 @@ export default function ChatMaker() {
                     </>}
                   </div>}
                   {m.kind === "kit" && <div className="cm-card cm-kit">{m.items.map((p2) => <button key={p2.handle} onClick={() => pickKit(p2)}><img src={proxied(p2.image)} alt="" loading="lazy" /><span>{shortName(p2.title)}</span>{p2.price != null && <small>{rupee(p2.price)}</small>}</button>)}</div>}
-                  {m.kind === "ideas" && <Ideas m={m} busy={!!busy} render={(x, hook) => { const w = wordsFor(x), k = (x.fields.find((f) => /^(headline|title|hook|hl|big|quote|line)$/i.test(f.key)) || x.fields.find((f) => /head|title/i.test(f.key)))?.key; return renderAd(x, { ...base, t: k && hook ? { ...w, [k]: hook } : w, lang: s.lang }, "4:5"); }} onPick={runIdea} onMore={moreIdeasNow} onRef={() => { refPick.current = true; fileRef.current?.click(); }} latest={m.id === lastIdeasId} />}
+                  {m.kind === "comps" && <Comps m={m} busy={!!busy} latest={m.id === lastGridId} onPick={likeThis} onMore={() => moreComps(m)} />}
+                  {m.kind === "ideas" && <Ideas m={m} busy={!!busy} render={(x, hook) => { const w = wordsFor(x), k = (x.fields.find((f) => /^(headline|title|hook|hl|big|quote|line)$/i.test(f.key)) || x.fields.find((f) => /head|title/i.test(f.key)))?.key; return renderAd(x, { ...base, t: k && hook ? { ...w, [k]: hook } : w, lang: s.lang }, "4:5"); }} onPick={runIdea} onMore={moreIdeasNow} latest={m.id === lastIdeasId} />}
                   {m.kind === "picks" && <Picks real={premium && !!info?.remix} m={m} current={s.tplId} busy={!!busy} onPick={(id) => { chosen.current = id; up({ pick: id }); pickTemplate(id); }} render={(x) => renderAd(x, { ...base, t: wordsFor(x), lang: s.lang }, x.size || "4:5")} />}
                   {m.kind === "text" && m.img && <img className="cm-picked" src={m.img} alt="The static you picked" />}
                   {m.kind === "text" && m.cuts && <div className="cm-cuts">
@@ -2463,7 +2487,7 @@ function Picks({ m, current, busy, onPick, render, real }: { m: Extract<Msg, { k
 }
 
 // Ad ideas for their product: the format, the angle, the headline and why it works (with what was seen where)
-function Ideas({ m, busy, render, onPick, onMore, onRef, latest }: { m: Extract<Msg, { kind: "ideas" }>; busy: boolean; render: (x: Template, hook: string) => string; onPick: (x: Idea) => void; onMore: () => void; onRef: () => void; latest: boolean }) {
+function Ideas({ m, busy, render, onPick, onMore, latest }: { m: Extract<Msg, { kind: "ideas" }>; busy: boolean; render: (x: Template, hook: string) => string; onPick: (x: Idea) => void; onMore: () => void; latest: boolean }) {
   // a grid of the templates themselves, made with their product: one short name each, the reasoning only on hover
   return (
     <div className="cm-card cm-ideas">
@@ -2472,14 +2496,32 @@ function Ideas({ m, busy, render, onPick, onMore, onRef, latest }: { m: Extract<
         return (
           <button key={x.tplId + x.title} className="cm-idea2" onClick={() => onPick(x)} disabled={busy} title={[x.hook, x.why, x.seen ? `Seen at ${x.seen}` : ""].filter(Boolean).join(" · ")}>
             {tp.thumb ? <img className="cm-idea-img" src={tp.thumb} alt="" loading="lazy" /> : <AdFrame html={render(tp, x.hook)} w={1080} h={1350} width={132} />}
-            <b>{tp.thumb ? tp.name : x.title}</b>
+            <b>{tp.thumb ? tp.name : x.title}</b>{tp.thumb && <small className="cm-idea-tag">{x.seen ? `Ran in ${x.seen}` : "Proven format"}</small>}
           </button>
         );
       })}</div>
       {m.loading && <p className="cm-fine cm-idea-wait"><span className="cm-dots" aria-hidden="true"><i /><i /><i /></span> Finding more from ads people run for this…</p>}
       {!m.loading && latest && <div className="cm-idea-more">
         <button type="button" onClick={onMore} disabled={busy}>Show 12 more</button>
-        <button type="button" onClick={onRef} disabled={busy}>Upload an ad you like</button>
+      </div>}
+    </div>
+  );
+}
+
+// Ads running right now for the same kind of product: the ad, the brand running it, and how long it has run
+function Comps({ m, busy, latest, onPick, onMore }: { m: Extract<Msg, { kind: "comps" }>; busy: boolean; latest: boolean; onPick: (a: CompAd) => void; onMore: () => void }) {
+  if (m.loading) return <div className="cm-card cm-ideas"><p className="cm-fine cm-idea-wait"><span className="cm-dots" aria-hidden="true"><i /><i /><i /></span> Reading Meta's Ad Library…</p></div>;
+  return (
+    <div className="cm-card cm-ideas">
+      <div className="cm-idea-grid">{m.ads.slice(0, m.shown).map((a) => (
+        <button key={a.id} className="cm-idea2 cm-comp" onClick={() => onPick(a)} disabled={busy} title={[a.title, a.text].filter(Boolean).join(" · ")}>
+          <img className="cm-idea-img" src={proxied(a.img)} alt={`${a.brand} ad`} loading="lazy" onError={(e) => { (e.target as HTMLImageElement).style.visibility = "hidden"; }} />
+          <b>{a.brand}</b>
+          <small className="cm-idea-tag">{a.days > 1 ? `Running ${a.days} days` : "Started today"}</small>
+        </button>
+      ))}</div>
+      {latest && <div className="cm-idea-more">
+        <button type="button" onClick={onMore} disabled={busy}>Show 12 more</button>
       </div>}
     </div>
   );

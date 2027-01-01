@@ -41,3 +41,28 @@ export function moreIdeas(seen: string[], round = 1): Idea[] {
   for (const t of ranked) { if (names.has(t.name)) continue; names.add(t.name); out.push({ tplId: t.id, title: t.name, angle: t.name, hook: "", why: t.why || "", seen: "", stage: t.stage, usesPrice: false }); if (out.length === 12) break; }
   return out;
 }
+
+// A live ad from Meta's Ad Library (see /api/competitors): the brand running it and how many days it has run
+export type CompAd = { id: string; brand: string; img: string; days: number; active: boolean; title: string; text: string; url: string; domain: string };
+
+// No live ads (no Apify key, or nothing found): proven formats from the library, the product's own category first
+// (ads brands in that category ran), then formats that work for any product. Never called competitors.
+const KIND_CATS: Record<string, string[]> = {
+  electronics: ["Tech & gadgets", "Home & kitchen", "Software & tech"], jewellery: ["Fashion & accessories"], clothes: ["Fashion & accessories"],
+  beauty: ["Beauty & skincare", "Personal care"], festive: ["Home & kitchen"],
+};
+const ANY_FAM = ["screenshot", "review", "offer", "urgency", "us-vs-them", "gift", "callouts", "product"];
+export function libraryFor(kind: string | null, exclude: string[] = [], n = 12): Idea[] {
+  const cats = kind ? KIND_CATS[kind] || [] : ["Home & kitchen", "Tech & gadgets"];
+  const all = codedTemplates as (Template & { fam?: string[]; cat?: string })[];
+  const fest = (t: { fam?: string[] }) => Number((t.fam || []).includes("festive")); // a festival greeting only suits its season: last
+  const mine = all.filter((t) => t.cat && cats.includes(t.cat)).sort((a, b) => fest(a) - fest(b));
+  const any = all.filter((t) => !t.cat && (t.fam || []).some((f) => ANY_FAM.includes(f)));
+  const out: Idea[] = [], names = new Set<string>();
+  for (const t of [...mine, ...any]) {
+    if (exclude.includes(t.id) || names.has(t.name)) continue;
+    names.add(t.name); out.push({ tplId: t.id, title: t.name, angle: t.name, hook: "", why: t.why || "", seen: t.cat && cats.includes(t.cat) ? t.cat : "", stage: t.stage, usesPrice: false });
+    if (out.length === n) break;
+  }
+  return out;
+}

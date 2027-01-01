@@ -37,6 +37,7 @@ ${fields}
 
 Rules:
 - Short, specific, punchy. Sound like a person, not a brochure.
+- Sound like a sharp Indian D2C brand, specific and human. Never use these words: elevate, unlock, transform, journey, game-changer, cool deal, steal, vibes, magic, level up. Keep the product's real name (shorten it, never rename it).
 - Write about what this product really is (its category, material, use), from the PRODUCT FACTS. Never carry over the example's category: no skin, serum, protein, energy or other claims that belong to the example's product.
 - NEVER invent customer names, reviews, comments, ratings, survey numbers, results or timelines (like "in 4 weeks"), awards, press mentions, stock counts or health claims.
 - Customer comments, reviews and testimonials: use ONLY the REAL REVIEWS in the product facts, quoted word for word with the reviewer's name. For every one you don't have, write exactly "[name] | [add a real customer comment]" (or just "[add a real customer comment]" if the field has no name part). Never put made-up words next to a placeholder.

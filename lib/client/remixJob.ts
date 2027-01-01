@@ -68,7 +68,7 @@ export async function remixAd(o: {
   tries?: number;
   keep?: { boxes: [number, number, number, number][]; pad: number }; // a designed layout: only the product spot may change
 }): Promise<RemixResult> {
-  const check = o.check !== false, max = check ? o.tries ?? 3 : 1;
+  const check = o.check !== false, max = check ? o.tries ?? 2 : 1; // at most 2 tries: each one uses the free daily FLUX allowance
   let best: (RemixResult & { q: number }) | null = null, inr = 0, tries = 0, err = "";
   for (let a = 0; a < max; a++) {
     o.onNote?.(a ? `Try ${a + 1} of ${max}: making it truer to your product…` : "Making the premium version…");

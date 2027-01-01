@@ -70,7 +70,7 @@ export async function geminiJsonParts<T>(parts: object[], schema: object): Promi
 // Writes template words for the person's product. Uses CLOUDFLARE_ACCOUNT_ID + CLOUDFLARE_API_TOKEN.
 const CF_TEXT = process.env.CLOUDFLARE_TEXT_MODEL || "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
 export const hasCloudflareText = () => !!(process.env.CLOUDFLARE_ACCOUNT_ID && process.env.CLOUDFLARE_API_TOKEN);
-export const hasCopywriter = () => hasCloudflareText() || hasGemini();
+export const hasCopywriter = () => hasCloudflareText() || hasGemini() || !!process.env.GROQ_API_KEY?.trim();
 
 // Gemini's schema uses "STRING"/"OBJECT"; JSON Schema wants lowercase
 const lowSchema = (s: unknown): unknown => Array.isArray(s) ? s.map(lowSchema) : s && typeof s === "object"
@@ -101,9 +101,34 @@ export async function cloudflareJsonStrict<T>(prompt: string, schema: object, te
   throw new Error(last === "429" ? "Too many ads at once. Try again in a minute." : "The copywriter didn't answer. Try again in a moment.");
 }
 
-// Cloudflare first (what the person asked for), Gemini if Cloudflare isn't set up or fails
+// ── Groq text (its own free daily limit, the GROQ_API_KEY already set up): the same Llama 3.3 70B writes the words,
+// so Cloudflare's free allowance is left for the FLUX photos. GROQ_TEXT_MODEL picks the model.
+export const hasGroqText = () => !!process.env.GROQ_API_KEY?.trim();
+export async function groqJsonStrict<T>(prompt: string, temperature = 0.8, maxTokens = 1400): Promise<T> {
+  const key = process.env.GROQ_API_KEY?.trim();
+  if (!key) throw new Error("no-key");
+  const model = process.env.GROQ_TEXT_MODEL || "llama-3.3-70b-versatile";
+  const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 40000);
+  try {
+    const r = await fetch((process.env.GROQ_API_BASE || "https://api.groq.com/openai/v1") + "/chat/completions", {
+      method: "POST", signal: ctl.signal, headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
+      body: JSON.stringify({ model, temperature, max_completion_tokens: maxTokens, response_format: { type: "json_object" },
+        messages: [{ role: "system", content: "You are a sharp Indian D2C ad copywriter. Reply with one JSON object only, no other text." }, { role: "user", content: prompt }] }),
+    });
+    if (!r.ok) throw new Error(r.status === 429 ? "busy" : "groq " + r.status);
+    const j = await r.json();
+    const out = firstJson(String(j?.choices?.[0]?.message?.content || ""));
+    if (!out || typeof out !== "object") throw new Error("empty");
+    return out as T;
+  } finally { clearTimeout(tm); }
+}
+
+// Words: Groq first (free, its own limit), then Gemini, and Cloudflare only as the last resort, because Cloudflare's
+// free daily allowance is what the FLUX photos run on
 export async function copyJsonStrict<T>(prompt: string, schema: object, temperature = 0.8, maxTokens = 1400): Promise<T> {
   let err: Error | null = null;
+  if (hasGroqText()) { try { return await groqJsonStrict<T>(prompt, temperature, maxTokens); } catch (e) { err = e as Error; } }
+  if (process.env.GEMINI_API_KEY) { try { return await geminiJsonStrict<T>(prompt, schema, temperature); } catch (e) { err = e as Error; } }
   if (hasCloudflareText()) { try { return await cloudflareJsonStrict<T>(prompt, schema, temperature, maxTokens); } catch (e) { err = e as Error; } }
   if (hasGemini()) return geminiJsonStrict<T>(prompt, schema, temperature);
   throw err || new Error("no-key");

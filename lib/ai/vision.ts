@@ -21,6 +21,7 @@ export async function cfVisionJson<T>(prompt: string, im: Im, maxTokens = 600): 
 }
 
 export async function visionJson<T>(prompt: string, schema: object, im: Im): Promise<T | null> {
+  if (hasGroq()) { const g = await groqVisionJson<T>(prompt, im).catch(() => null); if (g) return g; } // free, its own limit: Cloudflare is kept for FLUX
   if (hasGemini()) { try { return await geminiJsonStrict<T>(prompt, schema, 0.2, [im]); } catch { /* try Cloudflare */ } }
   return cfVisionJson<T>(prompt, im).catch(() => null);
 }

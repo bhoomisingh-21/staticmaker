@@ -12,7 +12,7 @@ export const maxDuration = 60;
 
 const prompt = (product: string, n: number) => `This contact sheet shows ${n} numbered photos (1 to ${n}) of one product: "${product}".
 1) Pick the ONE photo that is best to copy the product from exactly: the product alone (a packshot), whole, sharp, large and seen clearly from the front. Avoid photos where it is worn by a person, used in a scene, tiny, cut off, mostly packaging, boxes or text, or a designed listing graphic with big headlines, labels or spec callouts. When photos are equally good, pick the lowest number.
-2) In that photo, give the box around the MAIN product only, as percentages of that photo's own width and height: x0, y0 (top left) and x1, y1 (bottom right). Leave out any box or packaging, free gift, card, tag, words or second item next to it. For jewellery include the chain if it is attached.
+2) In that photo, give the box around the MAIN product only, as percentages of that photo's own width and height: x0, y0 (top left) and x1, y1 (bottom right). Leave out any box or packaging, free gift, card, tag, words or second item next to it. For jewellery include the chain if it is attached. If the product itself carries a picture or photo (a photo frame, a printed magnet or card, a phone case, a poster), the box is the WHOLE product, never just the picture on it.
 Answer JSON only: {"best": number, "box": [x0, y0, x1, y1]}`;
 const schema = { type: "OBJECT", properties: { best: { type: "NUMBER" }, box: { type: "ARRAY", items: { type: "NUMBER" } } }, required: ["best", "box"] };
 
