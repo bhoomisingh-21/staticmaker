@@ -1,3 +1,4 @@
+import { CATEGORY_SCENES, type SceneKind } from "./shots";
 // Ready-made photo scenes: tap one and the product photo is shot in it. Each is a full photographer's brief,
 // written once, so results are consistent. `fits` = the product kinds (recipe ids) it suits best, to sort the list.
 // `thumb` = what the example picture shows (made once, free, by Cloudflare: /api/scenes/<id>).
@@ -206,7 +207,18 @@ const MORE: Scene[] = [
     ask: "Scene: Christmas tree lights. The product on a wooden table in front of a softly glowing Christmas tree with warm bokeh lights, a few wrapped gifts and pine sprigs, festive and joyful",
     thumb: "a wooden table in front of a glowing Christmas tree with warm bokeh and wrapped gifts" },
 ];
-export const SCENES: Scene[] = [...BASE, ...MORE];
+// The category sets (from how GIVA, Hyphen, Astrotalk, Minico and Tyohar shoot their listing images), one tab each
+export const CAT_GROUP: Record<SceneKind, string> = { jewellery: "Jewellery", beauty: "Beauty", clothes: "Clothes", electronics: "Gadgets", festive: "Festive & spiritual" };
+export const CAT_GROUPS = Object.values(CAT_GROUP);
+const CAT_FITS: Record<SceneKind, string[]> = { jewellery: ["jewellery", "watches"], beauty: ["skincare", "haircare", "makeup", "fragrance"], clothes: ["apparel", "footwear", "bags"], electronics: ["electronics", "lighting"], festive: ["devotional", "candles", "decor"] };
+const CAT_EXAMPLE: Record<SceneKind, string> = { jewellery: "a delicate silver pendant necklace", beauty: "a pastel skincare tube", clothes: "a beige linen shirt", electronics: "a small white bluetooth speaker", festive: "a rudraksha bead bracelet" };
+const CAT_TINT: Record<SceneKind, string> = { jewellery: "#efd9cf", beauty: "#f4dbe6", clothes: "#ebe3d6", electronics: "#d7e0ea", festive: "#d8b07a" };
+const CATS: Scene[] = (Object.keys(CATEGORY_SCENES) as SceneKind[]).flatMap((k) => CATEGORY_SCENES[k].map((x, i) => ({
+  id: `cat-${k}-${i + 1}`, name: x.label.replace(/^\S+\s/, ""), group: CAT_GROUP[k], fits: CAT_FITS[k], tint: CAT_TINT[k],
+  ask: `Scene: ${x.label.replace(/^\S+\s/, "")}. ${x.ask}`,
+  thumb: x.ask.replace(/^[A-Z][a-z]+ listing image:\s*/, "").replace(/\b(the product|the piece)\b/gi, CAT_EXAMPLE[k]),
+})));
+export const SCENES: Scene[] = [...CATS, ...BASE, ...MORE];
 
 export const sceneById = (id: string) => SCENES.find((s) => s.id === id);
 // Scenes that suit this kind of product first (category from the free product read, or guessed from its name)

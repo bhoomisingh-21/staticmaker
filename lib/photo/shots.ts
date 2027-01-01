@@ -75,7 +75,7 @@ export const CATEGORY_SCENES: Record<SceneKind, { label: string; ask: string }[]
 };
 const KIND_OF: Record<string, SceneKind> = { jewellery: "jewellery", watches: "jewellery", skincare: "beauty", haircare: "beauty", makeup: "beauty", fragrance: "beauty", apparel: "clothes", footwear: "clothes", bags: "clothes", electronics: "electronics", lighting: "electronics", devotional: "festive", candles: "festive" };
 export function sceneKind(text: string): SceneKind | null {
-  if (/(rudraksha|karungali|pyrite|yantra|idol|murti|puja|pooja|diya|spiritual|evil eye|tulsi|crystal|zodiac|vastu)/i.test(text)) return "festive";
+  if (/\b(rudraksha|karungali|pyrite|yantra|idol|murti|puja|pooja|diya|spiritual|evil eye|nazar|tulsi|crystal|zodiac|vastu|laxmi|lakshmi|ganesh|ganpati|shiva|krishna|hanuman|durga|kirtimukh|gomati|agarbatti|incense|dhoop|rangoli|toran|diwali|rakhi|mandir|bhagwan)/i.test(text)) return "festive";
   const r = matchRecipe(text);
   return r ? KIND_OF[r.id] || null : null;
 }

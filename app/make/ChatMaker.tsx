@@ -7,7 +7,7 @@ import Link from "next/link";
 import { getFontEmbedCSS, toPng } from "html-to-image";
 import AdFrame from "@/components/ad/AdFrame";
 import { DIMS, STAGES, fillSlots, fillWords, renderAd as renderAdRaw, templateById, templates, type AdData, type Brand, type Lang, type Product, type Size, type Stage, type Template } from "@/lib/templates";
-import { addExtras, readAsk, shows, CORNERS, type Corner, type Extras } from "@/lib/templates/extras";
+import { addExtras, readAsk, readCta, shows, CORNERS, type Corner, type Extras } from "@/lib/templates/extras";
 import { designCopyPrompt, designPrompt, fillPrompt, keepReviewsReal, photoPrompt, planPrompt, type DesignCopy, type Plan } from "@/lib/templates/prompts";
 import { dropImage, getImage, putImage } from "@/lib/client/imageStore";
 import { cleanPlan, directorPrompt, type DirectorPlan } from "@/lib/templates/director";
@@ -26,10 +26,10 @@ import { applyTweak, lightTweak, cutFlatBg, cropTo, extendLooksReal, extendCompo
 import TextFix, { type Swap } from "@/components/make/TextFix";
 import WaitBox from "@/components/make/WaitBox";
 import { puterJson, puterPhoto, puterReady } from "@/lib/client/puter";
-import { ALL_PRESETS, presetsFor, cleanShotPlan, isPhotoAsk, localShotPlan, shotImagePrompt, shotPlanPrompt, type ShotPlan } from "@/lib/photo/shots";
+import { ALL_PRESETS, presetsFor, sceneKind, cleanShotPlan, isPhotoAsk, localShotPlan, shotImagePrompt, shotPlanPrompt, type ShotPlan } from "@/lib/photo/shots";
 import { matchRecipe, type Facts } from "@/lib/photo/recipes";
 import { track } from "@/lib/client/track";
-import { SCENE_GROUPS, backdropPrompt, mixAsk, sceneAsk, scenesFor, type Scene } from "@/lib/photo/scenes";
+import { CAT_GROUP, CAT_GROUPS, SCENE_GROUPS, backdropPrompt, mixAsk, sceneAsk, scenesFor, type Scene } from "@/lib/photo/scenes";
 import { LISTINGS, listingById, listingSize } from "@/lib/photo/listing";
 import { PROP_GEO, PROP_SCENES, paintBackdrop, propById } from "@/lib/photo/props";
 const isFree = (id: string) => id.startsWith("ls-") || id.startsWith("pp-");
@@ -250,7 +250,7 @@ export default function ChatMaker() {
   const [sceneMix, setSceneMix] = useState(false); // two picked scenes made as ONE photo
   const [sceneWay, setSceneWay] = useState<"place" | "full">(() => { try { return localStorage.getItem("ms-scene-way2") === "place" ? "place" : "full"; } catch { return "full"; } });
   const [scenePick, setScenePick] = useState<string[]>([]);
-  const [sceneGroup, setSceneGroup] = useState("Props · free");
+  const [sceneGroup, setSceneGroup] = useState("");
   const [sceneSoft, setSceneSoft] = useState<boolean>(() => { try { return localStorage.getItem("ms-scene-soft2") === "1"; } catch { return false; } });
   const logoAsked = useRef(false);
   const named = useRef<Record<string, boolean>>({}); // chats we've already asked a name for
@@ -348,6 +348,7 @@ export default function ChatMaker() {
   const facts = useRef<Record<string, Facts>>({}); // what each product photo shows (free vision read), so it's read once
   const wantLogo = useRef(false); // asked for their logo but we have none: the next upload is probably it
   const [, force] = useState(0);
+  const ctaCache = useRef(new Map<string, number>());
   const fitCache = useRef(new Map<string, Extras>()); // where the product photo fits, per size
   const [fix, setFix] = useState<{ swaps: Swap[]; id?: string } | null>(null); // free text change on an AI-drawn ad
   const [cuts, setCuts] = useState<Record<string, string>>({});
@@ -662,6 +663,14 @@ export default function ChatMaker() {
     }
     setBusy("");
   }
+  // "give?", "where is it": the latest ad as it is, never a change to it
+  function showLatest() {
+    const m = [...s.msgs].reverse().find((x): x is Extract<Msg, { kind: "ad" }> => x.role === "bot" && x.kind === "ad");
+    if (!m) return;
+    const z = m.size || s.size, rx = rxOf(m.tplId, z);
+    if (premium && info?.remix && templateById(m.tplId)?.spec && s.product.image && !rx?.img && !rx?.err) { say({ role: "bot", kind: "text", text: "It's still being made. The picture shows on your ad above as soon as it's ready, nothing for you to do." }); return; }
+    say({ role: "bot", kind: "ad", tplId: m.tplId, t: m.t, lang: m.lang, size: m.size, photo: m.photo, ex: m.ex, text: rx?.err ? "Here's your latest ad. Its premium picture didn't finish, so tap Try again on it." : "Here's your latest ad." });
+  }
   // One change to the ad on screen, in their words. Photo and logo asks are read by rules (always the same result);
   // everything else (words, tone, angle, language) goes to the copywriter, which returns only what changes.
   async function editAd(ask: string) {
@@ -671,6 +680,11 @@ export default function ChatMaker() {
     const rules = readAsk(ask);
     const notes: string[] = [];
     let ext: Extras = { ...(s.extras?.[tpl.id] || {}) };
+    const cta = readCta(ask);
+    if (cta !== undefined) {
+      if (cta === null) { if (ext.cta) { ext = { ...ext, cta: null }; notes.push("Took the CTA button off."); } }
+      else { ext = { ...ext, cta }; notes.push(`Added a **${cta.label}** button${cta.offer ? `, with “${cta.offer}” on its own line below it` : ""}, clear of your words.`); }
+    }
     if (rules.cut !== undefined) {
       const had = !!cuts[s.product.image];
       up({ keepBg: !rules.cut });
@@ -704,9 +718,10 @@ export default function ChatMaker() {
     };
     // Is there more to it than the photo/logo bit? ("add my logo and make it funnier")
     const bn = s.brand.name.replace(/[^\p{L}\p{N} ]/gu, "").trim();
-    const rest = (bn ? ask.replace(new RegExp(bn, "gi"), " ") : ask).replace(/\b(please|pls|also|and|i need|i want|it|to|have|inside|in|the|my|own|real|a|an|use|add|include|put|show|place|with|on|at|of)\b/gi, " ")
+    const askNoCta = cta === undefined ? ask : ask.replace(/\b(cta|call to action|button|shop now|buy now|order now|grab yours|grab now|get yours|get it now|book now|try now|claim now|add to cart|discount|off|free shipping|free delivery|cod|cash on delivery|below|above|under|over|beneath|code\s+\w+)\b|\d+\s*%|₹\s*\d[\d,]*/gi, " ");
+    const rest = (bn ? askNoCta.replace(new RegExp(bn, "gi"), " ") : askNoCta).replace(/\b(please|pls|also|and|i need|i want|it|to|have|inside|in|the|my|own|real|a|an|use|add|include|put|show|place|with|on|at|of)\b/gi, " ")
       .replace(/\b(product|photo|image|pic|picture|logo|top|bottom|left|right|corner|bigger|smaller|big|small)\b/gi, " ").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-    const needsWriter = !covers && (rest.split(/\s+/).filter((w) => w.length > 2).length >= 2 || (rules.product === undefined && rules.logo === undefined && !rules.grow && rules.cut === undefined));
+    const needsWriter = !covers && (rest.split(/\s+/).filter((w) => w.length > 2).length >= 2 || (rules.product === undefined && rules.logo === undefined && !rules.grow && rules.cut === undefined && cta === undefined));
     let reply = "", words: Words = {}, lang: Lang | "" = "", size: Size | "" = "";
     if (needsWriter && info?.copy) {
       setBusy("copy");
@@ -717,7 +732,9 @@ export default function ChatMaker() {
           hasPhoto, photoShown: shows(shownHtml, base.product.image) || !!ext.product, hasLogo, logoShown: !!ext.logo || shows(shownHtml, base.brand.logo) }) });
         const j = await r.json(); unsay(th);
         if (!r.ok) throw new Error(j.error || "Couldn't change it this time.");
-        reply = j.reply || ""; words = j.words || {};
+        // only lines that really changed count, and its reply only stands when something did change
+        words = Object.fromEntries(Object.entries((j.words || {}) as Words).filter(([k, v]) => tpl.fields.some((f) => f.key === k) && String(v ?? "").trim() && String(v) !== String(cur[k] ?? "")));
+        reply = Object.keys(words).length || (j.lang && j.lang !== s.lang) || (j.size && j.size !== s.size) ? j.reply || "" : "";
         if (["en", "hl", "hi"].includes(j.lang) && j.lang !== s.lang) lang = j.lang;
         if (SIZES.includes(j.size) && j.size !== s.size) size = j.size;
         const ok = (c: unknown): Corner | undefined => (CORNERS.includes(c as Corner) ? (c as Corner) : undefined);
@@ -732,7 +749,11 @@ export default function ChatMaker() {
     const nl = (lang || s.lang) as Lang, nz = (size || s.size) as Size;
     up((x) => ({ words: { ...x.words, [tpl.id]: nt }, edited: { ...x.edited, [tpl.id]: true }, extras: { ...(x.extras || {}), [tpl.id]: ext }, lang: nl, size: nz }));
     const changed = Object.keys(words).length || lang || size || rules.cut !== undefined || JSON.stringify(ext) !== JSON.stringify(s.extras?.[tpl.id] || {});
-    const text = [reply, ...notes].filter(Boolean).join(" ") || (changed ? "Done." : "I wasn't sure what to change there. Try saying it another way, like “make the headline shorter”.");
+    const what = Object.keys(words).map((k) => { const f = tpl.fields.find((x) => x.key === k); return `the ${(f?.label || k).toLowerCase()} to “${String(nt[k]).slice(0, 60)}”`; });
+    const rxNow = rxOf(tpl.id, nz), stillMaking = premium && remixable && !rxNow?.img && !rxNow?.err;
+    const text = changed
+      ? [reply || (what.length ? `Changed ${what.join(" and ")}.` : ""), ...notes, stillMaking ? "Your premium picture is still being made, so the change shows on it as soon as it's ready." : ""].filter(Boolean).join(" ") || "Done."
+      : [...notes].filter(Boolean).join(" ") || "I couldn't make that change in this layout, so your ad is the same. Try saying it another way, like “make the headline shorter”.";
     if (changed) say({ role: "bot", kind: "ad", tplId: tpl.id, t: nt, lang: nl, size: nz, photo: s.photo || undefined, ex: ext, text });
     else say({ role: "bot", kind: "text", text });
   }
@@ -740,11 +761,44 @@ export default function ChatMaker() {
   // Tries the asked size, then smaller; with no free spot at all, the photo gets its own strip (band) instead.
   // The product photo's spot is worked out for each size separately (a free spot at 1:1 isn't free at 9:16)
   function fitEx(adHtml: string, size: Size, e?: Extras): Extras | undefined {
+    if (e?.cta && typeof document !== "undefined") {
+      const ck = "cta|" + size + "|" + adHtml;
+      let y = ctaCache.current.get(ck);
+      if (y === undefined) { y = placeCta(adHtml, size); if (ctaCache.current.size > 60) ctaCache.current.clear(); ctaCache.current.set(ck, y); }
+      e = { ...e, cta: { ...e.cta, y } };
+    }
     if (!e?.product || e.product.pinned || typeof document === "undefined") return e;
     const key = size + "|" + e.product.size + "|" + (e.logo?.corner || "") + "|" + (cutSrc ? cutAr[s.product.image] || 1 : 0) + "|" + adHtml;
     let hit = fitCache.current.get(key);
     if (!hit) { hit = { ...e, product: placeFree(adHtml, e.product, e, size) }; if (fitCache.current.size > 60) fitCache.current.clear(); fitCache.current.set(key, hit); }
     return hit;
+  }
+  // Where the CTA goes: just under the words at the top (the headline and its line), or just above words at the
+  // bottom, never on top of a word. Measured on the ad itself, for each size.
+  function placeCta(adHtml: string, size: Size): number {
+    const [w, h] = DIMS[size];
+    const host = document.createElement("div");
+    host.style.cssText = `position:fixed;left:-40000px;top:0;width:${w}px;height:${h}px;pointer-events:none`;
+    host.innerHTML = adHtml; document.body.appendChild(host);
+    const R = host.getBoundingClientRect(), rows: { t: number; b: number }[] = [];
+    try {
+      const walk = document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
+      for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+        if (!n.textContent?.trim()) continue;
+        const rg = document.createRange(); rg.selectNodeContents(n);
+        for (const r of rg.getClientRects()) if (r.width && r.height) rows.push({ t: r.top - R.top, b: r.bottom - R.top });
+      }
+    } finally { host.remove(); }
+    const tallAd = h > w * 1.5, safeTop = tallAd ? 250 : 40, safeBot = tallAd ? 340 : 40, ctaH = 190;
+    const free = (y: number) => y >= safeTop && y + ctaH <= h - safeBot && !rows.some((r) => r.b > y - 12 && r.t < y + ctaH + 12);
+    const topRows = rows.filter((r) => r.t < h * 0.5), botRows = rows.filter((r) => r.t >= h * 0.5);
+    const tries = [
+      ...(topRows.length ? [Math.max(...topRows.map((r) => r.b)) + 36] : [safeTop + 20]),
+      ...(botRows.length ? [Math.min(...botRows.map((r) => r.t)) - ctaH - 36] : [h - safeBot - ctaH]),
+    ];
+    for (const y of tries) if (free(y)) return Math.round(y);
+    for (let y = safeTop; y + ctaH <= h - safeBot; y += 20) if (free(y)) return y;
+    return Math.round(tries[0]);
   }
   function placeFree(adHtml: string, v: NonNullable<Extras["product"]>, ex: Extras, size: Size = s.size): NonNullable<Extras["product"]> {
     const [w, h] = DIMS[size];
@@ -838,11 +892,7 @@ export default function ChatMaker() {
         : `Before I make your **${qn(tp.name)}**: here's your product cut out of its photo and your logo with no background. If one isn't right, tap a cleaner photo above. Then tap **${MAKE_IT.slice(2)}**.`, chips: flux ? [MAKE_IT, NEW_PHOTO] : [MAKE_IT, NEW_PHOTO, NO_GIFT] });
       return;
     }
-    if (mode !== "photo" && !s.msgs.some((m) => m.role === "bot" && (m.kind === "ad" || m.kind === "picks"))) { // no layout picked yet: the library layouts that suit this product, free
-      const fit = bestFits(pr.name, about);
-      if (fit.ids.length && mode === "template") { say({ role: "bot", kind: "picks", ids: fit.ids, text: `This looks like ${KIND_LABEL[fit.kind]}, so here are the layouts from the 400+ templates that suit it best, ${premium && info?.remix ? "shown as the real templates. Tap one and I'll make it with your product" : "already made with your product. Tap one to make it yours"}:` }); return; }
-      if (fit.ids.length && mode === "design") say({ role: "bot", kind: "picks", ids: fit.ids, text: `Free layouts from the 400+ templates that suit ${KIND_LABEL[fit.kind]}, already made with your product. Tap one to use it, or pick an idea below for an AI ad:` });
-    }
+    // no layout picked yet: only the researched ideas below (what people run for this kind of product), no separate picks block
     if (mode === "photo") { // listing photos: no ad goals, just the look
       if (pendingShot.current) { const ask = pendingShot.current; pendingShot.current = ""; shoot(ask, { fresh: true, imgs: pr.image ? [pr.image] : undefined }); return; }
       say({ role: "bot", kind: "text", text: "Got your product. Say the look, like **“beige background, minimal props”**, pick a ready-made scene, or tap one:", chips: [PICK_SCENE, ...presetsFor(`${pr.name} ${about}`).slice(0, 5).map((p) => p.label)] });
@@ -1101,6 +1151,7 @@ export default function ChatMaker() {
     }
     if (/^(undo|go back|back|previous( one| version)?)$/.test(low)) { undoVersion(-1); return; }
     if (mode === "design") { direct(text); return; }
+    if (mode === "template" && s.msgs.some((m) => m.role === "bot" && m.kind === "ad") && /^(give|give it|give it again|give me|give me it|show|show it|show me|show me it|where|where is it|wheres it|where is my ad|is it done|done|ready|any update|still waiting|hello|kahan|kaha|kahan hai|de do|send|send it|\?+)[\s?!.]*$/i.test(text.trim())) { showLatest(); return; } // asking for it, not a change
     if (mode === "template" && s.msgs.some((m) => m.role === "bot" && m.kind === "ad")) { editAd(text); return; } // any change, same format
     runPlan(text);
   }
@@ -2189,8 +2240,12 @@ export default function ChatMaker() {
             {scenesOpen && (() => {
               const lsc: Scene[] = LISTINGS.map((l) => ({ id: "ls-" + l.id, name: l.name, group: "Rooms · free", ask: "", fits: l.fits, thumb: "", tint: l.tint }));
               const psc: Scene[] = PROP_SCENES.map((l) => ({ id: "pp-" + l.id, name: l.name, group: "Props · free", ask: "", fits: l.fits, thumb: "", tint: l.colors[0][1], colors: l.colors.map((c) => c[0]) }));
-              const all = [...psc, ...lsc, ...scenesFor(sceneCat)], groups = ["Props · free", "Rooms · free", ...(sceneCat ? ["For you"] : []), "All", ...SCENE_GROUPS];
-              const g = groups.includes(sceneGroup) ? sceneGroup : groups[0];
+              if (fluxOn) { psc.forEach((x) => (x.group = "Props")); lsc.forEach((x) => (x.group = "Rooms")); }
+              // the category tabs first, with this product's own category at the very front
+              const kind = sceneKind(`${s.product.name} ${s.about}`), own = kind ? CAT_GROUP[kind] : "";
+              const cats = own ? [own, ...CAT_GROUPS.filter((x) => x !== own)] : CAT_GROUPS;
+              const all = [...psc, ...lsc, ...scenesFor(sceneCat)], groups = [...cats, ...(sceneCat ? ["For you"] : []), fluxOn ? "Props" : "Props · free", fluxOn ? "Rooms" : "Rooms · free", "All", ...SCENE_GROUPS];
+              const g = groups.includes(sceneGroup) ? sceneGroup : own || (sceneCat ? "For you" : fluxOn ? "Props" : "Props · free");
               const list = g === "For you" ? all.filter((x) => x.fits.includes(sceneCat)).concat(all.filter((x) => !x.fits.length)) : g === "All" ? all : all.filter((x) => x.group === g);
               const max = att.length ? 1 : 4;
               const toggle = (id: string) => setScenePick((p) => p.includes(id) ? p.filter((x) => x !== id) : max === 1 ? [id] : p.length >= max ? p : [...p, id]);

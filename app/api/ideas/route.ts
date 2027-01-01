@@ -21,6 +21,7 @@ BRAND: ${brand || "unknown"}
 PRICE: ${p.price ? `₹${p.price}${p.was && p.was > p.price ? ` (MRP ₹${p.was})` : ""}` : "not given"}
 
 RESEARCH with Google Search (several searches):
+0. FIRST work out exactly what kind of product this is (e.g. "fridge magnet / home decor gift", "silver necklace", "bluetooth speaker", "rudraksha bracelet") and search for the static ads people are running RIGHT NOW for that exact kind of product in India: Meta Ad Library pages (facebook.com/ads/library) for brands selling it, ad swipe files, Instagram sponsored posts. Every idea must come from an ad style you saw used for this kind of product or one very close to it. Never pitch a format whose usual subject is a different category (no gym, protein or skincare framing for a home decor item, and so on).
 1. The niche: 3 to 5 competitor brands in India selling this kind of product. What do their Meta / Instagram ads say and look like right now? Look for Meta Ad Library mentions, ad teardown posts, case studies, their Instagram. Ads running a long time are the winners: note them.
 2. Booming static formats in 2026 across ALL D2C niches (not just this one): which static ad formats are brands copying because they work (e.g. notes-app, chat screenshots, comparison tables, comment sections, fake news front pages, receipts, lock-screen notifications). Look for ad swipe files, agency posts, Meta ads trend articles.
 
@@ -31,7 +32,7 @@ For each idea:
 - "title": a short, catchy name for the idea (max 6 words)
 - "angle": what the ad says, specific to THIS product (one line)
 - "hook": the headline, ready to use, max 12 words. No price or discount unless the idea is about the offer.
-- "why": why it will work, with the evidence you found (e.g. "Brand X has run a comparison ad for 3 months", "Chat-screenshot statics are the most copied D2C format this year"). Be concrete. Never invent numbers, reviews or ad run times you didn't find.
+- "why": why it will work, naming the ads you saw for this kind of product (e.g. "Brand X has run a comparison ad for 3 months", "Chat-screenshot statics are the most copied D2C format this year"). Be concrete. Never invent numbers, reviews or ad run times you didn't find.
 - "seen": the brand or source where you saw it working (short), or "" if it's a cross-niche trend
 - "usesPrice": true only if the idea is about the price/offer
 Order the ideas strongest first. Never use these words: elevate, unlock, transform, journey, game-changer.
