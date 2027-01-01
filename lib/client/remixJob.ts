@@ -87,5 +87,7 @@ export async function remixAd(o: {
     if ((score == null || score >= 8) && overlap < 0.05) break;
   }
   if (!best) throw new Error(err || "The premium picture failed.");
+  // the checker couldn't find their product in any try: never show a picture without it
+  if (check && best.score != null && best.score < 5) throw new Error("it came out without your product");
   return { img: best.img, grid: best.grid, tries, inr, score: best.score, diffs: best.diffs, overlap: best.overlap };
 }

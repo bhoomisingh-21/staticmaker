@@ -51,13 +51,31 @@ const KIND_CATS: Record<string, string[]> = {
   electronics: ["Tech & gadgets", "Home & kitchen", "Software & tech"], jewellery: ["Fashion & accessories"], clothes: ["Fashion & accessories"],
   beauty: ["Beauty & skincare", "Personal care"], festive: ["Home & kitchen"],
 };
+// words that mark a template as made for that kind of product (its name, note or the words on it)
+const KIND_WORDS: Record<string, RegExp> = {
+  jewellery: /jewel|necklace|bracelet|bangle|\brings?\b|earring|pendant|anklet|giva|silver|\bgold\b|925|diamond|making charges/i,
+  clothes: /shirt|\btees?\b|hoodie|jacket|dress|kurta|saree|\bsari\b|denim|jeans|sweater|windcheater|cotton|linen|apparel/i,
+  beauty: /skin|serum|cream|\bglow|\bface\b|\bhair|\blips?\b|spf|sunscreen|beauty|derma|shade/i,
+  electronics: /speaker|audio|\bsound|smartwatch|earbud|headphone|charger|battery|bluetooth|gadget/i,
+};
+// library ads in "Fashion & accessories" sorted by what they actually show (looked at one by one)
+const KIND_IDS: Record<string, string[]> = {
+  jewellery: ["i004", "i060", "i061", "i062", "i066", "i079", "i083", "i084", "i087", "i095", "i102", "i109"],
+  clothes: ["w14", "i003", "i021", "i022", "i023", "i024", "i029", "i030", "i031", "i076", "i100", "c17", "i108"],
+};
+const tagOf = (t: Template) => { const id = t.id.replace(/^lib-/, ""); return Object.keys(KIND_IDS).find((k) => KIND_IDS[k].includes(id)); };
+const txt = new Map<string, string>();
+const words = (t: Template) => { let v = txt.get(t.id); if (v === undefined) { const x = t as Template & { sample?: unknown; cat?: string }; v = `${t.name} ${t.why || ""} ${JSON.stringify(x.sample || "")}`; txt.set(t.id, v); } return v; };
 const ANY_FAM = ["screenshot", "review", "offer", "urgency", "us-vs-them", "gift", "callouts", "product"];
 export function libraryFor(kind: string | null, exclude: string[] = [], n = 12): Idea[] {
   const cats = kind ? KIND_CATS[kind] || [] : ["Home & kitchen", "Tech & gadgets"];
   const all = codedTemplates as (Template & { fam?: string[]; cat?: string })[];
   const fest = (t: { fam?: string[] }) => Number((t.fam || []).includes("festive")); // a festival greeting only suits its season: last
-  const mine = all.filter((t) => t.cat && cats.includes(t.cat)).sort((a, b) => fest(a) - fest(b));
-  const any = all.filter((t) => !t.cat && (t.fam || []).some((f) => ANY_FAM.includes(f)));
+  const re = kind ? KIND_WORDS[kind] : undefined, fit = (t: Template) => Number(tagOf(t) === kind || (!tagOf(t) && !!re && re.test(words(t)))); // made for this kind first
+  // made for ANOTHER kind of product (a hoodie ad for a bracelet): left out
+  const other = (t: Template) => !!kind && !fit(t) && (!!tagOf(t) || Object.entries(KIND_WORDS).some(([k, r]) => k !== kind && r.test(words(t))));
+  const mine = all.filter((t) => t.cat && cats.includes(t.cat) && !other(t)).sort((a, b) => fit(b) - fit(a) || fest(a) - fest(b));
+  const any = all.filter((t) => !t.cat && (t.fam || []).some((f) => ANY_FAM.includes(f)) && !other(t)).sort((a, b) => fit(b) - fit(a));
   const out: Idea[] = [], names = new Set<string>();
   for (const t of [...mine, ...any]) {
     if (exclude.includes(t.id) || names.has(t.name)) continue;

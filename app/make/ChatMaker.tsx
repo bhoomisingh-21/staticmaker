@@ -159,6 +159,8 @@ type Info = { engines: string[]; labels: Record<string, string>; default: string
 type Rx = { img?: string; bg?: boolean; grid?: ObjGrid | null; busy?: boolean; note?: string; err?: string; quota?: boolean; inr?: number; tries?: number; score?: number | null };
 
 // Neutral until we read the real brand colours (never makestatics orange)
+// never wait forever on a picture: after ms it fails with a message (the ad then offers Try again)
+const withLimit = <T,>(ms: number, p: Promise<T>) => Promise.race([p, new Promise<never>((_, no) => setTimeout(() => no(new Error("it took too long, so I stopped it")), ms))]);
 const START_BRAND: Brand = { name: "Your brand", primary: "#1C1C1C", second: "#E9DCC8", ink: "#141414", paper: "#F6F1EA" };
 const SIZES: Size[] = ["1:1", "4:5", "9:16"];
 const SCENES = ["Bathroom shelf, soft morning light", "Marble counter with fresh flowers", "Held in hand outdoors, golden hour", "Cosy bed with linen sheets", "Studio backdrop in brand colour", "Festive Diwali table with diyas"];
@@ -246,6 +248,7 @@ export default function ChatMaker() {
   const endRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const kitLogos = useRef<string[]>([]); // the logos found on their site, offered again on "Change logo"
+  const suggestRun = useRef(0); // which product the live-ads check belongs to
   const refPick = useRef(false); // "Upload an ad you like": the next upload is a reference ad, its layout copied for their product
   const logoRef = useRef<HTMLInputElement>(null); // "upload the right logo"
   const [scenesOpen, setScenesOpen] = useState(false);
@@ -515,16 +518,27 @@ export default function ChatMaker() {
     unsay(th);
     const saved = kit ? savedLogo(kit.site) : "";
     if (kit) kitLogos.current = (kit.logos?.length ? kit.logos : kit.logo ? [kit.logo] : []).slice(0, 4);
-    const brand = kit ? { ...applyKit(kit, s.brand), ...(saved ? { logo: saved } : {}) } : s.brand;
+    // a link from another site is another brand: start from that site, never the last brand used
+    const host = u.hostname.replace(/^www\./, ""), same = (s.brand.site || "").replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/.*$/, "") === host;
+    const base: Brand = same ? s.brand : { ...START_BRAND, site: host, name: host.split(".")[0].replace(/^./, (c) => c.toUpperCase()) };
+    const brand = kit ? { ...applyKit(kit, base), ...(saved ? { logo: saved } : {}) } : base;
     if (kit) up({ showLogo: true,  brand, tone: { tone: kit.tone || [], voiceLine: kit.voiceLine || "" }, ...(kit.hinglish ? { lang: "hl" as Lang } : {}) });
+    else if (!same) { kitLogos.current = []; up({ brand }); }
     if (prod?.ok) {
       const p = prod.j as PageProduct;
-      const nb = p.brand && brand.name === START_BRAND.name ? { ...brand, name: p.brand } : brand;
+      const nb = p.brand && (brand.name === START_BRAND.name || (!same && !kit?.name)) ? { ...brand, name: p.brand } : brand;
       const np = { name: shortName(p.title), image: p.images[0] || "", price: p.price, was: p.was };
       const facts = pageFacts(p);
-      setProduct(np, { images: p.images, about: facts, brand: nb });
-      // the main photo is the clearest shot of the product alone (not a listing graphic with words), cropped to it
-      if (info?.remix && p.images.length > 1) bestPhoto(p.images, np.name || "the product").then((d) => { if (d && d !== np.image) up((x) => (x.product.image === np.image ? { product: { ...x.product, image: d }, images: [d, ...x.images.filter((y) => y !== d)] } : {})); }).catch(() => null);
+      // the main photo is the clearest whole shot of the product (not a listing graphic with words). Chosen BEFORE
+      // the product is set, so the photo never changes under an ad that's already being made (that restarted it)
+      let imgs = p.images;
+      if (info?.remix && p.images.length > 1) {
+        const th2 = say({ role: "bot", kind: "thinking", text: "Picking your clearest product photo…" });
+        const d = await Promise.race([bestPhoto(p.images, np.name || "the product").catch(() => ""), new Promise<string>((r) => setTimeout(() => r(""), 9000))]);
+        unsay(th2);
+        if (d && d !== np.image) { np.image = d; imgs = [d, ...p.images.filter((y) => y !== d)]; }
+      }
+      setProduct(np, { images: imgs, about: facts, brand: nb });
       say({ role: "bot", kind: "product", text: `Got it: **${shortName(p.title)}**${p.price ? `, ${rupee(p.price)}` : ""}.` });
       if (kit && !saved) askLogo(kit);
       afterProduct(np, nb, facts, kit?.hinglish ? "hl" : undefined);
@@ -907,21 +921,31 @@ export default function ChatMaker() {
   }
   // Ideas for THEIR product, straight away: quick picks now, then researched ones (what rivals run, what's booming)
   async function suggest(pr: Product, br: Brand, about = "") {
-    // 1) ads running right now for the same kind of product, with the brand and how long each has run: from the
-    //    Burrow extension when it's installed (free, in their browser), else from the Ad Library through Apify
-    const id = say({ role: "bot", kind: "comps", loading: true, ads: [], shown: 12, text: "Finding winning ads for products like yours…" });
-    let ads = await fromExtension(pr.name).catch(() => null);
-    if (!ads?.length) {
-      try {
-        const q = new URLSearchParams({ q: pr.name || "", about: about.slice(0, 380), brand: br.name || "", site: br.site || "" });
-        const r = await fetch("/api/competitors?" + q.toString()); const j = await r.json().catch(() => ({}));
-        ads = Array.isArray(j.ads) ? j.ads as CompAd[] : [];
-      } catch { ads = []; }
-    }
-    if (ads.length) { say({ id, role: "bot", kind: "comps", ads, shown: 12, text: "Winning ads for products like yours. Tap one to make yours:" }); return; }
-    // 2) none found: proven formats from the library, the product's own category first (never called competitors)
+    const run = ++suggestRun.current; // a newer product stops this one's checking
     const kind = sceneKind(`${pr.name} ${about}`);
-    say({ id, role: "bot", kind: "ideas", ideas: libraryFor(kind, [], 12), text: "Winning ad templates for your product. Tap one to make yours:" });
+    // 1) proven formats for this kind of product, straight away (never a wait)
+    say({ role: "bot", kind: "ideas", ideas: libraryFor(kind, [], 12), text: "Winning ad templates for your product. Tap one to make yours:" });
+    // 2) ads running right now for the same kind of product, with the brand and how long each has run: from the
+    //    Burrow extension when it's installed (free, in their browser), else from the Ad Library through Apify.
+    //    They come in below the templates when ready; nothing waits on them.
+    const id = say({ role: "bot", kind: "comps", loading: true, ads: [], shown: 12, text: "Also finding ads brands run now for products like yours…" });
+    const show = (ads: CompAd[]) => { if (run !== suggestRun.current) { unsay(id); return; } if (ads.length) up((x) => ({ msgs: x.msgs.map((y) => (y.id === id ? { id, role: "bot", kind: "comps", ads, shown: 12, text: "Winning ads running now for products like yours. Tap one to make yours:" } as Msg : y)) })); else unsay(id); };
+    const ext = await fromExtension(pr.name).catch(() => null);
+    if (ext?.length) { show(ext); return; }
+    const get = async (qs: string, ms: number) => { const c = new AbortController(); const t = setTimeout(() => c.abort(), ms); try { const r = await fetch("/api/competitors?" + qs, { signal: c.signal }); return await r.json(); } catch { return null; } finally { clearTimeout(t); } };
+    const j = await get(new URLSearchParams({ q: pr.name || "", about: about.slice(0, 380), brand: br.name || "", site: br.site || "" }).toString(), 25000);
+    if (Array.isArray(j?.ads) && j.ads.length) { show(j.ads); return; }
+    const runs: string[] = Array.isArray(j?.runs) ? j.runs : [];
+    if (!runs.length) { show([]); return; }
+    const qs = new URLSearchParams({ runs: runs.join(","), words: (j.words || []).join(","), brand: br.name || "", site: br.site || "" }).toString();
+    let best: CompAd[] = [];
+    for (let k = 0; k < 40 && run === suggestRun.current; k++) { // about 3 minutes at most, then the templates are all
+      await new Promise((r) => setTimeout(r, k < 2 ? 8000 : 5000));
+      const c = await get(qs, 20000);
+      if (Array.isArray(c?.ads) && c.ads.length >= best.length) best = c.ads;
+      if (c?.done) break;
+    }
+    show(best);
   }
   // The Burrow Ad Library extension, when installed, answers from the person's own browser (free). Nothing installed: null
   function fromExtension(q: string): Promise<CompAd[] | null> {
@@ -1201,7 +1225,7 @@ export default function ChatMaker() {
   }
   // ── AI design: the whole ad drawn by an image model, words included ──
   const mode: Mode = s.mode || "design";
-  const lastIdeasId = [...s.msgs].reverse().find((m) => m.role === "bot" && (m.kind === "ideas" || m.kind === "comps"))?.id, lastGridId = lastIdeasId;
+  const lastIdeasId = [...s.msgs].reverse().find((m) => m.role === "bot" && (m.kind === "ideas" || (m.kind === "comps" && !m.loading)))?.id, lastGridId = lastIdeasId;
   const lastShot = [...s.msgs].reverse().find((m) => m.role === "bot" && m.kind === "shot") as Extract<Msg, { kind: "shot" }> | undefined;
   // ── Product photos: a short request → a full photographer's brief → ONE photo of the real product ──
   // The real logo file on the last photo, where they said: no new picture, the photo itself never changes
@@ -1947,7 +1971,7 @@ export default function ChatMaker() {
       }
       const ref = await productRef([s.product.image, ...s.images], s.product.name || "the product", 512); // only the main product
       const words = x.id === tpl.id ? t : wordsFor(x);
-      const out = await remixAd({
+      const out = await withLimit(150000, remixAd({
         tpl: sp.id, size: z, product: s.product.name || "the product", base: baseImg, ref, onNote: note,
         orig: kind === "inpic" ? await shrink(`/statics/full/${sp.id}.webp`, 768, 0.9) : undefined, check: !bgOnly,
         // a designed layout (chat screen, card, table): everything outside the product's spot stays exactly as drawn
@@ -1957,7 +1981,7 @@ export default function ChatMaker() {
           const host = await offscreen(renderAdRaw(x, { ...base, t: words, lang: s.lang, remix: img }, z), w, h);
           try { await fitText(host); return clearOfProduct(host, grid, w, h); } finally { host.remove(); }
         },
-      });
+      }));
       putImage("rx:" + k, out.img).catch(() => null);
       setRemixes((r) => ({ ...r, [k]: { img: out.img, bg: bgOnly, grid: out.grid, inr: out.inr, tries: out.tries, score: out.score } }));
       track("remix", { tpl: sp.id, size: z, tries: out.tries, score: out.score ?? -1 });
@@ -2068,6 +2092,7 @@ export default function ChatMaker() {
     const rx = remixes[rxKey(id, z)];
     if (rx?.img) return null;
     if (rx?.err) return <span className="cm-rx-over bad">{rx.quota ? rx.err : `The premium picture failed: ${rx.err}`}<br /><span role="button" tabIndex={0} className="cm-rx-btn" onClick={(e) => { e.stopPropagation(); startRemix(x, z, true); }}>Try again</span></span>;
+    if (!rx?.busy && !(id === tpl.id && z === s.size && remixable)) return null; // nothing is being made for this one: show it as it is
     return <span className="cm-rx-over"><span className="cm-spin" /> {rx?.note || "Making your premium ad with your real product…"}</span>;
   }
   function adCard(m: Extract<Msg, { kind: "ad" }>, latest: boolean) {
