@@ -232,8 +232,11 @@ export function renderSpec(sp: Spec, d: AdData, W: number, H: number): string {
   const words = (k: string) => slot(d.t[k] ?? sp.w[k] ?? "", d);
   const out: string[] = [];
   const hasPro = sp.L.some((l) => l.t === "pro" && l.b[2] * (l.b[3] || l.b[2]) > 600); // a real product spot, not small thumbnails
+  // A designed layout (bubbles, receipts, lines, cards): the smart fit may resize the product only. Its moves and
+  // colour changes to the other pieces broke them (a badge away from its circle, white words on a label turned black)
+  const designedL = !isPhotoBg && sp.L.filter((l) => ["box", "line", "svg", "ico", "chat", "list", "stars"].includes(l.t)).length >= 2;
   sp.L.forEach((L0, idx) => {
-    const A = d.adj?.L?.[idx];
+    const A = designedL && L0.t !== "pro" && L0.t !== "pho" ? undefined : d.adj?.L?.[idx];
     if (A?.hide && L0.t !== "pro") return;
     const L = (A ? { ...L0, b: [L0.b[0] + (A.dx || 0), L0.b[1] + (A.dy || 0), L0.b[2], L0.b[3]], ...("s" in L0 && A.s ? { s: (L0 as { s: number }).s * Math.max(0.6, Math.min(1.5, A.s)) } : {}), ...(A.c && /^#[0-9a-f]{6}$/i.test(A.c) && "c" in L0 ? { c: A.c } : {}) } : L0) as Layer;
     if (remix && !d.remixBg && (L.t === "pro" || L.t === "pho")) return; // the product and photos are in the remixed picture
@@ -383,7 +386,7 @@ export function renderSpec(sp: Spec, d: AdData, W: number, H: number): string {
     : cutOnly(d)
     ? `<div style="position:absolute;inset:0;z-index:0;background:${backdrop(d, !!sp.dim)}"></div>${placed(d, sp.ps || [18, 30, 64, 62], W, H, 0)}`
     : `<div style="position:absolute;inset:0;z-index:0">${photoImg(d, 0, W)}${sp.dim ? `<div style="position:absolute;inset:0;background:rgba(0,0,0,${sp.dim})"></div>` : ""}</div>`;
-  return `<div class="ms" style="width:${W}px;height:${H}px;background:${sp.bg.startsWith("photo") ? "#222" : col(sp.bg, d)}">${bg}${out.join("")}</div>`;
+  return `<div class="ms${designedL ? " ms-keep" : ""}" style="width:${W}px;height:${H}px;background:${sp.bg.startsWith("photo") ? "#222" : col(sp.bg, d)}">${bg}${out.join("")}</div>`;
 }
 
 // A library spec as a Make template: same editor, same copywriter, same download

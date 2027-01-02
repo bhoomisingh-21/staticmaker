@@ -2182,7 +2182,7 @@ export default function ChatMaker() {
     // would wipe its boxes and lines. It keeps the template exactly as drawn, with their real product
     const designedL = designedLayout(sp);
     if (bgOnly && designedL) return;
-    if (!again) { const saved = await getImage("rx:" + k).catch(() => null); if (saved) { const grid = bgOnly ? null : await objectGrid(saved).catch(() => null); setRemixes((r) => ({ ...r, [k]: { img: saved, grid, bg: bgOnly } })); return; } }
+    if (!again) { const saved = await getImage("rx2:" + k).catch(() => null); if (saved) { const grid = bgOnly || designedL ? null : await objectGrid(saved).catch(() => null); setRemixes((r) => ({ ...r, [k]: { img: saved, grid, bg: bgOnly } })); return; } }
     const note = (t2: string) => setRemixes((r) => ({ ...r, [k]: { ...r[k], busy: true, note: t2, err: undefined, quota: false } }));
     note(bgOnly ? "Restyling this layout to suit your product…" : "Making the premium version with your real product…");
     try {
@@ -2225,7 +2225,7 @@ export default function ChatMaker() {
           try { await fitText(host); return clearOfProduct(host, grid, w, h); } finally { host.remove(); }
         },
       }));
-      putImage("rx:" + k, out.img).catch(() => null);
+      putImage("rx2:" + k, out.img).catch(() => null);
       setRemixes((r) => ({ ...r, [k]: { img: out.img, bg: bgOnly, grid: keepBoxes ? null : out.grid, inr: out.inr, tries: out.tries, score: out.score } })); // kept in its spot: nothing to move the words away from
       track("remix", { tpl: sp.id, size: z, tries: out.tries, score: out.score ?? -1 });
     } catch (e) {

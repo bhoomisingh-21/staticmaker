@@ -9,6 +9,7 @@ const loadImg = (src: string) => new Promise<HTMLImageElement>((res, rej) => { c
 export async function fixContrast(root: HTMLElement | null): Promise<number> {
   if (!root) return 0;
   const ad = root.querySelector<HTMLElement>(".ms"); if (!ad) return 0;
+  if (ad.classList.contains("ms-keep")) return 0; // a designed layout kept as drawn: its own colours are right
   const bgEl = ad.querySelector<HTMLImageElement>(":scope > img"); if (!bgEl) return 0;
   let pic: HTMLImageElement; try { pic = await loadImg(bgEl.src); } catch { return 0; }
   // the picture as it is drawn on the ad (cover, plus any slide or zoom), at a small size
@@ -29,9 +30,16 @@ export async function fixContrast(root: HTMLElement | null): Promise<number> {
     return n ? t / n : null;
   };
   let changed = 0;
+  // the layout's own boxes (a label, a badge, a bubble): words drawn on one are judged against that box, not the picture
+  const boxes = [...ad.querySelectorAll<HTMLElement>('[style*="--l:box"]')].map((el) => {
+    const painted = [el, ...el.querySelectorAll<HTMLElement>("*")].map((x) => parse(getComputedStyle(x).backgroundColor)).find(Boolean);
+    return painted ? { r: el.getBoundingClientRect(), l: lum(...painted), z: Number(getComputedStyle(el).zIndex) || 0 } : null;
+  }).filter((x): x is { r: DOMRect; l: number; z: number } => !!x);
   // words
   for (const e of ad.querySelectorAll<HTMLElement>('[style*="--l:txt"]')) {
-    if ([...e.querySelectorAll<HTMLElement>("*")].some((x) => parse(getComputedStyle(x).backgroundColor))) continue; // a label with its own box
+    if ([e, ...e.querySelectorAll<HTMLElement>("*")].some((x) => parse(getComputedStyle(x).backgroundColor))) continue; // a label with its own box
+    { const b0 = e.getBoundingClientRect(), cx = b0.left + b0.width / 2, cy = b0.top + b0.height / 2, z = Number(getComputedStyle(e).zIndex) || 0;
+      if (boxes.some((x) => x.z <= z && cx >= x.r.left && cx <= x.r.right && cy >= x.r.top && cy <= x.r.bottom)) continue; } // sits on one of the layout's boxes: keep its colour
     const inner = (e.firstElementChild as HTMLElement | null) || e;
     const col = parse(getComputedStyle(inner).color); if (!col) continue;
     const rg = document.createRange(); rg.selectNodeContents(e); const b = rg.getBoundingClientRect();

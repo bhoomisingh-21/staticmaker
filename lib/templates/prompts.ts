@@ -32,7 +32,7 @@ BRAND: ${i.brand.name}${i.brand.site ? ` (${i.brand.site})` : ""}${i.brand.tone?
 PRODUCT: ${p.name}${price}${p.about ? `\nPRODUCT FACTS (from its own page; the only things you may claim): ${p.about}` : ""}
 ${i.idea ? `THE USER'S IDEA (follow it): ${i.idea}\n` : ""}LANGUAGE: ${LANG[i.lang]}
 
-FIELDS (match each example's length and number of lines; the example is for a different product):
+FIELDS (match each example's length and number of lines; the example is for a different product; a line break in an example only shows where that text wraps, so every field must still end as a finished thought, never stopping mid-sentence):
 ${fields}
 
 Rules:
@@ -168,6 +168,24 @@ ${c.badge ? `5. A small round sticker: "${c.badge}".` : ""}
 Brand colours: ${i.brand.primary} (main), ${i.brand.second} (accent), text ${i.brand.ink}. Use them for the pill, button and headline accent.
 Layout: text sits on calm areas, never covering the product; generous margins; clear hierarchy (headline, then product, then price and button).
 Do NOT add any other text, fake logos, watermarks, QR codes, star ratings, extra products or misspelled words. The product must look real, not AI: true materials, real proportions, natural imperfections.${lay}`;
+}
+
+// Lines the copywriter left half-written ("…just got a little"): the example ended its thought, this one stops mid-way
+const DANGLING = /\b(a|an|the|and|or|but|to|of|for|with|your|my|our|its|their|is|are|was|were|be|just|got|get|gets|so|from|that|this|these|little|than|into|as|it's|you're|we're|very|comes|has|have|will|can)$/i;
+export function unfinishedFields(tpl: Template, out: Record<string, string>, example: Record<string, string>): string[] {
+  return tpl.fields.filter((f) => {
+    const t = String(out[f.key] ?? "").trim(), ex = String(example[f.key] ?? "").trim();
+    if (!t || /\[/.test(t) || f.kind === "list" || t.length < 12) return false;
+    const last = t.split(/\s+/).pop() || "";
+    if (DANGLING.test(last.replace(/[^\p{L}'’]/gu, ""))) return true;
+    const exDone = /[.!?…)"”\p{Extended_Pictographic}]$/u.test(ex), tDone = /[.!?…)"”\p{Extended_Pictographic}\d%]$/u.test(t);
+    return exDone && !tDone && ex.length > 30 && t.length < ex.length * 0.75;
+  }).map((f) => f.key);
+}
+export function finishPrompt(keys: string[], out: Record<string, string>, example: Record<string, string>): string {
+  return `These ad lines stop in the middle of a sentence. Rewrite each one so it is a complete, natural line with the same meaning, about the same length as its example (never longer than the example by more than a few words). Keep any product name, price or emoji that is there.
+${keys.map((k) => `- ${k}: now "${out[k]}" · example of the finished shape: "${example[k] ?? ""}"`).join("\n")}
+Return ONLY a JSON object with exactly these keys: ${keys.join(", ")}.`;
 }
 
 // Safety net on the copywriter's answer: in fields that show customer comments, reviews or testimonials, any line

@@ -3,7 +3,7 @@
 import { NextResponse } from "next/server";
 import { copyJsonStrict, hasCopywriter } from "@/lib/ai/text";
 import { templateById } from "@/lib/templates";
-import { fillPrompt, keepReviewsReal } from "@/lib/templates/prompts";
+import { fillPrompt, finishPrompt, keepReviewsReal, unfinishedFields } from "@/lib/templates/prompts";
 import { guard } from "@/lib/maker/serverInputs";
 
 export const runtime = "nodejs";
@@ -27,6 +27,17 @@ export async function POST(req: Request) {
   let out: Record<string, string>;
   try { out = await copyJsonStrict<Record<string, string>>(prompt, schema); }
   catch (e) { return NextResponse.json({ error: (e as Error).message }, { status: 502 }); }
+  // a line left half-written gets one quick repair; if it still isn't finished, the template's own line is used
+  const cur: Record<string, string> = Object.fromEntries(tpl.fields.map((f) => [f.key, String(b.current?.[f.key] ?? "").slice(0, 600)]));
+  let bad = unfinishedFields(tpl, out, cur);
+  if (bad.length) {
+    try {
+      const fx = await copyJsonStrict<Record<string, string>>(finishPrompt(bad, out, cur), { type: "OBJECT", properties: Object.fromEntries(bad.map((k) => [k, s])), required: bad });
+      for (const k of bad) if (String(fx?.[k] ?? "").trim()) out[k] = String(fx[k]);
+    } catch { /* falls back below */ }
+    bad = unfinishedFields(tpl, out, cur);
+    for (const k of bad) out[k] = cur[k] || out[k];
+  }
   const t = keepReviewsReal(tpl, Object.fromEntries(tpl.fields.map((f) => [f.key, String(out[f.key] ?? "").slice(0, 600)])), String(b.product?.about || ""));
   return NextResponse.json({ t });
 }
