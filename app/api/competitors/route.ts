@@ -65,7 +65,7 @@ async function call(path: string, init: RequestInit = {}, ms = 12000): Promise<u
 // for an ad that sells), so every one is a winner, not a test from last week; it runs on Apify for a minute or two, and Make checks back (never waits on it)
 async function startRun(query: string): Promise<string> {
   const actor = process.env.APIFY_ADS_ACTOR || "blackfalcondata~facebook-ads-library-scraper";
-  const j = await call(`/v2/acts/${actor}/runs?timeout=240`, { method: "POST", body: JSON.stringify({ query, country: "IN", activeStatus: "ACTIVE", mediaType: "IMAGE", maxResults: 30, sortBy: "MOST_IMPRESSIONS", startDateMax: new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10) }) }) as { data?: { id?: string } } | null;
+  const j = await call(`/v2/acts/${actor}/runs?timeout=90`, { method: "POST", body: JSON.stringify({ query, country: "IN", activeStatus: "ACTIVE", mediaType: "IMAGE", maxResults: 30, sortBy: "MOST_IMPRESSIONS", startDateMax: new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10) }) }) as { data?: { id?: string } } | null;
   return String(j?.data?.id || "");
 }
 const RUN_ID = /^[A-Za-z0-9]{8,32}$/;
@@ -110,12 +110,13 @@ export async function GET(req: Request) {
   const brand = clip(u.get("brand"), 60).toLowerCase(), site = clip(u.get("site"), 120).toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/.*$/, "");
   const runs = (u.get("runs") || "").split(",").filter((x) => RUN_ID.test(x)).slice(0, 2);
   if (runs.length) {
+    const last = u.get("final") === "1"; // Make's last look (about 2 minutes in): use whatever the reads found so far
     const words = (u.get("words") || "").split(",").map((w) => clip(w, 20).toLowerCase()).filter((w) => w.length > 2).slice(0, 8);
     const st = await Promise.all(runs.map(async (id) => {
       const r = await call(`/v2/actor-runs/${id}`) as { data?: { status?: string } } | null;
       const status = String(r?.data?.status || "");
-      const over = OVER.has(status) || !r; // an unreadable run counts as over, so Make never waits on it
-      const items = OVER.has(status) ? await call(`/v2/actor-runs/${id}/dataset/items?clean=true&limit=60`, {}, 15000) : null;
+      const over = OVER.has(status) || !r || last; // an unreadable run counts as over, so Make never waits on it
+      const items = OVER.has(status) || (last && r) ? await call(`/v2/actor-runs/${id}/dataset/items?clean=true&limit=60`, {}, 15000) : null;
       return { over, rows: Array.isArray(items) ? items as Row[] : [] };
     }));
     const done = st.every((x) => x.over);

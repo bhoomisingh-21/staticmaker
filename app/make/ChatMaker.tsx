@@ -955,23 +955,29 @@ export default function ChatMaker() {
     //    Burrow extension when it's installed (free, in their browser), else from the Ad Library through Apify.
     //    They come in below the templates when ready; nothing waits on them.
     const id = say({ role: "bot", kind: "comps", loading: true, ads: [], shown: 12, text: "Also finding ads brands run now for products like yours…" });
-    const show = (ads: CompAd[]) => { if (run !== suggestRun.current) { unsay(id); return; } if (ads.length) up((x) => ({ msgs: x.msgs.map((y) => (y.id === id ? { id, role: "bot", kind: "comps", ads, shown: 12, text: "Winning ads running now for products like yours. Tap one to make yours:" } as Msg : y)) })); else unsay(id); };
-    const ext = await fromExtension(pr.name).catch(() => null);
-    if (ext?.length) { show(ext); return; }
-    const get = async (qs: string, ms: number) => { const c = new AbortController(); const t = setTimeout(() => c.abort(), ms); try { const r = await fetch("/api/competitors?" + qs, { signal: c.signal }); return await r.json(); } catch { return null; } finally { clearTimeout(t); } };
-    const j = await get(new URLSearchParams({ q: pr.name || "", about: about.slice(0, 380), brand: br.name || "", site: br.site || "" }).toString(), 25000);
-    if (Array.isArray(j?.ads) && j.ads.length) { show(j.ads); return; }
-    const runs: string[] = Array.isArray(j?.runs) ? j.runs : [];
-    if (!runs.length) { show([]); return; }
-    const qs = new URLSearchParams({ runs: runs.join(","), words: (j.words || []).join(","), brand: br.name || "", site: br.site || "", q: pr.name || "" }).toString();
+    const show = (ads: CompAd[]) => { if (run !== suggestRun.current) { unsay(id); return; } if (ads.length) up((x) => ({ msgs: x.msgs.map((y) => (y.id === id ? { id, role: "bot", kind: "comps", ads, shown: 12, text: "Winning ads running now for products like yours. Tap one to make yours:" } as Msg : y)) })); else up((x) => ({ msgs: x.msgs.map((y) => (y.id === id ? noLive : y)) })); };
+    const noLive = { id, role: "bot", kind: "text", text: "No brands are running image ads for this kind of product on Meta right now, so the ideas above are your best starting point." } as Msg;
+    // Two minutes at most from here, whatever happens: after that it shows what it found, or goes quietly
+    const end = Date.now() + 110000;
+    const guard = setTimeout(() => up((x) => ({ msgs: x.msgs.map((y) => (y.id === id && y.role === "bot" && y.kind === "comps" && y.loading ? noLive : y)) })), 120000);
     let best: CompAd[] = [];
-    for (let k = 0; k < 40 && run === suggestRun.current; k++) { // about 3 minutes at most, then the templates are all
-      await new Promise((r) => setTimeout(r, k < 2 ? 8000 : 5000));
-      const c = await get(qs, 20000);
-      if (Array.isArray(c?.ads) && c.ads.length >= best.length) best = c.ads;
-      if (c?.done) break;
-    }
-    show(best);
+    try {
+      const ext = await fromExtension(pr.name).catch(() => null);
+      if (ext?.length) { best = ext; return; }
+      const get = async (qs: string, ms: number) => { const c = new AbortController(); const t = setTimeout(() => c.abort(), Math.max(1000, Math.min(ms, end - Date.now()))); try { const r = await fetch("/api/competitors?" + qs, { signal: c.signal }); return await r.json(); } catch { return null; } finally { clearTimeout(t); } };
+      const j = await get(new URLSearchParams({ q: pr.name || "", about: about.slice(0, 380), brand: br.name || "", site: br.site || "" }).toString(), 25000);
+      if (Array.isArray(j?.ads) && j.ads.length) { best = j.ads; return; }
+      const runs: string[] = Array.isArray(j?.runs) ? j.runs : [];
+      if (!runs.length) return;
+      const qs = new URLSearchParams({ runs: runs.join(","), words: (j.words || []).join(","), brand: br.name || "", site: br.site || "", q: pr.name || "" }).toString();
+      for (let k = 0; Date.now() < end - 3000 && run === suggestRun.current; k++) {
+        await new Promise((r) => setTimeout(r, k < 1 ? 6000 : 4000));
+        const last = Date.now() >= end - 25000; // the last look takes what the reads have found so far
+        const c = await get(last ? qs + "&final=1" : qs, 20000);
+        if ((c?.done || last) && Array.isArray(c?.ads)) best = c.ads; // only the final, checked list (same kind of product)
+        if (c?.done || last) break;
+      }
+    } catch { /* shows what it has */ } finally { clearTimeout(guard); show(best); }
   }
   // What kind of product it is (kids, jewellery, food…), which decides the templates: its name first, then its
   // description, and only when neither says, a short AI check (at most 5 seconds; none found means "any product")
@@ -1982,6 +1988,8 @@ export default function ChatMaker() {
   }
 
   function restore(h: Session) {
+    // a search that was still going when this chat was saved can't finish now: drop its spinner
+    h = { ...h, msgs: h.msgs.filter((m) => !(m.role === "bot" && (m.kind === "comps" || m.kind === "ideas") && m.loading)) };
     forgetPick(); if (h.pick) chosen.current = h.pick; setS(h); photos.current = []; setSide(false); setPanel(""); setDEdit(null); setView("chat");
     if (!h.product.image) getImage("p:" + h.id).then((img) => { if (img) setS((x) => (x.id !== h.id ? x : { ...x, product: { ...x.product, image: img } })); });
     Promise.all([0, 1].map((i) => getImage(`p:${h.id}:${i}`))).then((ps) => { const got = ps.filter(Boolean) as string[]; if (got.length) setS((x) => (x.id !== h.id ? x : { ...x, pics: got })); });
