@@ -55,8 +55,8 @@ export type ProductKind = (typeof PRODUCT_KINDS)[number];
 const KIND_LABEL: Record<string, string> = { jewellery: "jewellery", fashion: "fashion", beauty: "beauty", health: "health", food: "food", home: "home", tech: "gadgets", kids: "kids & baby", pets: "pets" };
 // The kind of product from its name and description, by words (the server's AI check is asked only when none match)
 const KIND_RE: [ProductKind, RegExp][] = [
-  ["kids", /\b(baby|babies|infant|newborn|toddler|kids?|child(ren)?|toy|toys|plush|soft toy|teddy|stuffed|doll|lullaby|nursery|diaper|rattle|teether|stroller|crib)\b/i],
   ["pets", /\b(pet|pets|dog|dogs|puppy|cat|cats|kitten|kibble|leash|collar|chew)\b/i],
+  ["kids", /\b(baby|babies|infant|newborn|toddler|kids?|child(ren)?|toy|toys|plush|soft toy|teddy|stuffed|doll|lullaby|nursery|diaper|rattle|teether|stroller|crib)\b/i],
   ["jewellery", /\b(jewell?ery|necklace|bracelet|bangle|ring|rings|earring|earrings|pendant|anklet|chain|mangalsutra|nose ?pin|stud|studs|charm|silver|gold|diamond|925)\b/i],
   ["beauty", /\b(serum|cream|moisturi[sz]er|sunscreen|spf|lipstick|lip|kajal|mascara|foundation|skin|skincare|face ?wash|cleanser|toner|shampoo|conditioner|hair ?oil|perfume|fragrance|deodorant|makeup|nail|soap|body wash|lotion)\b/i],
   ["health", /\b(supplement|protein|vitamin|capsule|tablet|gumm(y|ies)|whey|collagen|ayurved|probiotic|fitness|yoga|massager|posture|orthopedic)\b/i],

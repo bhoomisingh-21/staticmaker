@@ -662,7 +662,8 @@ export default function ChatMaker() {
   }
   function undoFit() { const a = { ...(s.adj || {}) }; delete a[tpl.id]; up({ adj: a }); say({ role: "bot", kind: "text", text: "Back to the layout as designed, fitted only to your product's shape." }); }
   // Writes the words with AI. `o` lets callers pass fresh values that aren't in state yet (right after a fetch).
-  async function writeCopy(idea = "", lang: Lang = s.lang, o: { tpl?: Template; product?: Product; brand?: Brand; about?: string; first?: boolean } = {}) {
+  async function writeCopy(idea = "", lang: Lang = s.lang, o: { tpl?: Template; product?: Product; brand?: Brand; about?: string; first?: boolean; name?: string } = {}) {
+    const firstLine = (tp: Template) => `Your ${qn(o.name || tp.name)}.`; // an idea's own name ("Dark room → galaxy") over the layout's
     const tp = o.tpl || tpl, pr = withPrice(o.product || s.product), br = o.brand || s.brand, ab = o.about ?? s.about;
     if (!(pr.image || pr.name)) { say({ role: "bot", kind: "text", text: "First tell me which product: paste its link, or tap 📎 to upload a photo." }); return; }
     const cur = s.words[tp.id] && !o.product ? s.words[tp.id] : fillWords(tp, lang, pr, br);
@@ -934,8 +935,22 @@ export default function ChatMaker() {
   async function suggest(pr: Product, br: Brand, about = "") {
     const run = ++suggestRun.current; // a newer product stops this one's checking
     const kind = await kindOf(pr.name || "", about);
-    // 1) proven formats for this kind of product, straight away (never a wait)
-    say({ role: "bot", kind: "ideas", ideas: libraryFor(kind, [], 12), text: "Winning ad templates for your product. Tap one to make yours:" });
+    // 1) ad ideas for THIS product (the angles brands use for it: before/after, the problem first, a quirky line, a gift…),
+    //    each shown made with their product and a line on what it does. One free text call; layouts from the library.
+    const headKey = (tp: Template) => (tp.fields.find((f) => /^(headline|title|hook|hl|big|quote|line)$/i.test(f.key)) || tp.fields.find((f) => /head|title/i.test(f.key)))?.key;
+    const lib = libraryFor(kind, [], 80).filter((x) => { const tp = templateById(x.tplId) as (Template & { tags?: string[] }) | null; return !!tp && !!headKey(tp) && !(tp.tags || []).includes("festive"); }).slice(0, 40); // no festival greetings as ideas // an idea needs a headline to show
+    const iid = say({ role: "bot", kind: "ideas", ideas: [], loading: true, text: "Writing ad ideas for your product…" });
+    let ideas: Idea[] = [];
+    try {
+      const c = new AbortController(); const t = setTimeout(() => c.abort(), 12000);
+      const r = await fetch("/api/angles", { method: "POST", signal: c.signal, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ product: pr.name, about: about.slice(0, 500), price: pr.price, was: pr.was, layouts: lib.map((x) => { const tp = templateById(x.tplId) as (Template & { fam?: string[] }) | null; return { id: x.tplId, name: x.title, why: x.why, fam: tp?.fam || [] }; }) }) }).finally(() => clearTimeout(t));
+      const j = await r.json().catch(() => ({}));
+      ideas = (Array.isArray(j.ideas) ? j.ideas : []).map((a: { title: string; headline: string; why: string; tpl: string }) => ({ tplId: a.tpl, title: a.title, angle: `${a.title}: ${a.headline}`, hook: a.headline, why: a.why, seen: "", stage: (templateById(a.tpl)?.stage || "tofu") as Stage, usesPrice: false }));
+    } catch { /* the layouts alone below */ }
+    if (run !== suggestRun.current) { unsay(iid); return; }
+    const gotIdeas = ideas.length >= 4;
+    if (!gotIdeas) ideas = lib.slice(0, 12);
+    up((x) => ({ msgs: x.msgs.map((y) => (y.id === iid ? { id: iid, role: "bot", kind: "ideas", ideas, text: gotIdeas ? `${ideas.length} ad ideas for your product, made with it. Tap one to make it:` : "Ad layouts for your product, made with it. Tap one to make it:" } as Msg : y)) }));
     // 2) ads running right now for the same kind of product, with the brand and how long each has run: from the
     //    Burrow extension when it's installed (free, in their browser), else from the Ad Library through Apify.
     //    They come in below the templates when ready; nothing waits on them.
@@ -997,7 +1012,7 @@ export default function ChatMaker() {
     const more = libraryFor(kindRef.current ?? productKind(s.product.name || ""), seen, 12);
     say({ role: "user", text: "Show 12 more" });
     if (!more.length) { say({ role: "bot", kind: "text", text: "That's every template that suits your product." }); return; }
-    say({ role: "bot", kind: "ideas", ideas: more, text: "12 more:" });
+    say({ role: "bot", kind: "ideas", ideas: more, text: "12 more layouts, made with your product:" });
   }
   function moreComps(m: Extract<Msg, { kind: "comps" }>) {
     if (m.shown < m.ads.length) { up((x) => ({ msgs: x.msgs.map((y) => (y.id === m.id && y.role === "bot" && y.kind === "comps" ? { ...y, shown: y.shown + 12 } : y)) })); return; }
@@ -1039,7 +1054,7 @@ export default function ChatMaker() {
     const noPrice = priceRef.current === "none" ? " Don't show any price or discount." : "";
     if (mode === "design") { direct(`Make a static ad in the style of a “${tp.name}” ad. The idea: ${x.angle}. Headline: “${x.hook}”.${noPrice}`, { fresh: true }); return; }
     up({ tplId: tp.id, mode: "template" });
-    writeCopy(`The idea: ${x.title}. ${x.angle}. Use this headline (you may tighten it): “${x.hook}”.${noPrice}`, s.lang, { tpl: tp, first: !s.msgs.some((m) => m.role === "bot" && m.kind === "ad") });
+    writeCopy(`The idea: ${x.title}. ${x.angle}. Use this headline (you may tighten it): “${x.hook}”.${noPrice}`, s.lang, { tpl: tp, first: !s.msgs.some((m) => m.role === "bot" && m.kind === "ad"), name: x.hook ? x.title : undefined });
   }
   // No template choice needed: start with a strong format for this product and write it straight away
   function firstAd(pr: Product, br: Brand, about = "") {
@@ -2430,7 +2445,7 @@ export default function ChatMaker() {
                   </div>}
                   {m.kind === "kit" && <div className="cm-card cm-kit">{m.items.map((p2) => <button key={p2.handle} onClick={() => pickKit(p2)}><img src={proxied(p2.image)} alt="" loading="lazy" /><span>{shortName(p2.title)}</span>{p2.price != null && <small>{rupee(p2.price)}</small>}</button>)}</div>}
                   {m.kind === "comps" && <Comps m={m} busy={!!busy} latest={m.id === lastGridId} onPick={likeThis} onMore={() => moreComps(m)} />}
-                  {m.kind === "ideas" && <Ideas m={m} busy={!!busy} render={(x, hook) => { const w = wordsFor(x), k = (x.fields.find((f) => /^(headline|title|hook|hl|big|quote|line)$/i.test(f.key)) || x.fields.find((f) => /head|title/i.test(f.key)))?.key; return renderAd(x, { ...base, t: k && hook ? { ...w, [k]: hook } : w, lang: s.lang }, "4:5"); }} onPick={runIdea} onMore={moreIdeasNow} latest={m.id === lastIdeasId} />}
+                  {m.kind === "ideas" && <Ideas m={m} busy={!!busy} render={(x, hook) => { const w = wordsFor(x), k = (x.fields.find((f) => /^(headline|title|hook|hl|big|quote|line)$/i.test(f.key)) || x.fields.find((f) => /head|title/i.test(f.key)))?.key; return renderAd(x, { ...base, t: k && hook ? { ...w, [k]: hook } : w, lang: s.lang }, "4:5"); }} onPick={runIdea} onMore={moreIdeasNow} latest={m.id === lastIdeasId} withProduct={!!s.product.image} />}
                   {m.kind === "picks" && <Picks real={premium && !!info?.remix} m={m} current={s.tplId} busy={!!busy} onPick={(id) => { chosen.current = id; up({ pick: id }); pickTemplate(id); }} render={(x) => renderAd(x, { ...base, t: wordsFor(x), lang: s.lang }, x.size || "4:5")} />}
                   {m.kind === "text" && m.img && <img className="cm-picked" src={m.img} alt="The static you picked" />}
                   {m.kind === "text" && m.cuts && <div className="cm-cuts">
@@ -2636,7 +2651,7 @@ function Picks({ m, current, busy, onPick, render, real }: { m: Extract<Msg, { k
 }
 
 // Ad ideas for their product: the format, the angle, the headline and why it works (with what was seen where)
-function Ideas({ m, busy, render, onPick, onMore, latest }: { m: Extract<Msg, { kind: "ideas" }>; busy: boolean; render: (x: Template, hook: string) => string; onPick: (x: Idea) => void; onMore: () => void; latest: boolean }) {
+function Ideas({ m, busy, render, onPick, onMore, latest, withProduct }: { m: Extract<Msg, { kind: "ideas" }>; busy: boolean; render: (x: Template, hook: string) => string; onPick: (x: Idea) => void; onMore: () => void; latest: boolean; withProduct: boolean }) {
   // a grid of the templates themselves, made with their product: one short name each, the reasoning only on hover
   return (
     <div className="cm-card cm-ideas">
@@ -2644,12 +2659,13 @@ function Ideas({ m, busy, render, onPick, onMore, latest }: { m: Extract<Msg, { 
         const tp = templateById(x.tplId); if (!tp) return null;
         return (
           <button key={x.tplId + x.title} className="cm-idea2" onClick={() => onPick(x)} disabled={busy} title={[x.hook, x.why, x.seen ? `Made for ${x.seen}` : ""].filter(Boolean).join(" · ")}>
-            {tp.thumb ? <img className="cm-idea-img" src={tp.thumb} alt="" loading="lazy" /> : <AdFrame html={render(tp, x.hook)} w={1080} h={1350} width={132} />}
-            <b>{tp.thumb ? tp.name : x.title}</b>{tp.thumb && <small className="cm-idea-tag">{x.seen ? `Made for ${x.seen}` : "Works for any product"}</small>}
+            {withProduct || !tp.thumb ? <AdFrame html={render(tp, x.hook)} w={1080} h={1350} width={132} /> : <img className="cm-idea-img" src={tp.thumb} alt="" loading="lazy" />}
+            <b>{x.hook ? x.title : tp.name}</b>
+            <small className="cm-idea-tag">{x.why ? x.why.replace(/\.$/, "") : x.seen ? `Made for ${x.seen}` : "Works for any product"}</small>
           </button>
         );
       })}</div>
-      {m.loading && <p className="cm-fine cm-idea-wait"><span className="cm-dots" aria-hidden="true"><i /><i /><i /></span> Finding more from ads people run for this…</p>}
+      {m.loading && <p className="cm-fine cm-idea-wait"><span className="cm-dots" aria-hidden="true"><i /><i /><i /></span> Thinking of ideas that suit your product…</p>}
       {!m.loading && latest && <div className="cm-idea-more">
         <button type="button" onClick={onMore} disabled={busy}>Show 12 more</button>
       </div>}
