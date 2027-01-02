@@ -238,3 +238,57 @@ export async function extendLooksReal(ai: string, frame: string, img: string, to
     return diff / n / 3 > 10;
   } catch { return false; }
 }
+
+// ── Quick edits on a finished picture, in code (no image model, no credits, nothing redrawn): a Shop Now button and an
+// offer line, the way ChatGPT would add them, at the bottom centre where ads put them ──
+export type QuickEdit = { cta?: string; offer?: string; rest: string };
+// What they asked for, out of their words: "add shop now and free shipping 20% off" → cta "Shop Now", offer "20% off · Free shipping".
+// rest is whatever is left that isn't a button, an offer or a logo (when it has real words, the picture needs a real edit)
+export function quickEditFrom(text: string): QuickEdit {
+  const t = ` ${text} `;
+  const ctaM = t.match(/\b(shop now|buy now|order now|add to cart|shop today|get yours|grab yours|book now|try now|claim now)\b/i);
+  const cta = ctaM ? ctaM[1].toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase()) : /\b(cta|button)\b/i.test(t) ? "Shop Now" : undefined;
+  const bits: string[] = [];
+  const pct = t.match(/\b(flat\s*)?(\d{1,2})\s?%\s?(off)?/i); if (pct) bits.push(`${pct[1] ? "Flat " : ""}${pct[2]}% off`);
+  const rs = t.match(/(?:₹|rs\.?\s?)(\d[\d,]*)\s?off/i); if (rs) bits.push(`₹${rs[1]} off`);
+  if (/\bfree (shipping|delivery)\b/i.test(t)) bits.push(/delivery/i.test(t) ? "Free delivery" : "Free shipping");
+  if (/\bcod\b|cash on delivery/i.test(t)) bits.push("COD available");
+  const bogo = t.match(/\bbuy\s?(\d|one)\s?get\s?(\d|one)( free)?\b/i); if (bogo) bits.push(`Buy ${bogo[1]} Get ${bogo[2]} Free`.replace(/one/gi, "1"));
+  const rest = t
+    .replace(/\b(shop now|buy now|order now|add to cart|shop today|get yours|grab yours|book now|try now|claim now|cta|button)\b/gi, " ")
+    .replace(/\b(flat\s*)?\d{1,2}\s?%\s?(off)?|(?:₹|rs\.?\s?)\d[\d,]*\s?off|free (shipping|delivery)|\bcod\b|cash on delivery|\bbuy\s?(\d|one)\s?get\s?(\d|one)( free)?/gi, " ")
+    .replace(/\b(my )?logo\b/gi, " ")
+    .replace(/\b(add|also|and|put|place|in|on|at|the|a|an|to|with|it|this|that|please|pls|plz|top|bottom|left|right|corner|centre|center|middle|below|under|above|of|offer|text|line|me|my|here|one|too|as|well|plus|&|,|\.|\+)\b/gi, " ")
+    .replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  return { cta, offer: bits.length ? bits.join(" · ") : undefined, rest };
+}
+export async function drawQuickEdit(img: string, o: { cta?: string; offer?: string; color?: string; ink?: string }): Promise<string> {
+  const a = await loadImg(img);
+  const W = a.naturalWidth, H = a.naturalHeight, u = Math.min(W, H) / 100;
+  const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+  const cx = cv.getContext("2d")!; cx.drawImage(a, 0, 0);
+  await document.fonts.ready;
+  const font = (px: number, w = 700) => `${w} ${px}px Inter, "Helvetica Neue", Arial, sans-serif`;
+  let y = H - 6 * u;
+  if (o.offer) { // the offer line, white on a soft dark pill, at the very bottom
+    const fs = 3.6 * u; cx.font = font(fs, 600);
+    const tw = cx.measureText(o.offer).width, ph = fs * 1.9, pw = tw + fs * 2;
+    y -= ph;
+    cx.fillStyle = "rgba(0,0,0,0.55)"; round(cx, (W - pw) / 2, y, pw, ph, ph / 2); cx.fill();
+    cx.fillStyle = "#fff"; cx.textAlign = "center"; cx.textBaseline = "middle"; cx.fillText(o.offer, W / 2, y + ph / 2 + 1);
+    y -= 2 * u;
+  }
+  if (o.cta) { // the button above it, in the brand's colour
+    const fs = 4.6 * u; cx.font = font(fs, 700);
+    const tw = cx.measureText(o.cta).width, bh = fs * 2.3, bw = Math.max(tw + fs * 3, 30 * u);
+    y -= bh;
+    cx.shadowColor = "rgba(0,0,0,0.25)"; cx.shadowBlur = 2 * u; cx.shadowOffsetY = 0.6 * u;
+    cx.fillStyle = o.color || "#111"; round(cx, (W - bw) / 2, y, bw, bh, bh / 2); cx.fill();
+    cx.shadowColor = "transparent";
+    cx.fillStyle = o.ink || "#fff"; cx.textAlign = "center"; cx.textBaseline = "middle"; cx.fillText(o.cta, W / 2, y + bh / 2 + 1);
+  }
+  return cv.toDataURL("image/png");
+}
+function round(cx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  cx.beginPath(); cx.moveTo(x + r, y); cx.arcTo(x + w, y, x + w, y + h, r); cx.arcTo(x + w, y + h, x, y + h, r); cx.arcTo(x, y + h, x, y, r); cx.arcTo(x, y, x + w, y, r); cx.closePath();
+}

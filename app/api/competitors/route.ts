@@ -87,6 +87,21 @@ function pick(rows: Row[][], words: string[], brand: string, site: string): Comp
   return out.filter((a) => a.days >= 21).sort((a, b) => Number(b.active) - Number(a.active) || b.days - a.days).slice(0, 36); // new ads are tests, not winners
 }
 
+// The Ad Library matches words loosely ("plush toy" finds dog toys): an AI reads each ad's words and keeps only ads
+// for the same kind of product. One short text call; when it can't answer, the word match stands.
+async function sameKind(ads: CompAd[], product: string): Promise<CompAd[]> {
+  if (!product || !ads.length || !hasCopywriter()) return ads;
+  try {
+    const list = ads.map((a, i) => `${i}. ${a.brand}: ${clip(`${a.title} ${a.text}`, 140)}`).join("\n");
+    const r = await copyJsonStrict<{ keep?: number[] }>(`Our product: "${product}".
+Below are other brands' ads. Keep ONLY the ads that sell the same kind of product to the same kind of buyer (for a baby plush toy: baby soothers and plush toys, not pet toys; for a bracelet: jewellery, not clothes).
+${list}
+Reply JSON: {"keep":[numbers]}`, { type: "OBJECT" }, 0, 200);
+    const keep = new Set((r.keep || []).map(Number));
+    return ads.filter((_, i) => keep.has(i));
+  } catch { return ads; }
+}
+
 // GET ?q=… starts the reads and answers at once with their ids; GET ?runs=… says whether they're done, with the ads.
 export async function GET(req: Request) {
   const no = guard(req); if (no) return NextResponse.json({ error: no }, { status: 403 });
@@ -103,7 +118,10 @@ export async function GET(req: Request) {
       const items = OVER.has(status) ? await call(`/v2/actor-runs/${id}/dataset/items?clean=true&limit=60`, {}, 15000) : null;
       return { over, rows: Array.isArray(items) ? items as Row[] : [] };
     }));
-    const ads = pick(st.map((x) => x.rows), words, brand, site), done = st.every((x) => x.over);
+    const done = st.every((x) => x.over);
+    let ads = pick(st.map((x) => x.rows), words, brand, site);
+    if (done) ads = await sameKind(ads, clip(u.get("q"), 140)); // only ads for the same kind of product, checked once at the end
+    if (done && ads.length < 4) ads = []; // a few loose matches aren't worth showing: the templates are enough
     return NextResponse.json({ done, ads }, { headers: done && ads.length ? { "Cache-Control": "public, s-maxage=86400" } : { "Cache-Control": "no-store" } });
   }
   const name = clip(u.get("q"), 140), about = clip(u.get("about"), 400);

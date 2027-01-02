@@ -19,10 +19,11 @@ import { clearOfProduct } from "@/lib/client/clearSpace";
 import { fixContrast } from "@/lib/client/contrast";
 import { remixAd, RemixQuota, sameProduct } from "@/lib/client/remixJob";
 import { bestPhoto, productRef } from "@/lib/client/productRef";
+import { drawRefAd, placeExact, type RefSpec } from "@/lib/client/refCopy";
 import { sameImage } from "@/lib/client/sameImage";
 import { canRemix, remixKind } from "@/lib/statics/remix";
 import type { Layer, Spec } from "@/lib/statics/engine";
-import { applyTweak, lightTweak, cutFlatBg, cropTo, extendLooksReal, extendCompose, extendFrame, logoLikeness, logoPosFrom, logoPosName, refit, stampLogo, type LogoPos } from "@/lib/client/adCanvas";
+import { applyTweak, lightTweak, cutFlatBg, cropTo, extendLooksReal, extendCompose, extendFrame, logoLikeness, logoPosFrom, logoPosName, refit, stampLogo, quickEditFrom, drawQuickEdit, type LogoPos } from "@/lib/client/adCanvas";
 import TextFix, { type Swap } from "@/components/make/TextFix";
 import WaitBox from "@/components/make/WaitBox";
 import { puterJson, puterPhoto, puterReady } from "@/lib/client/puter";
@@ -36,7 +37,7 @@ const isFree = (id: string) => id.startsWith("ls-") || id.startsWith("pp-");
 import type { Adj } from "@/lib/templates/types";
 import type { BrandKit, Product as KitProduct } from "@/lib/maker/brandParse";
 import type { PageProduct } from "@/lib/maker/productParse";
-import { libraryFor, quickIdeas, type CompAd, type Idea, type IdeaResearch } from "@/lib/maker/ideas";
+import { productKind, libraryFor, quickIdeas, type CompAd, type Idea, type IdeaResearch } from "@/lib/maker/ideas";
 import { bestFits, KIND_LABEL, readProduct } from "@/lib/statics/fit";
 import { deleteStudio, getStudio, listStudio, studioPieces, type OldChat } from "@/lib/client/studioHistory";
 
@@ -159,6 +160,14 @@ type Info = { engines: string[]; labels: Record<string, string>; default: string
 type Rx = { img?: string; bg?: boolean; grid?: ObjGrid | null; busy?: boolean; note?: string; err?: string; quota?: boolean; inr?: number; tries?: number; score?: number | null };
 
 // Neutral until we read the real brand colours (never makestatics orange)
+// Is a picture's border plain white (a logo on white paper), so it can be taken off?
+async function edgeIsWhite(src: string): Promise<boolean> {
+  const im = await new Promise<HTMLImageElement>((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; });
+  const c = document.createElement("canvas"); c.width = 64; c.height = 64; const cx = c.getContext("2d", { willReadFrequently: true })!; cx.drawImage(im, 0, 0, 64, 64);
+  const d = cx.getImageData(0, 0, 64, 64).data; let n = 0, w = 0;
+  for (let k = 0; k < 64; k++) for (const [x, y] of [[k, 0], [k, 63], [0, k], [63, k]]) { const i = (y * 64 + x) * 4; n++; if (d[i + 3] < 20 || (d[i] > 235 && d[i + 1] > 235 && d[i + 2] > 235)) w++; }
+  return w / n > 0.85;
+}
 // never wait forever on a picture: after ms it fails with a message (the ad then offers Try again)
 const withLimit = <T,>(ms: number, p: Promise<T>) => Promise.race([p, new Promise<never>((_, no) => setTimeout(() => no(new Error("it took too long, so I stopped it")), ms))]);
 const START_BRAND: Brand = { name: "Your brand", primary: "#1C1C1C", second: "#E9DCC8", ink: "#141414", paper: "#F6F1EA" };
@@ -248,6 +257,8 @@ export default function ChatMaker() {
   const endRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const kitLogos = useRef<string[]>([]); // the logos found on their site, offered again on "Change logo"
+  const pendingEdit = useRef(""); // words to apply to the ad right after the logo went on
+  const kindRef = useRef<string | null>(null); // the product's kind, for templates
   const suggestRun = useRef(0); // which product the live-ads check belongs to
   const refPick = useRef(false); // "Upload an ad you like": the next upload is a reference ad, its layout copied for their product
   const logoRef = useRef<HTMLInputElement>(null); // "upload the right logo"
@@ -922,7 +933,7 @@ export default function ChatMaker() {
   // Ideas for THEIR product, straight away: quick picks now, then researched ones (what rivals run, what's booming)
   async function suggest(pr: Product, br: Brand, about = "") {
     const run = ++suggestRun.current; // a newer product stops this one's checking
-    const kind = sceneKind(`${pr.name} ${about}`);
+    const kind = await kindOf(pr.name || "", about);
     // 1) proven formats for this kind of product, straight away (never a wait)
     say({ role: "bot", kind: "ideas", ideas: libraryFor(kind, [], 12), text: "Winning ad templates for your product. Tap one to make yours:" });
     // 2) ads running right now for the same kind of product, with the brand and how long each has run: from the
@@ -937,7 +948,7 @@ export default function ChatMaker() {
     if (Array.isArray(j?.ads) && j.ads.length) { show(j.ads); return; }
     const runs: string[] = Array.isArray(j?.runs) ? j.runs : [];
     if (!runs.length) { show([]); return; }
-    const qs = new URLSearchParams({ runs: runs.join(","), words: (j.words || []).join(","), brand: br.name || "", site: br.site || "" }).toString();
+    const qs = new URLSearchParams({ runs: runs.join(","), words: (j.words || []).join(","), brand: br.name || "", site: br.site || "", q: pr.name || "" }).toString();
     let best: CompAd[] = [];
     for (let k = 0; k < 40 && run === suggestRun.current; k++) { // about 3 minutes at most, then the templates are all
       await new Promise((r) => setTimeout(r, k < 2 ? 8000 : 5000));
@@ -946,6 +957,15 @@ export default function ChatMaker() {
       if (c?.done) break;
     }
     show(best);
+  }
+  // What kind of product it is (kids, jewellery, food…), which decides the templates: its name first, then its
+  // description, and only when neither says, a short AI check (at most 5 seconds; none found means "any product")
+  async function kindOf(name: string, about: string): Promise<string | null> {
+    const k = productKind(name) || productKind(about.slice(0, 200));
+    if (k) { kindRef.current = k; return k; }
+    const c = new AbortController(); const t = setTimeout(() => c.abort(), 5000);
+    try { const j = await (await fetch("/api/kind?" + new URLSearchParams({ q: name, about: about.slice(0, 300) }), { signal: c.signal })).json(); kindRef.current = j.kind || null; } catch { kindRef.current = null; } finally { clearTimeout(t); }
+    return kindRef.current;
   }
   // The Burrow Ad Library extension, when installed, answers from the person's own browser (free). Nothing installed: null
   function fromExtension(q: string): Promise<CompAd[] | null> {
@@ -974,16 +994,18 @@ export default function ChatMaker() {
   // "Show 12 more": 12 real ads they haven't seen, a different angle each time
   async function moreIdeasNow() {
     const seen = s.msgs.flatMap((m) => (m.role === "bot" && m.kind === "ideas" ? m.ideas.map((x) => x.tplId) : []));
-    const more = libraryFor(sceneKind(`${s.product.name} ${s.about}`), seen, 12);
+    const more = libraryFor(kindRef.current ?? productKind(s.product.name || ""), seen, 12);
     say({ role: "user", text: "Show 12 more" });
     if (!more.length) { say({ role: "bot", kind: "text", text: "That's every template that suits your product." }); return; }
     say({ role: "bot", kind: "ideas", ideas: more, text: "12 more:" });
   }
   function moreComps(m: Extract<Msg, { kind: "comps" }>) {
     if (m.shown < m.ads.length) { up((x) => ({ msgs: x.msgs.map((y) => (y.id === m.id && y.role === "bot" && y.kind === "comps" ? { ...y, shown: y.shown + 12 } : y)) })); return; }
-    const kind = sceneKind(`${s.product.name} ${s.about}`);
+    const seen = s.msgs.flatMap((y) => (y.role === "bot" && y.kind === "ideas" ? y.ideas.map((x) => x.tplId) : []));
+    const more = libraryFor(kindRef.current ?? productKind(s.product.name || ""), seen, 12);
     say({ role: "user", text: "Show 12 more" });
-    say({ role: "bot", kind: "ideas", ideas: libraryFor(kind, [], 12), text: "12 more winning ad templates:" });
+    if (!more.length) { say({ role: "bot", kind: "text", text: "That's every template that suits your product." }); return; }
+    say({ role: "bot", kind: "ideas", ideas: more, text: "12 more winning ad templates:" });
   }
 
 
@@ -1132,8 +1154,18 @@ export default function ChatMaker() {
       say({ role: "bot", kind: "text", text: `Got ${ds.length > 1 ? `your ${ds.length} photos. I'll use them all together` : "it"}. Now say the look, like **“beige background, minimal props”**, pick a ready-made scene, or tap one:`, chips: [PICK_SCENE, ...presetsFor(`${s.product.name} ${s.about}`).slice(0, 5).map((p) => p.label)] });
       return;
     }
-    if (text) setInput(text); // other modes: the photo first, their words stay in the box for the next step
     const d = ds[0];
+    // After an ad is made, a picture sent with words is about THAT ad, the way ChatGPT works: a logo goes on it, a
+    // "like this" picture is a layout to copy, anything else is a reference for changing it. Their words are never dropped.
+    const made = lastMade();
+    if (made && ds.length === 1 && !refPick.current) {
+      const saysLogo = /\blogo\b/i.test(text);
+      const looksLogo = saysLogo || (!/\b(like this|this style|this layout|same as this|copy this|reference|product)\b/i.test(text) && (await logoLikeness(d).catch(() => 0)) >= 0.9);
+      if (looksLogo) { await logoOnMade(made, d, text); return; }
+      if (text && /\b(like this|this style|this layout|same (as|like) this|copy this|make (it|mine) like)\b/i.test(text)) { upload.current = d; say({ role: "user", text, img: d }); useUpload(COPY_REF, true); return; }
+      if (text && made.kind !== "ad") { say({ role: "user", text, img: d }); direct(`${text} (Change the last ad; the attached picture is only a reference for this change.)`, { refImage: d }); return; }
+    }
+    if (text) setInput(text); // other modes: the photo first, their words stay in the box for the next step
     if (refPick.current) { refPick.current = false; upload.current = d; say({ role: "user", text: "Make mine like this ad", img: d }); useUpload(COPY_REF, true); return; }
     if (hasProduct && s.msgs.some((m) => m.role === "bot" && (m.kind === "ad" || m.kind === "design" || m.kind === "shot"))) {
       upload.current = d;
@@ -1218,7 +1250,11 @@ export default function ChatMaker() {
       if (match && (!inAd || low === match.name.toLowerCase())) { pickTemplate(match.id, false); return; } // mid-edit, "make the headline funnier" is an edit, not a format
     }
     if (/^(undo|go back|back|previous( one| version)?)$/.test(low)) { undoVersion(-1); return; }
-    if (mode === "design") { direct(text); return; }
+    if (mode === "design") {
+      const q = quickEditFrom(text), m = lastMade();
+      if (m && m.kind === "design" && (q.cta || q.offer) && q.rest.split(" ").filter((w) => w.length > 2).length < 2) { quickOnMade(m, text); return; } // a button or offer: drawn on the same ad, free
+      direct(text); return;
+    }
     if (mode === "template" && s.msgs.some((m) => m.role === "bot" && m.kind === "ad") && /^(give|give it|give it again|give me|give me it|show|show it|show me|show me it|where|where is it|wheres it|where is my ad|is it done|done|ready|any update|still waiting|hello|kahan|kaha|kahan hai|de do|send|send it|\?+)[\s?!.]*$/i.test(text.trim())) { showLatest(); return; } // asking for it, not a change
     if (mode === "template" && s.msgs.some((m) => m.role === "bot" && m.kind === "ad")) { editAd(text); return; } // any change, same format
     runPlan(text);
@@ -1236,6 +1272,51 @@ export default function ChatMaker() {
     if (!img) { say({ role: "bot", kind: "text", tone: "bad", text: "I couldn't put the logo on this photo. Try the logo as a PNG." }); return; }
     const id = uid(); putImage(id, img); putImage(id + ":raw", base);
     say({ id, role: "bot", kind: "shot", img, aspect: lastShot.aspect, raw: true, brief: lastShot.brief, ask: lastShot.ask, engine: lastShot.engine, text: `Added your logo ${logoPosName[at]}. The photo is the same.` });
+  }
+  // The last ad or photo made in this chat (what "add my logo" and "add Shop Now" change)
+  function lastMade() {
+    return [...s.msgs].reverse().find((m) => m.role === "bot" && (m.kind === "ad" || m.kind === "design" || m.kind === "shot")) as Extract<Msg, { kind: "ad" | "design" | "shot" }> | undefined;
+  }
+  // Their logo (attached just now) on the last ad, where they said (top left if they didn't), plus anything else in
+  // the same message ("also add Shop Now and free shipping") done on the same ad. Nothing is redrawn.
+  async function logoOnMade(m: Extract<Msg, { kind: "ad" | "design" | "shot" }>, file: string, text: string) {
+    say({ role: "user", text: text || "Here's my logo", img: file });
+    // their logo exactly as sent: only a plain WHITE background is taken off (a coloured tile is part of the logo)
+    const lg = (await edgeIsWhite(file).catch(() => false)) ? await cutFlatBg(file).catch(() => file) : file;
+    const at = logoPosFrom(near(text || "", "logo")) || "tl";
+    keepLogo(s.brand.site, lg);
+    up((x) => ({ brand: { ...x.brand, logo: lg }, showLogo: true, logoAt: at }));
+    const q = quickEditFrom(text || "");
+    if (m.kind === "ad") { // a template: its logo spot or the corner they named, then the rest as an ordinary change
+      const cur = s.extras?.[m.tplId] || {};
+      const x = templateById(m.tplId) || tpl;
+      const withLogo = { ...data, brand: { ...data.brand, logo: proxied(lg) } };
+      const own = shows(renderAd(x, withLogo, m.size || s.size), proxied(lg));
+      const corner: Corner = ({ tl: "top-left", tc: "top-left", tr: "top-right", bl: "bottom-left", bc: "bottom-left", br: "bottom-right" } as const)[at];
+      const ext: Extras = own ? { ...cur, logo: null } : { ...cur, logo: { corner } };
+      up((y) => ({ extras: { ...(y.extras || {}), [m.tplId]: ext } }));
+      say({ role: "bot", kind: "ad", tplId: m.tplId, t: m.t, lang: m.lang, size: m.size, photo: m.photo, ex: ext, text: `Added your logo ${logoPosName[at]}.` });
+      // the rest of their words ("also add Shop Now and 20% off") change that same ad next, once the logo is in
+      if (q.cta || q.offer || q.rest) pendingEdit.current = text.replace(/\b(add |put |place )?(my )?logo( (in|on|at) (the )?(top|bottom)( (left|right|centre|center))?( corner)?)?\b/gi, " ").replace(/^\s*(also|and)\b/i, "").replace(/\s+/g, " ").trim() || text;
+      return;
+    }
+    await quickOnMade(m, text || "", { logo: lg, at });
+  }
+  // A logo, a Shop Now button or an offer line on the last AI ad or photo, drawn in code on the same picture (free,
+  // exact, nothing else changes). Anything else they asked for in the same words goes to the AI as an edit of it.
+  async function quickOnMade(m: Extract<Msg, { kind: "design" | "shot" }>, text: string, logo?: { logo: string; at: LogoPos }) {
+    const q = quickEditFrom(text);
+    let img = (m.kind === "shot" && m.raw && (await getImage(m.id + ":raw"))) || m.img;
+    try {
+      if (logo) img = await stampLogo(img, logo.logo, m.aspect, logo.at, s.logoK || 1);
+      if (q.cta || q.offer) img = await drawQuickEdit(img, { cta: q.cta, offer: q.offer, color: s.brand.primary, ink: "#fff" });
+    } catch { say({ role: "bot", kind: "text", tone: "bad", text: "I couldn't change this picture. Try again." }); return; }
+    const id = uid(); putImage(id, img);
+    const did = [logo ? `your logo ${logoPosName[logo.at]}` : "", q.cta ? `a “${q.cta}” button` : "", q.offer ? `“${q.offer}”` : ""].filter(Boolean);
+    const line = did.length ? `Added ${did.join(", ").replace(/, ([^,]*)$/, " and $1")}.` : "Done.";
+    if (m.kind === "design") say({ id, role: "bot", kind: "design", img, aspect: m.aspect, copy: m.copy, ask: m.ask, engine: m.engine, text: line });
+    else say({ id, role: "bot", kind: "shot", img, aspect: m.aspect, brief: m.brief, ask: m.ask, engine: m.engine, text: line });
+    if (q.rest.split(" ").filter((w) => w.length > 2).length >= 2 && m.kind === "design") direct(text); // more than a button/offer/logo: a real edit too
   }
   async function shoot(ask: string, o: { fresh?: boolean; aspect?: Size; brief?: string; imgs?: string[]; logo?: { img: string; at: LogoPos } } = {}) {
     const main = o.imgs?.[0] || s.product.image, extra = o.imgs ? o.imgs.slice(1) : s.pics || [];
@@ -1763,13 +1844,51 @@ export default function ChatMaker() {
   function useUpload(c: string, quiet = false) {
     const d = upload.current; if (!d) return;
     if (!quiet) say({ role: "user", text: c });
-    if (c === COPY_REF) { if (mode !== "design") up({ mode: "design" }); direct("Copy the layout and format of the attached reference ad for my product. Keep my product, brand and prices.", { refImage: d }); return; }
+    if (c === COPY_REF) { copyRef(d); return; }
     if (c === AS_PRODUCT) { setProduct({ ...s.product, image: d }, { images: [d, ...s.images] }); say({ role: "bot", kind: "text", text: "Got it, that's your product photo now. Tell me what to make." }); return; }
     photos.current = [d, ...photos.current];
     const hero = tpl.id === "photo-hero";
     const t = hero ? s.words["photo-hero"] : undefined;
     up((x) => ({ photo: d, ...(hero ? {} : { tplId: "photo-hero" }) }));
     say({ role: "bot", kind: "ad", tplId: "photo-hero", t: t || wordsFor(templateById("photo-hero")!, s), lang: s.lang, photo: d, size: s.size, text: "Your photo is the background now." });
+  }
+  // "Copy this ad's layout": the ad is read once (free), then rebuilt in code with the same places, fonts, colours and
+  // feel, new words for their product, a new photo in the same style (one FLUX picture) and their EXACT product.
+  // If the layout can't be read, the AI version is made instead, so nothing is ever left undone.
+  async function copyRef(ref: string) {
+    if (!s.product.image) { say({ role: "bot", kind: "text", text: "I need your product first. Paste its link or upload its photo, then send the ad again." }); return; }
+    const fallback = () => { if (mode !== "design") up({ mode: "design" }); direct("Copy the layout and format of the attached reference ad for my product. Keep my product, brand and prices.", { refImage: ref }); };
+    setBusy("copy");
+    const th = say({ role: "bot", kind: "thinking", text: "Reading the ad's layout, fonts and colours…" });
+    try {
+      const small = await shrink(ref, 1024, 0.9);
+      const rr = await withLimit(50000, fetch("/api/refread", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ref: small, product: s.product.name, about: s.about, brand: s.brand.name, price: s.price === "none" ? 0 : s.product.price, was: s.price === "none" ? 0 : s.product.was }) }));
+      const j = await rr.json().catch(() => ({}));
+      const spec = j.spec as RefSpec | undefined;
+      if (!rr.ok || !spec?.lines?.length) { unsay(th); setBusy(""); fallback(); return; }
+      setThinking(th, spec.photo ? "Making a photo in the same style with your product (15-40 seconds)…" : "Putting your product into the layout…");
+      const prodRef = await productRef([s.product.image, ...s.images], s.product.name || "the product", 640);
+      let picture: string | null = null;
+      if (spec.photo && spec.scene) {
+        const words = spec.lines.map((l) => `${Math.round(l.box[1])}-${Math.round(l.box[1] + l.box[3])}% from the top`).join(", ");
+        const body = { step: "image", ask: "A photo for an ad", brief: `${spec.scene} Mood: ${spec.mood}. The product stands about ${Math.round(spec.product[0])}-${Math.round(spec.product[0] + spec.product[2])}% across and ${Math.round(spec.product[1])}-${Math.round(spec.product[1] + spec.product[3])}% down. Keep the areas at ${words} calm and plain for words. No text, letters or logos in the photo.`, product: s.product.name || "the product", brand: s.brand.name, change: "", facts: null, about: s.about, logoSpace: "", engine: "cloudflare", aspect: spec.size, image: prodRef, images: [] };
+        const r = await withLimit(120000, fetch("/api/shot", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }));
+        const pj = await r.json().catch(() => ({}));
+        if (r.ok && pj.image) {
+          picture = pj.image;
+          // their exact product: when the AI's version of it drifted, theirs is set over it
+          const same = await sameProduct(prodRef, pj.image, await objectGrid(pj.image).catch(() => null)).catch(() => null);
+          if (!same || same.score < 7) picture = await placeExact(pj.image, proxied(s.product.image), spec); // the AI's own version stays when it is truly theirs (it sits most naturally)
+        } else if (r.status === 429) { unsay(th); setBusy(""); say({ role: "bot", kind: "text", tone: "bad", text: pj.error || "Today's free photos are used up. Try again after 5:30 AM." }); return; }
+      }
+      if (!picture) picture = await placeExact(null, proxied(s.product.image), { ...spec, photo: false });
+      const img = await drawRefAd(spec, picture, rootRef.current);
+      const id = uid(); putImage(id, img);
+      unsay(th); setBusy("");
+      if (mode !== "design") up({ mode: "design" });
+      const head = spec.lines[0]?.mine || "", sub = spec.lines.slice(1).map((l) => l.mine).join(" ");
+      say({ id, role: "bot", kind: "design", img, aspect: spec.size, copy: { headline: head, sub, cta: "", badge: "", scene: spec.scene, style: spec.mood }, ask: "Copy of the reference layout", engine: "cloudflare", text: "Your ad in that layout, with your product." });
+    } catch { unsay(th); setBusy(""); fallback(); }
   }
   function setMode(m: Mode) {
     if (m === mode) return;
@@ -1990,6 +2109,11 @@ export default function ChatMaker() {
       setRemixes((r) => ({ ...r, [k]: { err: (e as Error).message, quota } }));
     }
   }
+  useEffect(() => { // "add my logo, also add Shop Now": the second part, on the ad that now has the logo
+    if (!pendingEdit.current || busy) return;
+    const t0 = pendingEdit.current; pendingEdit.current = "";
+    editAd(t0);
+  }, [s.msgs.length, busy]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { // earlier ads in this chat get it too (the last 4), one at a time, so none stays a cut-out
     if (!premium || !info?.remix || !s.product.image || mode !== "template") return;
     const ads = s.msgs.filter((m): m is Extract<Msg, { kind: "ad" }> => m.role === "bot" && m.kind === "ad").slice(-4);
@@ -2519,9 +2643,9 @@ function Ideas({ m, busy, render, onPick, onMore, latest }: { m: Extract<Msg, { 
       <div className="cm-idea-grid">{m.ideas.map((x) => {
         const tp = templateById(x.tplId); if (!tp) return null;
         return (
-          <button key={x.tplId + x.title} className="cm-idea2" onClick={() => onPick(x)} disabled={busy} title={[x.hook, x.why, x.seen ? `Seen at ${x.seen}` : ""].filter(Boolean).join(" · ")}>
+          <button key={x.tplId + x.title} className="cm-idea2" onClick={() => onPick(x)} disabled={busy} title={[x.hook, x.why, x.seen ? `Made for ${x.seen}` : ""].filter(Boolean).join(" · ")}>
             {tp.thumb ? <img className="cm-idea-img" src={tp.thumb} alt="" loading="lazy" /> : <AdFrame html={render(tp, x.hook)} w={1080} h={1350} width={132} />}
-            <b>{tp.thumb ? tp.name : x.title}</b>{tp.thumb && <small className="cm-idea-tag">{x.seen ? `Ran in ${x.seen}` : "Proven format"}</small>}
+            <b>{tp.thumb ? tp.name : x.title}</b>{tp.thumb && <small className="cm-idea-tag">{x.seen ? `Made for ${x.seen}` : "Works for any product"}</small>}
           </button>
         );
       })}</div>

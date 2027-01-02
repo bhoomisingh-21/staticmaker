@@ -47,39 +47,45 @@ export type CompAd = { id: string; brand: string; img: string; days: number; act
 
 // No live ads (no Apify key, or nothing found): proven formats from the library, the product's own category first
 // (ads brands in that category ran), then formats that work for any product. Never called competitors.
-const KIND_CATS: Record<string, string[]> = {
-  electronics: ["Tech & gadgets", "Home & kitchen", "Software & tech"], jewellery: ["Fashion & accessories"], clothes: ["Fashion & accessories"],
-  beauty: ["Beauty & skincare", "Personal care"], festive: ["Home & kitchen"],
-};
-// words that mark a template as made for that kind of product (its name, note or the words on it)
-const KIND_WORDS: Record<string, RegExp> = {
-  jewellery: /jewel|necklace|bracelet|bangle|\brings?\b|earring|pendant|anklet|giva|silver|\bgold\b|925|diamond|making charges/i,
-  clothes: /shirt|\btees?\b|hoodie|jacket|dress|kurta|saree|\bsari\b|denim|jeans|sweater|windcheater|cotton|linen|apparel/i,
-  beauty: /skin|serum|cream|\bglow|\bface\b|\bhair|\blips?\b|spf|sunscreen|beauty|derma|shade/i,
-  electronics: /speaker|audio|\bsound|smartwatch|earbud|headphone|charger|battery|bluetooth|gadget/i,
-};
-// library ads in "Fashion & accessories" sorted by what they actually show (looked at one by one)
-const KIND_IDS: Record<string, string[]> = {
-  jewellery: ["i004", "i060", "i061", "i062", "i066", "i079", "i083", "i084", "i087", "i095", "i102", "i109"],
-  clothes: ["w14", "i003", "i021", "i022", "i023", "i024", "i029", "i030", "i031", "i076", "i100", "c17", "i108"],
-};
-const tagOf = (t: Template) => { const id = t.id.replace(/^lib-/, ""); return Object.keys(KIND_IDS).find((k) => KIND_IDS[k].includes(id)); };
-const txt = new Map<string, string>();
-const words = (t: Template) => { let v = txt.get(t.id); if (v === undefined) { const x = t as Template & { sample?: unknown; cat?: string }; v = `${t.name} ${t.why || ""} ${JSON.stringify(x.sample || "")}`; txt.set(t.id, v); } return v; };
-const ANY_FAM = ["screenshot", "review", "offer", "urgency", "us-vs-them", "gift", "callouts", "product"];
+// What each library ad is for, tagged by looking at every one (lib/statics/library.json "tags"): the kind of product
+// it shows (jewellery, fashion, beauty, health, food, home, tech, kids, pets), "any" for a format that works for any
+// product (reviews, offers, chats, posters), "festive" for one that only suits its season.
+export const PRODUCT_KINDS = ["jewellery", "fashion", "beauty", "health", "food", "home", "tech", "kids", "pets"] as const;
+export type ProductKind = (typeof PRODUCT_KINDS)[number];
+const KIND_LABEL: Record<string, string> = { jewellery: "jewellery", fashion: "fashion", beauty: "beauty", health: "health", food: "food", home: "home", tech: "gadgets", kids: "kids & baby", pets: "pets" };
+// The kind of product from its name and description, by words (the server's AI check is asked only when none match)
+const KIND_RE: [ProductKind, RegExp][] = [
+  ["kids", /\b(baby|babies|infant|newborn|toddler|kids?|child(ren)?|toy|toys|plush|soft toy|teddy|stuffed|doll|lullaby|nursery|diaper|rattle|teether|stroller|crib)\b/i],
+  ["pets", /\b(pet|pets|dog|dogs|puppy|cat|cats|kitten|kibble|leash|collar|chew)\b/i],
+  ["jewellery", /\b(jewell?ery|necklace|bracelet|bangle|ring|rings|earring|earrings|pendant|anklet|chain|mangalsutra|nose ?pin|stud|studs|charm|silver|gold|diamond|925)\b/i],
+  ["beauty", /\b(serum|cream|moisturi[sz]er|sunscreen|spf|lipstick|lip|kajal|mascara|foundation|skin|skincare|face ?wash|cleanser|toner|shampoo|conditioner|hair ?oil|perfume|fragrance|deodorant|makeup|nail|soap|body wash|lotion)\b/i],
+  ["health", /\b(supplement|protein|vitamin|capsule|tablet|gumm(y|ies)|whey|collagen|ayurved|probiotic|fitness|yoga|massager|posture|orthopedic)\b/i],
+  ["food", /\b(tea|coffee|snack|chocolate|cookie|namkeen|masala|spice|ghee|honey|oil|juice|drink|sauce|pickle|flour|atta|rice|dal|makhana|nuts|dry ?fruits?|sweets?|mithai|cake)\b/i],
+  ["fashion", /\b(shirt|t-?shirt|tee|top|dress|kurta|kurti|saree|sari|lehenga|jeans|trousers|pants|shorts|hoodie|jacket|sweater|shoes?|sneakers?|sandals?|heels|bag|handbag|wallet|backpack|sunglasses|eyewear|watch|belt|cap|socks)\b/i],
+  ["tech", /\b(speaker|bluetooth|earbuds?|headphones?|charger|power ?bank|cable|smart ?watch|gadget|lamp|light|led|camera|mouse|keyboard|phone|fan|projector|magnet|clock)\b/i],
+  ["home", /\b(decor|home|kitchen|cookware|pan|bottle|mug|cup|bedsheet|pillow|cushion|mattress|curtain|towel|vase|candle|frame|wall art|idol|diya|organi[sz]er|storage|furniture|chair|table)\b/i],
+];
+export function productKind(text: string): ProductKind | null {
+  for (const [k, re] of KIND_RE) if (re.test(text)) return k;
+  return null;
+}
+const SHOWS = ["product", "offer", "callouts", "review", "us-vs-them", "gift", "before-after", "benefit", "price"];
+type Tagged = Template & { fam?: string[]; cat?: string; tags?: string[] };
+// 12 library ads for this kind of product: made for it first, then formats that work for any product; a festival
+// greeting only after the rest; an ad made for ANOTHER kind of product (a chair for a plush toy) never.
 export function libraryFor(kind: string | null, exclude: string[] = [], n = 12): Idea[] {
-  const cats = kind ? KIND_CATS[kind] || [] : ["Home & kitchen", "Tech & gadgets"];
-  const all = codedTemplates as (Template & { fam?: string[]; cat?: string })[];
-  const fest = (t: { fam?: string[] }) => Number((t.fam || []).includes("festive")); // a festival greeting only suits its season: last
-  const re = kind ? KIND_WORDS[kind] : undefined, fit = (t: Template) => Number(tagOf(t) === kind || (!tagOf(t) && !!re && re.test(words(t)))); // made for this kind first
-  // made for ANOTHER kind of product (a hoodie ad for a bracelet): left out
-  const other = (t: Template) => !!kind && !fit(t) && (!!tagOf(t) || Object.entries(KIND_WORDS).some(([k, r]) => k !== kind && r.test(words(t))));
-  const mine = all.filter((t) => t.cat && cats.includes(t.cat) && !other(t)).sort((a, b) => fit(b) - fit(a) || fest(a) - fest(b));
-  const any = all.filter((t) => !t.cat && (t.fam || []).some((f) => ANY_FAM.includes(f)) && !other(t)).sort((a, b) => fit(b) - fit(a));
+  const all = codedTemplates as Tagged[];
+  const rank = (t: Tagged) => {
+    const g = t.tags || [], fest = g.includes("festive") ? 1 : 0;
+    if (kind && g.includes(kind)) return fest;        // made for this kind of product
+    if (g.includes("any")) return (SHOWS.some((f) => (t.fam || []).includes(f)) ? 2 : 3) + fest * 2; // works for any product: ones that show the product first
+    return kind ? -1 : 6 + fest;                      // made for another kind: left out when the kind is known
+  };
+  const list = all.map((t) => ({ t, r: rank(t) })).filter((x) => x.r >= 0).sort((a, b) => a.r - b.r);
   const out: Idea[] = [], names = new Set<string>();
-  for (const t of [...mine, ...any]) {
+  for (const { t, r } of list) {
     if (exclude.includes(t.id) || names.has(t.name)) continue;
-    names.add(t.name); out.push({ tplId: t.id, title: t.name, angle: t.name, hook: "", why: t.why || "", seen: t.cat && cats.includes(t.cat) ? t.cat : "", stage: t.stage, usesPrice: false });
+    names.add(t.name); out.push({ tplId: t.id, title: t.name, angle: t.name, hook: "", why: t.why || "", seen: r <= 1 && kind ? KIND_LABEL[kind] || "" : "", stage: t.stage, usesPrice: false });
     if (out.length === n) break;
   }
   return out;
