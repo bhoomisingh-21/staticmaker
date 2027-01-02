@@ -8,7 +8,7 @@ export async function GET() {
   const list = [...engines(), ...FREE_ENGINES];
   return NextResponse.json({
     engines: list,
-    labels: { ...Object.fromEntries(list.map((e) => [e, ENGINE_LABEL[e] || e])), "free-photo": "Free · AI photo + crisp text (Cloudflare)" },
+    labels: { ...Object.fromEntries(list.map((e) => [e, ENGINE_LABEL[e] || e])), "free-photo": "AI photo + crisp text" },
     default: defaultEngine(),
     concepts: !!process.env.GEMINI_API_KEY, // used by /studio
     copy: hasCopywriter(), // Cloudflare Workers AI text or Gemini

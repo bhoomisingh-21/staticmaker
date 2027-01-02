@@ -36,11 +36,11 @@ export function defaultEngine(): string {
   return list.includes(want) ? want : engines()[0] || "puter-gemini";
 }
 export const ENGINE_LABEL: Record<string, string> = {
-  cloudflare: "FLUX klein · Cloudflare (about ₹0.17)",
-  gemini: "Nano Banana · your Google key",
-  openai: "GPT Image · your OpenAI key (about ₹4)",
-  "puter-gemini": "Free test · Nano Banana (Puter)",
-  "puter-openai": "Free test · GPT Image (Puter)",
+  cloudflare: "FLUX klein",
+  gemini: "Nano Banana",
+  openai: "GPT Image",
+  "puter-gemini": "Nano Banana (test)",
+  "puter-openai": "GPT Image (test)",
 };
 
 // quality "low" is for empty backdrops (the real product is placed on top in the browser): about a quarter of the price

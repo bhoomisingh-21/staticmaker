@@ -465,7 +465,7 @@ export default function TextFix({ img, swaps = [], onApply, onCancel }: { img: s
 
   return (
     <div className="tf">
-      <div className="tf-head"><b>Edit text</b><span>Free · the picture isn't redrawn</span><button type="button" className="tf-x" onClick={onCancel} aria-label="Close">✕</button></div>
+      <div className="tf-head"><b>Edit text</b><span>The picture isn't redrawn</span><button type="button" className="tf-x" onClick={onCancel} aria-label="Close">✕</button></div>
       <div className="tf-body">
         <div ref={stage} className={"tf-stage" + (manual ? " drag" : "")}
           onPointerDown={manual ? (e) => { (e.target as HTMLElement).setPointerCapture(e.pointerId); const p = pos(e); setDrag(p); setBox([p.x, p.y, 0, 0]); } : undefined}
