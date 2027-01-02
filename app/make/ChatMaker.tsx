@@ -118,6 +118,7 @@ type Words = Record<string, string>;
 type Msg =
   | { id: string; role: "user"; text: string; img?: string; imgs?: string[] }
   | { id: string; role: "bot"; kind: "text"; text: string; tone?: "bad" | "good"; chips?: string[]; img?: string; cuts?: boolean }
+  | { id: string; role: "bot"; kind: "prep"; text: string; idea: Idea; offers: string[]; done?: string } // before each ad: the offer line and whose words
   | { id: string; role: "bot"; kind: "picks"; text: string; ids: string[] } // the library layouts that suit this product, drawn with it
   | { id: string; role: "bot"; kind: "thinking"; text: string }
   | { id: string; role: "bot"; kind: "product"; text: string }
@@ -132,6 +133,8 @@ type Msg =
   | { id: string; role: "bot"; kind: "shot"; text: string; img: string; aspect: Size; brief: string; ask: string; engine: string; raw?: boolean; src?: string }; // a product photo; src = the photo it was resized from (no words); raw = a copy without the logo is kept (id + ":raw")
 type Session = {
   id: string; title: string; at: number;
+  bfonts?: { list: string[]; files: { family: string; url: string; weight: string }[] }; // the fonts their website uses
+  bfont?: boolean; // draw the ads in their brand's font instead of the template's
   brand: Brand; tone: { tone: string[]; voiceLine: string }; showLogo: boolean;
   logoK?: number; // logo size (1 = normal), when they asked for it bigger or smaller
   logoAt?: LogoPos; // product photos: they asked for their logo here, so every photo in this chat gets it there
@@ -497,9 +500,36 @@ export default function ChatMaker() {
   // every render of a format carries its smart layout changes, if it has them
   const rxKey = (id: string, z: Size) => `${id}|${z}|${s.product.image}`;
   const rxOf = (id: string, z: Size): Rx | undefined => (premium ? remixes[rxKey(id, z)] : undefined);
+  // Their brand's font, loaded from their own site (the exact file), else from Google Fonts by name; "" = none found
+  const [brandFont, setBrandFont] = useState("");
+  useEffect(() => {
+    const list = s.bfonts?.list || [], files = s.bfonts?.files || [];
+    let live = true; setBrandFont("");
+    if (!list.length || typeof document === "undefined") return;
+    (async () => {
+      let st = document.getElementById("ms-bfont") as HTMLStyleElement | null;
+      if (!st) { st = document.createElement("style"); st.id = "ms-bfont"; document.head.appendChild(st); }
+      for (const name of list) {
+        const mine = files.filter((f) => f.family === name);
+        const face = mine.map((f) => `@font-face{font-family:"${name.replace(/"/g, "")}";src:url("${f.url.replace(/"/g, "")}");font-weight:${f.weight};font-display:swap}`).join("");
+        st.textContent = face;
+        let ok: boolean = mine.length ? await Promise.race([document.fonts.load(`700 40px "${name}"`).then((f) => f.length > 0).catch(() => false), new Promise<boolean>((r) => setTimeout(() => r(false), 5000))]) : false;
+        const fileOk = ok;
+        if (!ok) { st.textContent = ""; // not on their site as a file, or their site won't share it: the same font from Google Fonts by name
+          const id = "ms-bfont-g-" + name.replace(/\W+/g, "");
+          if (!document.getElementById(id)) { const l = document.createElement("link"); l.id = id; l.rel = "stylesheet"; l.crossOrigin = "anonymous"; l.href = `https://fonts.googleapis.com/css2?family=${encodeURIComponent(name)}:wght@400;600;700;800&display=swap`; document.head.appendChild(l); await new Promise((r) => { l.onload = r; l.onerror = r; setTimeout(r, 4000); }); }
+        }
+        if (!ok) ok = await Promise.race([document.fonts.load(`700 40px "${name}"`).then((f) => f.length > 0).catch(() => false), new Promise<boolean>((r) => setTimeout(() => r(false), 5000))]);
+        if (!live) return;
+        if (ok) { st.textContent = (fileOk ? face : "") + `.ms.bfont,.ms.bfont *:not(.fh):not(.fm){font-family:"${name.replace(/"/g, "")}",Inter,system-ui,sans-serif!important}`; fontCss.current = null; setBrandFont(name); return; }
+      }
+    })();
+    return () => { live = false; };
+  }, [s.bfonts]); // eslint-disable-line react-hooks/exhaustive-deps
   const renderAd = (x: Template, d: AdData, z: Size) => {
     const r0 = !d.bare && !d.remix ? rxOf(x.id, z) : undefined, rx = r0?.img;
-    return renderAdRaw(x, { ...(d.adj ? d : { ...d, adj: s.adj?.[x.id] }), ...(rx ? { remix: rx, remixBg: !!r0?.bg } : {}) }, z);
+    const out = renderAdRaw(x, { ...(d.adj ? d : { ...d, adj: s.adj?.[x.id] }), ...(rx ? { remix: rx, remixBg: !!r0?.bg } : {}) }, z);
+    return s.bfont && brandFont ? out.replace(/class="ms\b/, 'class="ms bfont') : out;
   };
   const zoom = s.extras?.[tpl.id]?.scale;
   const data: AdData = { ...base, product: zoom ? { ...base.product, scale: zoom } : base.product, t, lang: s.lang };
@@ -533,7 +563,7 @@ export default function ChatMaker() {
     const host = u.hostname.replace(/^www\./, ""), same = (s.brand.site || "").replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/.*$/, "") === host;
     const base: Brand = same ? s.brand : { ...START_BRAND, site: host, name: host.split(".")[0].replace(/^./, (c) => c.toUpperCase()) };
     const brand = kit ? { ...applyKit(kit, base), ...(saved ? { logo: saved } : {}) } : base;
-    if (kit) up({ showLogo: true,  brand, tone: { tone: kit.tone || [], voiceLine: kit.voiceLine || "" }, ...(kit.hinglish ? { lang: "hl" as Lang } : {}) });
+    if (kit) up({ showLogo: true, bfonts: { list: kit.fonts || [], files: kit.fontFiles || [] }, brand, tone: { tone: kit.tone || [], voiceLine: kit.voiceLine || "" }, ...(kit.hinglish ? { lang: "hl" as Lang } : {}) });
     else if (!same) { kitLogos.current = []; up({ brand }); }
     if (prod?.ok) {
       const p = prod.j as PageProduct;
@@ -1040,6 +1070,7 @@ export default function ChatMaker() {
     if (!fit.ids.length) { say({ role: "bot", kind: "text", text: "That's every layout that suits this product. Browse all 400+ in Templates." }); return; }
     say({ role: "bot", kind: "picks", ids: fit.ids, text: `More layouts that suit ${KIND_LABEL[fit.kind]}${premium && info?.remix ? ". Tap one and I'll make it with your product" : ", made with your product. Tap one"}:` });
   }
+  const MORE_TPL = "🧩 Explore more templates";
   const PRICE_SHOW = "💰 Show the price", PRICE_OFF = "🏷️ Show the offer (MRP → price)", PRICE_NONE = "🙅 No price";
   function needPrice() { return !s.price && !!s.product.price && !s.msgs.some((m) => m.role === "bot" && (m.kind === "ad" || m.kind === "design")); }
   function askPrice(then: Idea | string) {
@@ -1053,14 +1084,55 @@ export default function ChatMaker() {
     if (typeof next === "string") send(next, false);
     else if (next) runIdea(next);
   }
+  // Before every ad: which offer line goes on it, and whose words (written for them, their brand's own, or theirs)
+  type Prep = { offer: string; font: "tpl" | "brand" };
+  const prepRef = useRef<Prep>({ offer: "", font: "tpl" });
+  function offersFor(p: Product): string[] {
+    const out: string[] = [];
+    if (p.price && p.was && p.was > p.price) out.push(`${Math.round((1 - p.price / p.was) * 100)}% off: now ${rupee(p.price)} (MRP ${rupee(p.was)})`);
+    if (p.price) out.push(`Just ${rupee(p.price)}`);
+    return out;
+  }
   function runIdea(x: Idea) {
     const tp = templateById(x.tplId); if (!tp) return;
-    if (needPrice() && !priceRef.current) { say({ role: "user", text: `Make “${x.title}”` }); askPrice(x); return; }
-    if (!pendingIdea.current && !s.msgs.some((m) => m.role === "user" && m.text === `Make “${x.title}”`)) say({ role: "user", text: `Make “${x.title}”` });
-    const noPrice = priceRef.current === "none" ? " Don't show any price or discount." : "";
-    if (mode === "design") { direct(`Make a static ad in the style of a “${tp.name}” ad. The idea: ${x.angle}. Headline: “${x.hook}”.${noPrice}`, { fresh: true }); return; }
+    say({ role: "user", text: `Make “${x.hook ? x.title : tp.name}”` });
+    say({ role: "bot", kind: "prep", idea: x, offers: offersFor(s.product), text: "Before I make it, pick the offer line and the font:" });
+  }
+  function runIdeaWith(x: Idea, o: Prep, card?: string) {
+    const tp = templateById(x.tplId); if (!tp) return;
+    prepRef.current = o;
+    const off = o.offer.trim(), none = !off || off === "none", bf = o.font === "brand" && !!brandFont;
+    priceRef.current = none ? "none" : "off"; up({ price: priceRef.current, bfont: bf });
+    if (card) up((z) => ({ msgs: z.msgs.map((m) => (m.id === card && m.role === "bot" && m.kind === "prep" ? { ...m, done: [none ? "No price" : `Offer: ${off}`, bf ? `your brand's font (${brandFont})` : "the template's font"].join(" · ") } : m)) }));
+    const offerNote = none ? " Don't show any price or discount." : ` Show this offer line exactly: “${off}”.`;
+    const idea = `${x.hook ? `The idea: ${x.title}. ${x.angle}. Use this headline (you may tighten it): “${x.hook}”.` : `Write it for this layout: ${tp.why || tp.name}.`}${offerNote}`;
+    if (mode === "design") { designFromTemplate(tp, idea, [none ? "No price or discount anywhere." : `Show the offer line “${off}” clearly, in the layout's style.`, bf ? `Set all the text in the brand's own font, ${brandFont}, exactly as drawn in the layout.` : ""].filter(Boolean).join(" "), x.hook ? x.title : tp.name, bf); return; }
     up({ tplId: tp.id, mode: "template" });
-    writeCopy(`The idea: ${x.title}. ${x.angle}. Use this headline (you may tighten it): “${x.hook}”.${noPrice}`, s.lang, { tpl: tp, first: !s.msgs.some((m) => m.role === "bot" && m.kind === "ad"), name: x.hook ? x.title : undefined });
+    writeCopy(idea, s.lang, { tpl: tp, first: !s.msgs.some((m) => m.role === "bot" && m.kind === "ad"), name: x.hook ? x.title : undefined });
+  }
+  // AI ad (GPT and the other image engines) from a template: the template is filled with this product's words and
+  // drawn first, and that picture goes to the image model as the layout to recreate, so a forum thread stays a
+  // forum thread and a timeline keeps its rows, with the words spelled exactly
+  async function designFromTemplate(tp: Template, idea: string, extra: string, name: string, bf = false) {
+    if (!s.product.image) { say({ role: "bot", kind: "text", text: "I need your product photo first. Paste the product link or tap 📎." }); return; }
+    setBusy("design");
+    const th = say({ role: "bot", kind: "thinking", text: `Writing your ${qn(name)} and laying it out…` });
+    const pr = withPrice(s.product), br = s.brand, lang = s.lang;
+    const cur = fillWords(tp, lang, pr, br);
+    let words: Words = cur;
+    try {
+      if (info?.copy) {
+        const r = await fetch("/api/fill", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ template: tp.id, product: { name: pr.name || "our product", price: pr.price, was: pr.was, about: s.about }, brand: { name: br.name, site: br.site, ...s.tone }, lang, current: cur, idea }) });
+        const j = await r.json().catch(() => ({}));
+        if (r.ok && j.t) words = keepReviewsReal(tp, fillSlots(Object.fromEntries(tp.fields.map((f) => [f.key, String(String(j.t[f.key] ?? "").trim() ? j.t[f.key] : cur[f.key] ?? "")])), pr, br), s.about);
+      }
+    } catch { /* the template's own words, filled for this product */ }
+    let layout = "";
+    try { layout = await exportSize(s.size, tp, words, lang, "", undefined, bf); } catch { /* falls back to words only */ }
+    unsay(th); setBusy("");
+    up((x) => ({ words: { ...x.words, [tp.id]: words } }));
+    if (!layout) { direct(`Make a static ad in the style of a “${tp.name}” ad. ${idea}`, { fresh: true }); return; }
+    direct(`Make my ${qn(name)} ad: recreate the attached layout exactly, with my real product. ${extra}`, { fresh: true, refImage: layout, tplRef: true, extra });
   }
   // No template choice needed: start with a strong format for this product and write it straight away
   function firstAd(pr: Product, br: Brand, about = "") {
@@ -1101,12 +1173,13 @@ export default function ChatMaker() {
   }
   // ── export ──
   const fontCss = useRef<string | null>(null);
-  async function exportSize(size: Size, tt: Template = tpl, words: Words = t, lang: Lang = s.lang, ph = s.photo, ext: Extras | undefined = s.extras?.[tt.id]): Promise<string> {
+  async function exportSize(size: Size, tt: Template = tpl, words: Words = t, lang: Lang = s.lang, ph = s.photo, ext: Extras | undefined = s.extras?.[tt.id], bf?: boolean): Promise<string> {
     const [w, h] = DIMS[size];
     const host = document.createElement("div");
     host.style.cssText = "position:fixed;left:-30000px;top:0;pointer-events:none";
     const dd = { ...base, photo: ph ? proxied(ph) : undefined, t: words, lang };
-    const raw = renderAd(tt, dd, size);
+    let raw = renderAd(tt, dd, size);
+    if (bf !== undefined && brandFont) raw = bf ? (raw.includes('class="ms bfont') ? raw : raw.replace(/class="ms\b/, 'class="ms bfont')) : raw.replace('class="ms bfont', 'class="ms');
     host.innerHTML = addExtras(raw, dd, size, fitEx(raw, size, ext));
     rootRef.current!.appendChild(host);
     try {
@@ -1734,7 +1807,7 @@ export default function ChatMaker() {
     } catch (e) { unsay(th); say({ role: "bot", kind: "text", tone: "bad", text: "Couldn't redesign it: " + (e as Error).message }); }
     setBusy("");
   }
-  async function direct(ask: string, o: { fresh?: boolean; refImage?: string; single?: boolean } = {}) {
+  async function direct(ask: string, o: { fresh?: boolean; refImage?: string; single?: boolean; tplRef?: boolean; extra?: string } = {}) {
     if (!s.product.image) { say({ role: "bot", kind: "text", text: "I need your product photo first. Paste the product link or tap 📎." }); return; }
     const paid = paidEngine();
     const prev: DesignCopy | null = o.fresh ? null : paid ? lastDesign?.copy || null : tpl.id === "photo-hero" ? heroCopy(s.words["photo-hero"]) : null;
@@ -1812,9 +1885,9 @@ export default function ChatMaker() {
         let img: string;
         const body = { ask, lang, product: { ...input.product, price: product.price, was: product.was }, brand: input.brand, copy, keep: plan.keep, change: plan.change };
         if (eng.startsWith("puter")) {
-          img = await puterPhoto(eng, designPrompt({ ...body, aspect, edit: !!prevImg, hasRef: !!o.refImage, logo: hasLogoFile }), [...(prevImg ? [prevImg] : []), ref, ...(o.refImage ? [o.refImage] : [])], aspect);
+          img = await puterPhoto(eng, designPrompt({ ...body, aspect, edit: !!prevImg, hasRef: !!o.refImage, tplRef: !!o.tplRef, extra: o.extra, logo: hasLogoFile }), [...(prevImg ? [prevImg] : []), ref, ...(o.refImage ? [o.refImage] : [])], aspect);
         } else {
-          const r = await fetch("/api/design", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ step: "image", ...body, engine: eng, aspect, image: ref, edit: !!prevImg, logo: hasLogoFile, prevImage: prevImg ? await shrink(prevImg, 1024, 0.9) : "", refImage: o.refImage ? await shrink(o.refImage, 1024, 0.9) : "" }) });
+          const r = await fetch("/api/design", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ step: "image", ...body, engine: eng, aspect, image: ref, edit: !!prevImg, tplRef: !!o.tplRef, extra: o.extra || "", logo: hasLogoFile, prevImage: prevImg ? await shrink(prevImg, 1024, 0.9) : "", refImage: o.refImage ? await shrink(o.refImage, 1024, 0.9) : "" }) });
           const j = await r.json().catch(() => ({ error: "The server didn't answer. Try again." }));
           if (!r.ok || !j.image) throw new Error(j.error || "No image came back.");
           img = j.image;
@@ -1823,6 +1896,8 @@ export default function ChatMaker() {
         const id = uid(); putImage(id, img);
         track("generate_ad", { engine: eng, edit: true, size: aspect });
         say({ id, role: "bot", kind: "design", img, aspect, copy, ask, engine: eng, text: plan.reply || "Done." });
+        const made = s.msgs.filter((m) => m.role === "bot" && m.kind === "design").length + 1;
+        if (made === 1 || made % 3 === 0) say({ role: "bot", kind: "text", text: "Want to try it in another layout?", chips: [MORE_TPL] });
       } else {
         const L = copy.layout;
         let img = tpl.id === "photo-hero" && !o.fresh ? s.photo : "";
@@ -1956,6 +2031,7 @@ export default function ChatMaker() {
     say({ role: "bot", kind: "text", text: "What should this ad do? Say it in your own words, like **“Christmas sale, quirky headline, square”**. Or tap one:", chips: GOALS });
   }
   function chip(c: string) {
+    if (c === MORE_TPL) { moreIdeasNow(); return; }
     if (c === CHANGE_LOGO) { // pick another logo, upload one, or go without: always offered, even when one is saved
       say({ role: "user", text: "Change logo" });
       logoAsked.current = true;
@@ -2452,9 +2528,10 @@ export default function ChatMaker() {
                     </>}
                   </div>}
                   {m.kind === "kit" && <div className="cm-card cm-kit">{m.items.map((p2) => <button key={p2.handle} onClick={() => pickKit(p2)}><img src={proxied(p2.image)} alt="" loading="lazy" /><span>{shortName(p2.title)}</span>{p2.price != null && <small>{rupee(p2.price)}</small>}</button>)}</div>}
+                  {m.kind === "prep" && <PrepCard m={m} busy={!!busy} start={prepRef.current} font={brandFont} onGo={(o) => runIdeaWith(m.idea, o, m.id)} />}
                   {m.kind === "comps" && <Comps m={m} busy={!!busy} latest={m.id === lastGridId} onPick={likeThis} onMore={() => moreComps(m)} />}
                   {m.kind === "ideas" && <Ideas m={m} busy={!!busy} render={(x, hook) => { const w = wordsFor(x), k = (x.fields.find((f) => /^(headline|title|hook|hl|big|quote|line)$/i.test(f.key)) || x.fields.find((f) => /head|title/i.test(f.key)))?.key; return renderAd(x, { ...base, t: k && hook ? { ...w, [k]: hook } : w, lang: s.lang }, "4:5"); }} onPick={runIdea} onMore={moreIdeasNow} latest={m.id === lastIdeasId} withProduct={!!s.product.image} />}
-                  {m.kind === "picks" && <Picks real={premium && !!info?.remix} m={m} current={s.tplId} busy={!!busy} onPick={(id) => { chosen.current = id; up({ pick: id }); pickTemplate(id); }} render={(x) => renderAd(x, { ...base, t: wordsFor(x), lang: s.lang }, x.size || "4:5")} />}
+                  {m.kind === "picks" && <Picks real={premium && !!info?.remix} m={m} current={s.tplId} busy={!!busy} onPick={(id) => { const tp = templateById(id); if (!tp) return; chosen.current = id; up({ pick: id }); runIdea({ tplId: id, title: tp.name, angle: tp.why || "", hook: "", why: tp.why || "", seen: "", stage: tp.stage, usesPrice: false } as Idea); }} render={(x) => renderAd(x, { ...base, t: wordsFor(x), lang: s.lang }, x.size || "4:5")} />}
                   {m.kind === "text" && m.img && <img className="cm-picked" src={m.img} alt="The static you picked" />}
                   {m.kind === "text" && m.cuts && <div className="cm-cuts">
                     {[["Your product", premium && info?.remix ? proxied(s.product.image) : cuts[s.product.image]], ["Free gift", s.gift && !(premium && info?.remix) ? gifts[s.product.image] : ""], ["Your logo", s.brand.logo ? logos[s.brand.logo] || proxied(s.brand.logo) : ""]].filter(([l, v], i) => v || i === 0).map(([l, v]) => <figure key={l}>{v ? <img src={v} alt={l} /> : <span className="cm-spin" />}<figcaption>{v ? l : "Cutting out your product…"}</figcaption></figure>)}
@@ -2659,6 +2736,32 @@ function Picks({ m, current, busy, onPick, render, real }: { m: Extract<Msg, { k
 }
 
 // Ad ideas for their product: the format, the angle, the headline and why it works (with what was seen where)
+function PrepCard({ m, busy, start, font, onGo }: { m: Extract<Msg, { kind: "prep" }>; busy: boolean; start: { offer: string; font: "tpl" | "brand" }; font: string; onGo: (o: { offer: string; font: "tpl" | "brand" }) => void }) {
+  const first = start.offer && (start.offer === "none" || m.offers.includes(start.offer)) ? start.offer : m.offers[0] || "none";
+  const [offer, setOffer] = useState(first);
+  const [mine, setMine] = useState(start.offer && start.offer !== "none" && !m.offers.includes(start.offer) ? start.offer : "");
+  const [fnt, setFnt] = useState<"tpl" | "brand">(start.font);
+  if (m.done) return <div className="cm-card cm-prep"><p className="cm-fine">{m.done}</p></div>;
+  const pick = offer === "mine" ? mine.trim() : offer;
+  return (
+    <div className="cm-card cm-prep">
+      <p className="cm-prep-h">Offer line</p>
+      <div className="cm-prep-row">
+        {m.offers.map((x) => <button key={x} type="button" className={offer === x ? "on" : ""} onClick={() => setOffer(x)}>{x}</button>)}
+        <button type="button" className={offer === "mine" ? "on" : ""} onClick={() => setOffer("mine")}>My own offer</button>
+        <button type="button" className={offer === "none" ? "on" : ""} onClick={() => setOffer("none")}>No price</button>
+      </div>
+      {offer === "mine" && <input className="cm-prep-in" value={mine} onChange={(e) => setMine(e.target.value)} placeholder="e.g. Buy 2, get 1 free" maxLength={60} autoFocus />}
+      <p className="cm-prep-h">Font</p>
+      <div className="cm-prep-row">
+        <button type="button" className={fnt === "tpl" || !font ? "on" : ""} onClick={() => setFnt("tpl")}>The template's font</button>
+        <button type="button" className={fnt === "brand" && font ? "on" : ""} disabled={!font} onClick={() => setFnt("brand")} title={font ? "" : "I couldn't find a font on your website"}>{font ? <>My brand's font: <span style={{ fontFamily: `"${font}", sans-serif` }}>{font}</span></> : "My brand's font (not found on your site)"}</button>
+      </div>
+      <button type="button" className="cm-prep-go" disabled={busy || (offer === "mine" && !mine.trim())} onClick={() => onGo({ offer: pick || "none", font: font ? fnt : "tpl" })}>Make it</button>
+    </div>
+  );
+}
+
 function Ideas({ m, busy, render, onPick, onMore, latest, withProduct }: { m: Extract<Msg, { kind: "ideas" }>; busy: boolean; render: (x: Template, hook: string) => string; onPick: (x: Idea) => void; onMore: () => void; latest: boolean; withProduct: boolean }) {
   // a grid of the templates themselves, made with their product: one short name each, the reasoning only on hover
   return (

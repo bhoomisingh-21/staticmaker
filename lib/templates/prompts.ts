@@ -137,8 +137,17 @@ Never invent reviews, ratings, awards or numbers. Return ONLY JSON with keys hea
 }
 
 // Step 2 (image model): the finished ad, words spelled exactly
-export function designPrompt(i: { copy: DesignCopy; product: DesignIn["product"]; brand: DesignIn["brand"]; aspect: string; edit: boolean; ask?: string; keep?: string[]; change?: string; hasRef?: boolean; logo?: boolean }): string {
+export function designPrompt(i: { copy: DesignCopy; product: DesignIn["product"]; brand: DesignIn["brand"]; aspect: string; edit: boolean; ask?: string; keep?: string[]; change?: string; hasRef?: boolean; logo?: boolean; tplRef?: boolean; extra?: string }): string {
   const c = i.copy, p = i.product, L = c.layout;
+  // A template they picked, already filled with their words and drawn: recreate that exact layout, polished
+  if (i.tplRef && !i.edit) return `Design a finished, ready-to-post static ad for Instagram and Facebook. The FIRST reference image is the real product. The LAST reference image is the ad's layout, already filled with its words: recreate THAT ad.
+
+KEEP THE LAYOUT: the same format and structure, with the same sections, rows, cards, bubbles, replies, labels, icons, lines and buttons, in the same order and positions and at the same sizes. If it is a forum thread, a chat, a review, a timeline, a comparison, a list or a search result, it must still clearly be that. Do not turn it into a plain product ad.
+KEEP THE WORDS: every word exactly as written in the layout, in the same places and at the same sizes, spelled exactly. Leave out any text in [square brackets]. Add no headline, price pill, sticker, rating or button that is not in the layout.${i.extra ? `\nALSO: ${i.extra}` : ""}
+THE PRODUCT: wherever the layout shows the product, show the real product from the FIRST reference EXACTLY: same shape, proportions, colours, materials and printed text. Do not redesign or rename it.${(() => { const r = matchRecipe(`${p.name} ${p.about || ""}`); return r ? ` ${r.hero}` : ""; })()}
+MAKE IT PREMIUM: clean, sharp and polished, like a top D2C brand's ad. Keep the layout's colours and type style unless they look broken. Real light and soft shadows on the product.
+FORMAT: ${i.aspect}${i.aspect === "9:16" ? " (story). Keep the top 14% and bottom 20% free of text." : " feed post."}
+No brand logo drawn by you${i.logo ? " (the real logo is placed afterwards, so keep the top-left corner calm)" : ""}, no watermarks, no QR codes, no extra products, no misspelled words.`;
   const price = rs(p.price), was = p.was && p.price && p.was > p.price ? rs(p.was) : "";
   const tall = i.aspect === "9:16";
   const lay = L ? `\nLAYOUT: text ${L.textPos === "split" ? "in a left column, product on the right" : `at the ${L.textPos}`}, ${L.align === "center" ? "centre-aligned" : "left-aligned"}; button ${L.cta === "none" ? "hidden" : L.cta === "center" ? "centred" : "bottom-right"}; ${L.price === "discount" ? "show the % OFF instead of the price" : L.price === "none" ? "no price" : "price bottom-left"}${L.pills.length ? `; small pills: ${L.pills.map((x) => `"${x}"`).join(", ")}` : ""}${L.coupon ? `; a dashed coupon pill "Use code ${L.coupon}"` : ""}${L.arrow ? `; a hand-drawn arrow pointing at the product with the handwritten label "${L.arrow}"` : ""}${L.circle !== "none" ? `; a hand-drawn circle around the ${L.circle}` : ""}${L.frame ? `; a ${L.frame} border` : ""}${L.look === "cutout" ? `; the real product on a clean ${L.bg || "light"} background with a real soft shadow (no scene)` : ""}.` : "";

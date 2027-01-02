@@ -3,7 +3,7 @@
 
 export type Product = { title: string; handle: string; image: string; price: number | null; was: number | null; url: string };
 export type BrandKit = {
-  site: string; name: string; description: string; logo: string; logos?: string[]; colors: string[]; fonts: string[];
+  site: string; name: string; description: string; logo: string; logos?: string[]; colors: string[]; fonts: string[]; fontFiles?: { family: string; url: string; weight: string }[];
   googleFonts: string[]; tone: string[]; voiceLine: string; hinglish: boolean; products: Product[]; shopify: boolean; read: boolean;
 };
 
@@ -64,11 +64,27 @@ export function brandFonts(html: string, css: string): { fonts: string[]; google
   const count = new Map<string, number>();
   for (const m of css.matchAll(/font-family\s*:\s*([^;}]+)/gi)) {
     const first = m[1].split(",")[0].replace(/["']/g, "").trim();
-    if (!first || GENERIC.test(first)) continue;
+    if (!first || GENERIC.test(first) || /^ui-/i.test(first)) continue;
     count.set(first, (count.get(first) || 0) + 1);
   }
-  const fonts = [...new Set([...google, ...[...count.entries()].sort((a, b) => b[1] - a[1]).map(([f]) => f)])].slice(0, 3);
+  // Shopify themes name their heading font in a CSS variable: that one first, it's the brand's look
+  const head = (css.match(/--font-heading-family\s*:\s*["']?([^,;"'}]+)/i) || [])[1]?.trim();
+  const ranked = [...count.entries()].sort((a, b) => b[1] - a[1]).map(([f]) => f);
+  const fonts = [...new Set([...(head && !GENERIC.test(head) ? [head] : []), ...google, ...ranked])].slice(0, 3);
   return { fonts, google: [...google].slice(0, 3) };
+}
+// Where each self-hosted brand font lives (@font-face), so the ad can load the exact font, not a look-alike
+export function brandFontFiles(css: string, origin: string): { family: string; url: string; weight: string }[] {
+  const out: { family: string; url: string; weight: string }[] = [];
+  for (const m of css.matchAll(/@font-face\s*{([^}]+)}/gi)) {
+    const fam = (m[1].match(/font-family\s*:\s*["']?([^;"']+)/i) || [])[1]?.trim();
+    const src = (m[1].match(/url\(\s*["']?([^"')]+\.woff2?[^"')]*)["']?\s*\)/i) || [])[1];
+    if (!fam || !src || GENERIC.test(fam) || /^ui-/i.test(fam) || /font-style\s*:\s*italic/i.test(m[1])) continue;
+    const url = src.startsWith("//") ? "https:" + src : src.startsWith("http") ? src : new URL(src, origin).href;
+    out.push({ family: fam, url, weight: ((m[1].match(/font-weight\s*:\s*(\d+)/i) || [])[1] || "400") });
+    if (out.length >= 12) break;
+  }
+  return out;
 }
 
 // ── logo ──

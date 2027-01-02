@@ -79,7 +79,7 @@ export async function POST(req: Request) {
   const copy = cleanCopy(b.copy || {});
   const refAd = b.refImage ? await resolveImage(b.refImage) : null;
   const keep = Array.isArray(b.keep) ? b.keep.map((x: unknown) => str(x, 60)).slice(0, 6) : [];
-  const prompt = designPrompt({ copy, product: i.product, brand: i.brand, aspect, edit: !!prevImg, ask: i.ask, keep, change: str(b.change, 200), hasRef: !!refAd, logo: !!b.logo });
+  const prompt = designPrompt({ copy, product: i.product, brand: i.brand, aspect, edit: !!prevImg, ask: i.ask, keep, change: str(b.change, 200), hasRef: !!refAd, logo: !!b.logo, tplRef: !!b.tplRef && !!refAd, extra: str(b.extra, 160) });
   try {
     const refs = [...(prevImg ? [prevImg] : []), product, ...(refAd ? [refAd] : [])];
     const out = await generate(engine, prompt, refs, aspect);
